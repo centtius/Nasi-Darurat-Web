@@ -1,0 +1,82 @@
+<?php
+
+namespace App\Providers\Filament;
+
+use App\Filament\Resources\Auth\Login;
+use Filament\Http\Middleware\Authenticate;
+use Filament\Http\Middleware\AuthenticateSession;
+use Filament\Http\Middleware\DisableBladeIconComponents;
+use Filament\Http\Middleware\DispatchServingFilamentEvent;
+use Filament\Panel;
+use Filament\PanelProvider;
+use Filament\Support\Colors\Color;
+use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
+use Illuminate\Cookie\Middleware\EncryptCookies;
+use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
+use Illuminate\Routing\Middleware\SubstituteBindings;
+use Illuminate\Session\Middleware\StartSession;
+use Illuminate\View\Middleware\ShareErrorsFromSession;
+use Filament\Navigation\NavigationBuilder;
+use Filament\Navigation\NavigationItem;
+use Filament\View\PanelsRenderHook;
+use App\Filament\Pages\Dashboard;
+
+class AdminPanelProvider extends PanelProvider
+{
+    public function panel(Panel $panel): Panel
+    {
+        return $panel
+            ->default()
+            ->id('admin')
+            ->path('admin')
+            ->login(Login::class)
+            ->passwordReset()
+            ->brandName('Nasi Darurat')
+            ->colors([
+                'primary' => Color::hex('#00668F'),
+                'warning' => Color::hex('#F5E26B'),
+            ])
+            ->font('Inter')
+            ->discoverResources(in: app_path('Filament/Resources'), for: 'App\\Filament\\Resources')
+            ->discoverPages(in: app_path('Filament/Pages'), for: 'App\\Filament\\Pages')
+            ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\\Filament\\Widgets')
+            ->middleware([
+                EncryptCookies::class,
+                AddQueuedCookiesToResponse::class,
+                StartSession::class,
+                AuthenticateSession::class,
+                ShareErrorsFromSession::class,
+                VerifyCsrfToken::class,
+                SubstituteBindings::class,
+                DisableBladeIconComponents::class,
+                DispatchServingFilamentEvent::class,
+            ])
+            ->authMiddleware([
+                Authenticate::class,
+            ])
+            ->darkMode(false)
+            ->renderHook(PanelsRenderHook::HEAD_END, fn () => view('admin-theme'))
+            ->navigation(function (NavigationBuilder $builder): NavigationBuilder {
+                $items = Dashboard::getNavigationItems();
+
+                $menus = [
+                    [\App\Filament\Resources\UserResource::class, 'Manajemen Pengguna', 'heroicon-o-users'],
+                    [\App\Filament\Resources\DonorApplicationResource::class, 'Manajemen Donatur', 'heroicon-o-heart'],
+                    [\App\Filament\Resources\DistributionResource::class, 'Manajemen Penyaluran', 'heroicon-o-truck'],
+                ];
+
+                foreach ($menus as [$resource, $label, $icon]) {
+                    foreach ($resource::getNavigationItems() as $item) {
+                        $items[] = $item->group(null)->label($label)->icon($icon);
+                    }
+                }
+
+                return $builder->items([
+                    ...$items,
+                    NavigationItem::make('Laporan')->icon('heroicon-o-chart-bar')->url('#'),
+                    NavigationItem::make('Pesan')->icon('heroicon-o-chat-bubble-left-right')->url('#'),
+                    NavigationItem::make('Pengaturan')->icon('heroicon-o-cog-6-tooth')->url('#'),
+                ]);
+            });
+    }
+}

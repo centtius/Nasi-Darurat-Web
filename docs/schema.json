@@ -1,0 +1,2316 @@
+[
+  {
+    "name": "users",
+    "purpose": "Akun login tunggal untuk seluruh orang; tidak ada akun Penerima dan Donatur yang terpisah.",
+    "columns": [
+      {
+        "name": "id",
+        "type": "bigint",
+        "description": "Nomor unik record; identity/auto increment.",
+        "nullable": false,
+        "pk": true,
+        "fk": null,
+        "unique": false,
+        "default": "Identity"
+      },
+      {
+        "name": "email",
+        "type": "varchar(255)",
+        "description": "Alamat email untuk login; dinormalisasi ke huruf kecil.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": true,
+        "default": "—"
+      },
+      {
+        "name": "password",
+        "type": "varchar(255)",
+        "description": "Hash password yang dikelola Laravel; bukan password asli.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "staff_role",
+        "type": "varchar(20)",
+        "description": "NULL untuk pengguna biasa; operator atau super_admin untuk petugas yang disiapkan pengelola.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "account_status",
+        "type": "varchar(20)",
+        "description": "active atau blocked; berlaku juga saat token/session masih ada.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "active"
+      },
+      {
+        "name": "email_verified_at",
+        "type": "timestamptz",
+        "description": "Waktu verifikasi email jika fitur tersebut nanti dipakai.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "remember_token",
+        "type": "varchar(100)",
+        "description": "Token remember-me web Laravel jika digunakan.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "deleted_at",
+        "type": "timestamptz",
+        "description": "Penonaktifan/penghapusan akun secara logis oleh Super Admin.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "description": "Waktu record dibuat.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamptz",
+        "description": "Waktu record terakhir diperbarui.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      }
+    ],
+    "rules": [
+      "UNIQUE(email); aplikasi selalu menormalisasi email sebelum menyimpan dan mencari akun.",
+      "CHECK staff_role hanya NULL/operator/super_admin; account_status hanya active/blocked.",
+      "Register publik tidak menerima staff_role, account_status, atau deleted_at dari pengguna.",
+      "Ranger memperoleh fitur dari ranger_profiles opsional; Donatur dari donor_applications yang approved.",
+      "Pengelolaan akun oleh Super Admin memakai blokir/soft delete; transaksi dan ID pengguna tetap dipertahankan."
+    ],
+    "group": "Akun",
+    "optional": false
+  },
+  {
+    "name": "profiles",
+    "purpose": "Informasi profil yang dapat dipakai ulang pada formulir bantuan dan Donatur.",
+    "columns": [
+      {
+        "name": "user_id",
+        "type": "bigint",
+        "description": "Pemilik profil, sekaligus PK; satu profil untuk satu akun.",
+        "nullable": false,
+        "pk": true,
+        "fk": "users.id",
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "full_name",
+        "type": "varchar(150)",
+        "description": "Nama lengkap pengguna.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "phone",
+        "type": "varchar(30)",
+        "description": "Nomor telepon; text agar tanda + dan angka nol awal tidak hilang.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "avatar_path",
+        "type": "text",
+        "description": "Lokasi file foto profil jika dipakai.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "description": "Waktu record dibuat.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamptz",
+        "description": "Waktu record terakhir diperbarui.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      }
+    ],
+    "rules": [
+      "PK/FK user_id menjamin maksimal satu profil per akun; register membuat users dan profiles dalam satu transaksi.",
+      "Nomor telepon tidak dipaksa unik sebelum aturan satu nomor untuk satu akun diputuskan."
+    ],
+    "group": "Akun",
+    "optional": false
+  },
+  {
+    "name": "identity_documents",
+    "purpose": "Dokumen KTP privat milik akun; unggah wajib saat registrasi pengguna umum, tanpa menunggu persetujuan untuk mengajukan bantuan.",
+    "columns": [
+      {
+        "name": "id",
+        "type": "bigint",
+        "description": "Nomor unik record; identity/auto increment.",
+        "nullable": false,
+        "pk": true,
+        "fk": null,
+        "unique": false,
+        "default": "Identity"
+      },
+      {
+        "name": "user_id",
+        "type": "bigint",
+        "description": "Pemilik dokumen KTP.",
+        "nullable": false,
+        "pk": false,
+        "fk": "users.id",
+        "unique": true,
+        "default": "—"
+      },
+      {
+        "name": "nik",
+        "type": "varchar(16)",
+        "description": "Opsional sampai pengumpulan NIK diputuskan; bukan otomatis hasil pembacaan foto KTP.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "ktp_path",
+        "type": "text",
+        "description": "Path file KTP pada penyimpanan privat.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "uploaded_at",
+        "type": "timestamptz",
+        "description": "Waktu unggah KTP.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "description": "Waktu record dibuat.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamptz",
+        "description": "Waktu record terakhir diperbarui.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      }
+    ],
+    "rules": [
+      "UNIQUE(user_id): satu dokumen KTP aktif per akun.",
+      "Jika nik diisi, validasi tepat 16 digit. UNIQUE NIK belum ditetapkan karena kebijakan pemeriksaan identitas belum disepakati.",
+      "Foto KTP tidak otomatis menghasilkan NIK; OCR tidak termasuk MVP.",
+      "Tidak ada status pending_verification yang menghalangi pengajuan bantuan.",
+      "Akun petugas yang disiapkan sejak awal boleh belum memiliki dokumen; kewajiban KTP petugas belum diputuskan."
+    ],
+    "group": "Akun",
+    "optional": false
+  },
+  {
+    "name": "donor_applications",
+    "purpose": "Pendaftaran fitur Donatur pada akun yang sama serta hasil pemeriksaan Operator.",
+    "columns": [
+      {
+        "name": "id",
+        "type": "bigint",
+        "description": "Nomor unik record; identity/auto increment.",
+        "nullable": false,
+        "pk": true,
+        "fk": null,
+        "unique": false,
+        "default": "Identity"
+      },
+      {
+        "name": "user_id",
+        "type": "bigint",
+        "description": "Pengguna yang mendaftar Donatur.",
+        "nullable": false,
+        "pk": false,
+        "fk": "users.id",
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "status",
+        "type": "varchar(30)",
+        "description": "Pilihan terbatas: pending, approved, rejected.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "pending"
+      },
+      {
+        "name": "submitted_at",
+        "type": "timestamptz",
+        "description": "Waktu formulir dikirim.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "reviewed_by",
+        "type": "bigint",
+        "description": "Operator yang memeriksa.",
+        "nullable": true,
+        "pk": false,
+        "fk": "users.id",
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "reviewed_at",
+        "type": "timestamptz",
+        "description": "Waktu keputusan pemeriksaan.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "review_note",
+        "type": "text",
+        "description": "Alasan penolakan atau catatan persetujuan.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "description": "Waktu record dibuat.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamptz",
+        "description": "Waktu record terakhir diperbarui.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      }
+    ],
+    "rules": [
+      "Maksimal satu pendaftaran berstatus pending atau approved per user: unique bersyarat pada user_id untuk dua status tersebut.",
+      "Pendaftaran yang ditolak boleh diajukan ulang sebagai record baru; sejarah keputusan lama tetap ada.",
+      "reviewed_by dan reviewed_at wajib pada approved/rejected; penolakan wajib mempunyai review_note.",
+      "Nama dan telepon dibaca dari profiles, tidak membuat akun atau profil Donatur baru.",
+      "Akses Donatur hanya jika akun aktif dan ada pendaftaran approved."
+    ],
+    "group": "Akun",
+    "optional": false
+  },
+  {
+    "name": "payment_destinations",
+    "purpose": "Rekening, QRIS, atau e-wallet bersama milik pengelola Nasi Darurat untuk menerima donasi.",
+    "columns": [
+      {
+        "name": "id",
+        "type": "bigint",
+        "description": "Nomor unik record; identity/auto increment.",
+        "nullable": false,
+        "pk": true,
+        "fk": null,
+        "unique": false,
+        "default": "Identity"
+      },
+      {
+        "name": "channel",
+        "type": "varchar(20)",
+        "description": "bank_transfer, qris, atau e_wallet.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "provider_name",
+        "type": "varchar(100)",
+        "description": "Nama bank/e-wallet/penyedia QRIS.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "account_name",
+        "type": "varchar(150)",
+        "description": "Nama pemilik tujuan pembayaran.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "account_number",
+        "type": "varchar(100)",
+        "description": "Nomor rekening atau nomor e-wallet, bukan angka untuk dihitung.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "qr_image_path",
+        "type": "text",
+        "description": "Path gambar QRIS jika channel qris.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "is_active",
+        "type": "boolean",
+        "description": "Boleh dipilih untuk donasi baru.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "true"
+      },
+      {
+        "name": "updated_by",
+        "type": "bigint",
+        "description": "Super Admin yang terakhir mengelola tujuan pembayaran.",
+        "nullable": true,
+        "pk": false,
+        "fk": "users.id",
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "description": "Waktu record dibuat.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamptz",
+        "description": "Waktu record terakhir diperbarui.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      }
+    ],
+    "rules": [
+      "channel dibatasi tiga pilihan; bank_transfer/e_wallet memerlukan account_number; qris memerlukan qr_image_path.",
+      "Tujuan yang sudah dipakai donasi dinonaktifkan; rincian rekening lama tidak diganti untuk menutupi riwayat.",
+      "Ini tujuan pembayaran donasi bersama, bukan rekening pribadi masing-masing Operator dan bukan rekening Penerima."
+    ],
+    "group": "Dana",
+    "optional": false
+  },
+  {
+    "name": "donations",
+    "purpose": "Setiap donasi uang ke dana bersama serta verifikasi pembayaran manual oleh Operator.",
+    "columns": [
+      {
+        "name": "id",
+        "type": "bigint",
+        "description": "Nomor unik record; identity/auto increment.",
+        "nullable": false,
+        "pk": true,
+        "fk": null,
+        "unique": false,
+        "default": "Identity"
+      },
+      {
+        "name": "donor_id",
+        "type": "bigint",
+        "description": "Akun yang fitur Donaturnya sudah disetujui.",
+        "nullable": false,
+        "pk": false,
+        "fk": "users.id",
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "payment_destination_id",
+        "type": "bigint",
+        "description": "Tujuan pembayaran yang dipilih.",
+        "nullable": false,
+        "pk": false,
+        "fk": "payment_destinations.id",
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "amount",
+        "type": "numeric(14,2)",
+        "description": "Nominal donasi yang benar-benar diverifikasi; tidak dibatasi plafon bantuan Rp30.000.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "status",
+        "type": "varchar(30)",
+        "description": "Pilihan terbatas: awaiting_payment, pending_review, confirmed, rejected.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "awaiting_payment"
+      },
+      {
+        "name": "payment_proof_path",
+        "type": "text",
+        "description": "Path bukti transfer/QRIS/e-wallet privat.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "proof_submitted_at",
+        "type": "timestamptz",
+        "description": "Waktu bukti pembayaran dikirim.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "reviewed_by",
+        "type": "bigint",
+        "description": "Operator pemeriksa pembayaran.",
+        "nullable": true,
+        "pk": false,
+        "fk": "users.id",
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "reviewed_at",
+        "type": "timestamptz",
+        "description": "Waktu verifikasi atau penolakan pembayaran.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "review_note",
+        "type": "text",
+        "description": "Alasan penolakan atau catatan pemeriksaan.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "description": "Waktu record dibuat.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamptz",
+        "description": "Waktu record terakhir diperbarui.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      }
+    ],
+    "rules": [
+      "CHECK amount > 0; hanya confirmed yang menjadi pemasukan dana bersama.",
+      "pending_review memerlukan bukti dan proof_submitted_at; confirmed/rejected memerlukan reviewer dan waktu keputusan.",
+      "Operator memeriksa pembayaran yang benar-benar masuk, bukan menyetujui hanya karena ada gambar bukti.",
+      "Record confirmed tidak boleh diedit nominal, tujuan, atau buktinya melalui fitur pengguna.",
+      "Usulan MVP: bukti ditolak dapat diganti sebelum konfirmasi; keputusan sebelumnya tidak menjadi pemasukan.",
+      "Tidak ada FK ke assistance_requests: dana dikumpulkan bersama, bukan donasi untuk Penerima tertentu."
+    ],
+    "group": "Dana",
+    "optional": false
+  },
+  {
+    "name": "assistance_policy",
+    "purpose": "Satu record pengaturan batas bantuan biasa dan plafon biaya per pengajuan.",
+    "columns": [
+      {
+        "name": "id",
+        "type": "smallint",
+        "description": "Singleton: hanya record id=1.",
+        "nullable": false,
+        "pk": true,
+        "fk": null,
+        "unique": false,
+        "default": "1"
+      },
+      {
+        "name": "monthly_request_limit",
+        "type": "integer",
+        "description": "Batas bantuan biasa per orang per bulan.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "3"
+      },
+      {
+        "name": "max_request_cost",
+        "type": "numeric(14,2)",
+        "description": "Plafon total per bantuan termasuk nilai bantuan, ongkir dan biaya transfer.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "30000"
+      },
+      {
+        "name": "updated_by",
+        "type": "bigint",
+        "description": "Super Admin yang mengubah pengaturan.",
+        "nullable": true,
+        "pk": false,
+        "fk": "users.id",
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "description": "Waktu record dibuat.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamptz",
+        "description": "Waktu record terakhir diperbarui.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      }
+    ],
+    "rules": [
+      "CHECK id=1; monthly_request_limit > 0; max_request_cost > 0.",
+      "Batas 3 bukan penolakan otomatis pengajuan berikutnya: kelebihan harus diputuskan Super Admin.",
+      "Usulan MVP: perubahan pengaturan berlaku pada keputusan baru, tidak mengubah nilai keputusan lama."
+    ],
+    "group": "Bantuan",
+    "optional": false
+  },
+  {
+    "name": "assistance_requests",
+    "purpose": "Pengajuan kebutuhan Penerima, pilihan bantuan dan penyaluran, serta pembatalan dan penghapusan logis.",
+    "columns": [
+      {
+        "name": "id",
+        "type": "bigint",
+        "description": "Nomor unik record; identity/auto increment.",
+        "nullable": false,
+        "pk": true,
+        "fk": null,
+        "unique": false,
+        "default": "Identity"
+      },
+      {
+        "name": "user_id",
+        "type": "bigint",
+        "description": "Penerima yang mengajukan bantuan.",
+        "nullable": false,
+        "pk": false,
+        "fk": "users.id",
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "assistance_type",
+        "type": "varchar(20)",
+        "description": "money, food, atau staples. Kategori tambahan belum ditetapkan.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "need_description",
+        "type": "text",
+        "description": "Kebutuhan bebas yang ditulis pengguna, misalnya nasi ayam atau beras.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "reason",
+        "type": "text",
+        "description": "Alasan membutuhkan bantuan, juga dipakai untuk penilaian urgensi.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "recipient_name",
+        "type": "varchar(150)",
+        "description": "Nama Penerima saat pengajuan; diisi dari profil dan disimpan sebagai snapshot.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "contact_phone",
+        "type": "varchar(30)",
+        "description": "Nomor kontak saat pengajuan; snapshot.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "requested_amount",
+        "type": "numeric(14,2)",
+        "description": "Nominal uang yang diminta; wajib untuk money, NULL untuk food/staples.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "fulfillment_method",
+        "type": "varchar(20)",
+        "description": "transfer, ranger, atau external_delivery; dipilih Penerima.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "requested_provider",
+        "type": "varchar(100)",
+        "description": "Layanan eksternal yang diinginkan, misalnya GoFood atau kurir; wajib jika external_delivery.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "delivery_address",
+        "type": "text",
+        "description": "Alamat pengiriman; wajib untuk food/staples.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "latitude",
+        "type": "numeric(9,6)",
+        "description": "Lintang lokasi jika tersedia.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "longitude",
+        "type": "numeric(10,6)",
+        "description": "Bujur lokasi jika tersedia.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "recipient_payment_channel",
+        "type": "varchar(20)",
+        "description": "bank_transfer atau e_wallet untuk uang; bukan COD.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "recipient_payment_provider",
+        "type": "varchar(100)",
+        "description": "Nama bank atau e-wallet tujuan Penerima.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "recipient_account_number",
+        "type": "varchar(100)",
+        "description": "Nomor rekening atau nomor e-wallet Penerima.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "recipient_account_name",
+        "type": "varchar(150)",
+        "description": "Nama pemilik rekening/e-wallet Penerima.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "processing_started_at",
+        "type": "timestamptz",
+        "description": "Waktu pertama bantuan masuk status processing; ditetapkan server dan menjadi acuan bulan jatah.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "quota_month",
+        "type": "date",
+        "description": "Tanggal pertama bulan processing_started_at dalam Asia/Jakarta; NULL sebelum diproses.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "status",
+        "type": "varchar(30)",
+        "description": "Pilihan terbatas: pending, approved, rejected, processing, dispatched, completed, cancelled.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "pending"
+      },
+      {
+        "name": "cancelled_at",
+        "type": "timestamptz",
+        "description": "Waktu pembatalan oleh Penerima, boleh kapan pun.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "cancellation_reason",
+        "type": "text",
+        "description": "Usulan alasan pembatalan dari Penerima.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "status_before_cancellation",
+        "type": "varchar(30)",
+        "description": "Status terakhir sebelum dibatalkan; membantu audit bantuan yang sudah diterima.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "deleted_at",
+        "type": "timestamptz",
+        "description": "Waktu Operator menghapus pengajuan secara logis.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "deleted_by",
+        "type": "bigint",
+        "description": "Operator penghapus pengajuan yang belum diproses.",
+        "nullable": true,
+        "pk": false,
+        "fk": "users.id",
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "description": "Waktu record dibuat.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamptz",
+        "description": "Waktu record terakhir diperbarui.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      }
+    ],
+    "rules": [
+      "money wajib fulfillment_method=transfer dan seluruh kolom tujuan transfer; requested_amount > 0 dan tidak melampaui plafon.",
+      "food/staples wajib ranger atau external_delivery, alamat, serta deskripsi; tidak memerlukan katalog barang/menu.",
+      "latitude/longitude diisi berpasangan; rentang -90..90 dan -180..180.",
+      "Pengajuan yang dihapus Operator hanya status pending, belum ada keputusan, dan belum ada distributions.",
+      "deleted_at/deleted_by diisi berpasangan; soft delete tidak menghilangkan chat dan sejarah.",
+      "Pembatalan menyimpan cancelled_at dan status_before_cancellation. Bantuan yang sudah disalurkan tidak mengembalikan jatah atau dana.",
+      "processing_started_at dan quota_month NULL sebelum mulai diproses, kemudian ditetapkan bersama oleh server dan tidak dipindahkan saat pengiriman/penyelesaian melewati bulan.",
+      "Tanggal pengajuan, persetujuan awal, pengiriman dan penyelesaian bukan acuan bulan jatah.",
+      "Kuota diperiksa ulang saat approved akan masuk processing, termasuk bila proses dimulai pada bulan berbeda dari persetujuan.",
+      "Server tidak menerima status, processing_started_at, quota_month, reviewer, cancelled_at, atau deleted_by sebagai field bebas dari client."
+    ],
+    "group": "Bantuan",
+    "optional": false
+  },
+  {
+    "name": "assistance_reviews",
+    "purpose": "Riwayat keputusan pengajuan, termasuk pemeriksaan ulang ketika kuota saat mulai diproses memerlukan pengecualian baru.",
+    "columns": [
+      {
+        "name": "id",
+        "type": "bigint",
+        "description": "Nomor unik record; identity/auto increment.",
+        "nullable": false,
+        "pk": true,
+        "fk": null,
+        "unique": false,
+        "default": "Identity"
+      },
+      {
+        "name": "request_id",
+        "type": "bigint",
+        "description": "Pengajuan yang diperiksa; dapat mempunyai beberapa keputusan historis.",
+        "nullable": false,
+        "pk": false,
+        "fk": "assistance_requests.id",
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "review_type",
+        "type": "varchar(20)",
+        "description": "normal atau quota_exception.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "decision",
+        "type": "varchar(20)",
+        "description": "approved atau rejected.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "exception_month",
+        "type": "date",
+        "description": "Bulan yang disetujui untuk pengecualian kuota; NULL untuk pemeriksaan normal.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "is_current",
+        "type": "boolean",
+        "description": "Keputusan yang saat ini berlaku; keputusan lama dipertahankan.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "true"
+      },
+      {
+        "name": "approved_budget",
+        "type": "numeric(14,2)",
+        "description": "Dana yang dicadangkan untuk pengajuan approved; NULL jika rejected.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "reviewed_by",
+        "type": "bigint",
+        "description": "Operator untuk normal; Super Admin untuk quota_exception.",
+        "nullable": false,
+        "pk": false,
+        "fk": "users.id",
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "review_note",
+        "type": "text",
+        "description": "Catatan keputusan; wajib untuk penolakan dan semua keputusan pengecualian.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "reviewed_at",
+        "type": "timestamptz",
+        "description": "Waktu keputusan.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "description": "Waktu record dibuat.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamptz",
+        "description": "Waktu record terakhir diperbarui.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      }
+    ],
+    "rules": [
+      "Maksimal satu keputusan is_current=true per request melalui unique bersyarat; keputusan lama tidak ditimpa.",
+      "approved memerlukan approved_budget > 0 dan <= plafon yang berlaku; rejected mempunyai approved_budget NULL.",
+      "Saat mulai diproses, jatah diperiksa lagi terhadap bulan proses dan pengajuan processing/yang sudah disalurkan; approved yang belum diproses belum memakai jatah.",
+      "quota_exception memerlukan exception_month; normal mempunyai exception_month NULL. Jika kuota bulan proses habis, keputusan pengecualian harus disetujui Super Admin untuk bulan proses tersebut.",
+      "Persetujuan pengecualian bulan Oktober tidak mengizinkan melewati kuota November tanpa keputusan baru; keputusan baru disimpan sebagai record dan keputusan lama is_current=false.",
+      "Operator tidak boleh memberi persetujuan normal bila jatah biasa sudah habis; pengajuan tetap tersedia untuk Super Admin.",
+      "Pengecualian tetap tunduk plafon Rp30.000 per bantuan; tidak menambah plafon nominal secara otomatis.",
+      "Usulan keamanan: petugas tidak memeriksa pengajuan miliknya sendiri."
+    ],
+    "group": "Bantuan",
+    "optional": false
+  },
+  {
+    "name": "distributions",
+    "purpose": "Pelaksanaan penyaluran satu bantuan oleh satu Operator serta komponen biaya aktual dan bukti pelaksanaannya.",
+    "columns": [
+      {
+        "name": "id",
+        "type": "bigint",
+        "description": "Nomor unik record; identity/auto increment.",
+        "nullable": false,
+        "pk": true,
+        "fk": null,
+        "unique": false,
+        "default": "Identity"
+      },
+      {
+        "name": "request_id",
+        "type": "bigint",
+        "description": "Pengajuan yang disalurkan.",
+        "nullable": false,
+        "pk": false,
+        "fk": "assistance_requests.id",
+        "unique": true,
+        "default": "—"
+      },
+      {
+        "name": "review_id",
+        "type": "bigint",
+        "description": "Keputusan approved yang dipakai saat penyaluran mulai diproses.",
+        "nullable": false,
+        "pk": false,
+        "fk": "assistance_reviews.id",
+        "unique": true,
+        "default": "—"
+      },
+      {
+        "name": "operator_id",
+        "type": "bigint",
+        "description": "Operator yang memulai dan bertanggung jawab pada penyaluran ini.",
+        "nullable": false,
+        "pk": false,
+        "fk": "users.id",
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "assistance_amount",
+        "type": "numeric(14,2)",
+        "description": "Nilai uang yang diterima atau biaya makanan/bahan pokok.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "shipping_fee",
+        "type": "numeric(14,2)",
+        "description": "Ongkir aktual; 0 untuk transfer uang.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "0"
+      },
+      {
+        "name": "transfer_fee",
+        "type": "numeric(14,2)",
+        "description": "Biaya transfer aktual; 0 jika tidak ada.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "0"
+      },
+      {
+        "name": "status",
+        "type": "varchar(30)",
+        "description": "Pilihan terbatas: preparing, disbursed, completed, stopped.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "preparing"
+      },
+      {
+        "name": "operator_proof_path",
+        "type": "text",
+        "description": "Bukti transfer untuk money atau bukti pembelian/pengiriman untuk barang.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "disbursed_at",
+        "type": "timestamptz",
+        "description": "Waktu uang dibayar/dana keluar untuk bantuan; tetap terisi setelah pembatalan.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "completed_at",
+        "type": "timestamptz",
+        "description": "Waktu bukti Penerima diterima Operator dan bantuan selesai.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "stopped_at",
+        "type": "timestamptz",
+        "description": "Penghentian pekerjaan setelah pembatalan; tidak menghapus pengeluaran yang sudah terjadi.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "description": "Waktu record dibuat.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamptz",
+        "description": "Waktu record terakhir diperbarui.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      }
+    ],
+    "rules": [
+      "UNIQUE(request_id) mencegah dua record penyaluran bantuan yang sama.",
+      "review_id harus keputusan approved untuk request yang sama dan masih berlaku pada saat mulai processing; pergantian keputusan tidak mengubah riwayat penyaluran yang sudah terjadi.",
+      "CHECK assistance_amount > 0; shipping_fee/transfer_fee >= 0; total merupakan jumlah ketiganya, tidak disimpan ulang sebagai kolom.",
+      "Total biaya <= approved_budget dan plafon persetujuan. Operator wajib mengecek biaya termasuk ongkir sebelum mengirim/transfer.",
+      "Saat preparing, biaya masih rencana. Biaya menjadi aktual dan tidak diedit lewat alur biasa setelah disbursed_at terisi.",
+      "disbursed memerlukan operator_proof_path dan disbursed_at; completed memerlukan bukti penerimaan accepted dan completed_at.",
+      "Jika dibatalkan setelah dana keluar, status boleh stopped, tetapi disbursed_at, biaya, bukti dan pengeluaran tidak dihapus.",
+      "Pencatatan dana keluar adalah manual. Lock database mencegah proses ganda di aplikasi, tetapi petugas tetap harus memastikan tidak mentransfer ulang di aplikasi bank."
+    ],
+    "group": "Dana",
+    "optional": false
+  },
+  {
+    "name": "deliveries",
+    "purpose": "Pengiriman makanan/bahan pokok, baik Ranger maupun layanan eksternal yang dipesan manual.",
+    "columns": [
+      {
+        "name": "id",
+        "type": "bigint",
+        "description": "Nomor unik record; identity/auto increment.",
+        "nullable": false,
+        "pk": true,
+        "fk": null,
+        "unique": false,
+        "default": "Identity"
+      },
+      {
+        "name": "distribution_id",
+        "type": "bigint",
+        "description": "Penyaluran barang yang dikirim.",
+        "nullable": false,
+        "pk": false,
+        "fk": "distributions.id",
+        "unique": true,
+        "default": "—"
+      },
+      {
+        "name": "method",
+        "type": "varchar(20)",
+        "description": "ranger atau external_delivery.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "provider_name",
+        "type": "varchar(100)",
+        "description": "Nama layanan eksternal yang benar-benar dipakai; NULL untuk Ranger.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "external_reference",
+        "type": "varchar(150)",
+        "description": "Nomor pesanan/resi jika diberikan layanan eksternal.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "status",
+        "type": "varchar(30)",
+        "description": "Pilihan terbatas: pending, in_transit, delivered, stopped.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "pending"
+      },
+      {
+        "name": "created_by",
+        "type": "bigint",
+        "description": "Operator yang mencatat pengiriman.",
+        "nullable": false,
+        "pk": false,
+        "fk": "users.id",
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "dispatched_at",
+        "type": "timestamptz",
+        "description": "Waktu mulai dikirim.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "delivered_at",
+        "type": "timestamptz",
+        "description": "Waktu pengantaran selesai menurut Ranger/Operator; terpisah dari validasi bukti Penerima.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "stopped_at",
+        "type": "timestamptz",
+        "description": "Pengiriman berhenti jika masih bisa dihentikan.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "description": "Waktu record dibuat.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamptz",
+        "description": "Waktu record terakhir diperbarui.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      }
+    ],
+    "rules": [
+      "UNIQUE(distribution_id): MVP satu pengiriman untuk satu penyaluran barang.",
+      "Bantuan money tidak mempunyai deliveries.",
+      "Pilihan metode mengikuti assistance_requests; perubahan metode hanya setelah persetujuan Penerima melalui chat.",
+      "provider_name wajib jika external_delivery; external_reference tidak dipaksa unik karena setiap penyedia punya format sendiri.",
+      "Tidak ada integrasi Biteship/GoFood/API, webhook, maupun COD pada tahap ini.",
+      "Pengiriman delivered tidak otomatis membuat bantuan completed; Operator masih memeriksa bukti Penerima."
+    ],
+    "group": "Bantuan",
+    "optional": false
+  },
+  {
+    "name": "receipt_submissions",
+    "purpose": "Bukti penerimaan yang diunggah Penerima; pengajuan ulang bukti dan keputusan Operator tetap terlacak.",
+    "columns": [
+      {
+        "name": "id",
+        "type": "bigint",
+        "description": "Nomor unik record; identity/auto increment.",
+        "nullable": false,
+        "pk": true,
+        "fk": null,
+        "unique": false,
+        "default": "Identity"
+      },
+      {
+        "name": "distribution_id",
+        "type": "bigint",
+        "description": "Penyaluran yang diterima.",
+        "nullable": false,
+        "pk": false,
+        "fk": "distributions.id",
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "submitted_by",
+        "type": "bigint",
+        "description": "Penerima pemilik pengajuan terkait.",
+        "nullable": false,
+        "pk": false,
+        "fk": "users.id",
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "proof_path",
+        "type": "text",
+        "description": "Path bukti penerimaan privat.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "submitted_at",
+        "type": "timestamptz",
+        "description": "Waktu bukti dikirim.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "status",
+        "type": "varchar(30)",
+        "description": "Pilihan terbatas: pending, accepted, needs_revision.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "pending"
+      },
+      {
+        "name": "reviewed_by",
+        "type": "bigint",
+        "description": "Operator pemeriksa bukti.",
+        "nullable": true,
+        "pk": false,
+        "fk": "users.id",
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "reviewed_at",
+        "type": "timestamptz",
+        "description": "Waktu pemeriksaan.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "review_note",
+        "type": "text",
+        "description": "Catatan pemeriksaan; wajib bila needs_revision.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "description": "Waktu record dibuat.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamptz",
+        "description": "Waktu record terakhir diperbarui.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      }
+    ],
+    "rules": [
+      "Maksimal satu bukti pending/accepted per distribution: unique bersyarat distribution_id pada status tersebut.",
+      "Bukti needs_revision tetap disimpan; penggantian dibuat sebagai record baru.",
+      "submitted_by harus sama dengan assistance_requests.user_id melalui distributions.",
+      "Bukti hanya dikirim setelah penyaluran; bukti boleh dicatat untuk riwayat transaksi yang dibatalkan sesudah disalurkan, tetapi tidak mengubah cancelled menjadi completed.",
+      "accepted/needs_revision memerlukan reviewer dan waktu pemeriksaan; penerimaan bukti dan penyelesaian distribusi dilakukan atomik."
+    ],
+    "group": "Bantuan",
+    "optional": false
+  },
+  {
+    "name": "chat_messages",
+    "purpose": "Pesan dalam percakapan per pengajuan; seluruh Operator dapat membaca dan membalas.",
+    "columns": [
+      {
+        "name": "id",
+        "type": "bigint",
+        "description": "Nomor unik record; identity/auto increment.",
+        "nullable": false,
+        "pk": true,
+        "fk": null,
+        "unique": false,
+        "default": "Identity"
+      },
+      {
+        "name": "request_id",
+        "type": "bigint",
+        "description": "Pengajuan yang menjadi ruang percakapan.",
+        "nullable": false,
+        "pk": false,
+        "fk": "assistance_requests.id",
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "sender_id",
+        "type": "bigint",
+        "description": "Pengirim: Penerima pemilik pengajuan atau Operator.",
+        "nullable": false,
+        "pk": false,
+        "fk": "users.id",
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "body",
+        "type": "text",
+        "description": "Isi pesan teks, tidak boleh kosong.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "description": "Waktu record dibuat.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamptz",
+        "description": "Waktu record terakhir diperbarui.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      }
+    ],
+    "rules": [
+      "Tidak perlu tabel chat_rooms terpisah: satu pengajuan adalah satu ruang percakapan.",
+      "Penerima hanya membaca/mengirim pada pengajuan miliknya; semua Operator boleh membaca/mengirim.",
+      "Usulan MVP: pesan yang sudah terkirim tidak diedit/dihapus; chat pengajuan soft deleted tetap ada dalam riwayat.",
+      "Lampiran chat, pesan suara, dan status sudah dibaca per petugas belum menjadi kebutuhan inti."
+    ],
+    "group": "Komunikasi",
+    "optional": false
+  },
+  {
+    "name": "abuse_reports",
+    "purpose": "Laporan penyalahgunaan yang dapat dibuat semua pengguna dan diperiksa Super Admin.",
+    "columns": [
+      {
+        "name": "id",
+        "type": "bigint",
+        "description": "Nomor unik record; identity/auto increment.",
+        "nullable": false,
+        "pk": true,
+        "fk": null,
+        "unique": false,
+        "default": "Identity"
+      },
+      {
+        "name": "reporter_id",
+        "type": "bigint",
+        "description": "Pengguna yang membuat laporan.",
+        "nullable": false,
+        "pk": false,
+        "fk": "users.id",
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "reported_user_id",
+        "type": "bigint",
+        "description": "Akun yang dilaporkan; alternatif target pengajuan.",
+        "nullable": true,
+        "pk": false,
+        "fk": "users.id",
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "request_id",
+        "type": "bigint",
+        "description": "Pengajuan yang dilaporkan; alternatif target akun.",
+        "nullable": true,
+        "pk": false,
+        "fk": "assistance_requests.id",
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "reason",
+        "type": "text",
+        "description": "Alasan laporan.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "status",
+        "type": "varchar(30)",
+        "description": "Pilihan terbatas: pending, reviewing, resolved, dismissed.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "pending"
+      },
+      {
+        "name": "reviewed_by",
+        "type": "bigint",
+        "description": "Super Admin yang menangani.",
+        "nullable": true,
+        "pk": false,
+        "fk": "users.id",
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "reviewed_at",
+        "type": "timestamptz",
+        "description": "Waktu hasil penanganan.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "resolution_note",
+        "type": "text",
+        "description": "Hasil penanganan atau alasan laporan ditolak.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "description": "Waktu record dibuat.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamptz",
+        "description": "Waktu record terakhir diperbarui.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      }
+    ],
+    "rules": [
+      "Tepat satu target: reported_user_id atau request_id; jika target pengajuan, akun terkait diturunkan dari pengajuan.",
+      "Semua pengguna aktif boleh melapor, tetapi tidak otomatis memperoleh akses detail akun/pengajuan yang dilaporkan.",
+      "Usulan status resolved/dismissed memerlukan reviewer, waktu dan resolution_note.",
+      "Laporan tidak otomatis memblokir akun; keputusan peringatan/blokir ada pada Super Admin."
+    ],
+    "group": "Pengawasan",
+    "optional": false
+  },
+  {
+    "name": "account_warnings",
+    "purpose": "Peringatan Super Admin kepada pengguna, termasuk pembatalan setelah bantuan diterima.",
+    "columns": [
+      {
+        "name": "id",
+        "type": "bigint",
+        "description": "Nomor unik record; identity/auto increment.",
+        "nullable": false,
+        "pk": true,
+        "fk": null,
+        "unique": false,
+        "default": "Identity"
+      },
+      {
+        "name": "user_id",
+        "type": "bigint",
+        "description": "Akun yang diberi peringatan.",
+        "nullable": false,
+        "pk": false,
+        "fk": "users.id",
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "report_id",
+        "type": "bigint",
+        "description": "Laporan yang menjadi dasar peringatan jika ada.",
+        "nullable": true,
+        "pk": false,
+        "fk": "abuse_reports.id",
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "issued_by",
+        "type": "bigint",
+        "description": "Super Admin pemberi peringatan.",
+        "nullable": false,
+        "pk": false,
+        "fk": "users.id",
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "message",
+        "type": "text",
+        "description": "Isi peringatan yang dapat dibaca pemilik akun.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "read_at",
+        "type": "timestamptz",
+        "description": "Waktu pemilik membaca peringatan.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "description": "Waktu record dibuat.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamptz",
+        "description": "Waktu record terakhir diperbarui.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      }
+    ],
+    "rules": [
+      "Hanya Super Admin dapat menerbitkan peringatan; user hanya dapat memperbarui read_at miliknya.",
+      "Tidak ada jumlah peringatan yang otomatis memblokir akun sebelum aturan tersebut ditetapkan."
+    ],
+    "group": "Pengawasan",
+    "optional": false
+  },
+  {
+    "name": "notifications",
+    "purpose": "Notifikasi dalam aplikasi untuk perubahan status bantuan, keputusan Donatur, donasi dan peringatan; dipertahankan dari modul dokumen proyek.",
+    "columns": [
+      {
+        "name": "id",
+        "type": "bigint",
+        "description": "Nomor unik record; identity/auto increment.",
+        "nullable": false,
+        "pk": true,
+        "fk": null,
+        "unique": false,
+        "default": "Identity"
+      },
+      {
+        "name": "user_id",
+        "type": "bigint",
+        "description": "Penerima notifikasi.",
+        "nullable": false,
+        "pk": false,
+        "fk": "users.id",
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "type",
+        "type": "varchar(80)",
+        "description": "Jenis kejadian yang dihasilkan backend.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "title",
+        "type": "varchar(150)",
+        "description": "Judul ringkas.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "body",
+        "type": "text",
+        "description": "Isi pemberitahuan tanpa data KTP atau rekening lengkap.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "data",
+        "type": "jsonb",
+        "description": "Data navigasi minimal, misalnya request_id; bukan sumber otorisasi.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "read_at",
+        "type": "timestamptz",
+        "description": "Waktu pemilik menandai sudah dibaca.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "description": "Waktu record dibuat.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamptz",
+        "description": "Waktu record terakhir diperbarui.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      }
+    ],
+    "rules": [
+      "Dibuat backend setelah perubahan sah; user tidak membuat notifikasi untuk orang lain.",
+      "ID resource dalam data adalah referensi navigasi aplikasi, bukan FK database; akses resource tetap diperiksa.",
+      "Push FCM dan token perangkat adalah tahap berikutnya; notifikasi dalam aplikasi cukup untuk MVP."
+    ],
+    "group": "Komunikasi",
+    "optional": false
+  },
+  {
+    "name": "personal_access_tokens",
+    "purpose": "Tabel teknis Laravel Sanctum untuk login API APK; bukan akun baru dan bukan riwayat percobaan login.",
+    "columns": [
+      {
+        "name": "id",
+        "type": "bigint",
+        "description": "Nomor unik record; identity/auto increment.",
+        "nullable": false,
+        "pk": true,
+        "fk": null,
+        "unique": false,
+        "default": "Identity"
+      },
+      {
+        "name": "tokenable_type",
+        "type": "varchar(255)",
+        "description": "Nama model pemilik token; dibatasi pada model User dalam aplikasi ini.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "tokenable_id",
+        "type": "bigint",
+        "description": "ID users melalui hubungan polymorphic Sanctum; secara default bukan FK database.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "name",
+        "type": "varchar(255)",
+        "description": "Label perangkat/token.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "token",
+        "type": "varchar(64)",
+        "description": "Hash token API Sanctum, bukan token asli.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": true,
+        "default": "—"
+      },
+      {
+        "name": "abilities",
+        "type": "text",
+        "description": "Kemampuan token yang diserialisasi oleh Sanctum; tidak menggantikan pemeriksaan role.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "last_used_at",
+        "type": "timestamptz",
+        "description": "Terakhir kali token digunakan.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "expires_at",
+        "type": "timestamptz",
+        "description": "Batas kedaluwarsa token yang ditentukan aplikasi.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "description": "Waktu record dibuat.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamptz",
+        "description": "Waktu record terakhir diperbarui.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      }
+    ],
+    "rules": [
+      "Mengikuti struktur Sanctum; hubungan ke users bersifat logis melalui tokenable_type/tokenable_id, bukan FK bawaan.",
+      "UNIQUE(token), index(tokenable_type, tokenable_id).",
+      "Login APK menerbitkan token; logout mencabut token perangkat tersebut; backend memeriksa status akun pada setiap request.",
+      "Jika tim ingin FK fisik, model/migration token harus disesuaikan secara eksplisit; tidak mengklaim FK yang belum ada."
+    ],
+    "group": "Teknis",
+    "optional": false
+  },
+  {
+    "name": "sessions",
+    "purpose": "Tabel teknis session web Super Admin bila memakai session driver database; dapat ditiadakan jika session driver file.",
+    "columns": [
+      {
+        "name": "id",
+        "type": "varchar(255)",
+        "description": "ID session Laravel.",
+        "nullable": false,
+        "pk": true,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "user_id",
+        "type": "bigint",
+        "description": "Akun pemilik session setelah login; guest dapat NULL.",
+        "nullable": true,
+        "pk": false,
+        "fk": "users.id",
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "ip_address",
+        "type": "varchar(45)",
+        "description": "Alamat IP session jika dicatat.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "user_agent",
+        "type": "text",
+        "description": "Identitas browser jika dicatat.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "payload",
+        "type": "text",
+        "description": "Isi session yang diserialisasi Laravel.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "last_activity",
+        "type": "integer",
+        "description": "Waktu aktivitas terakhir dalam Unix seconds.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      }
+    ],
+    "rules": [
+      "Usulan Laravel/PostgreSQL: user_id menjadi FK nullable ke users; ON DELETE SET NULL untuk session teknis.",
+      "Index user_id dan last_activity; cookie/session dan CSRF digunakan pada web.",
+      "Bukan tabel login terpisah untuk Super Admin."
+    ],
+    "group": "Teknis",
+    "optional": true
+  },
+  {
+    "name": "ranger_profiles",
+    "purpose": "Keanggotaan Ranger opsional pada akun users yang sama; memberi akses halaman tugas di APK.",
+    "columns": [
+      {
+        "name": "user_id",
+        "type": "bigint",
+        "description": "Akun Ranger, sekaligus PK.",
+        "nullable": false,
+        "pk": true,
+        "fk": "users.id",
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "created_by",
+        "type": "bigint",
+        "description": "Petugas pengelola yang menyiapkan akses Ranger; usulan Super Admin.",
+        "nullable": false,
+        "pk": false,
+        "fk": "users.id",
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "is_active",
+        "type": "boolean",
+        "description": "Apakah fitur Ranger aktif pada akun ini.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "true"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "description": "Waktu record dibuat.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamptz",
+        "description": "Waktu record terakhir diperbarui.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      }
+    ],
+    "rules": [
+      "Terpisah dari profiles umum; tidak membuat akun login kedua.",
+      "Ranger nonaktif tidak menerima tugas baru; riwayat tugasnya tetap ada.",
+      "Cara pembuatan akun Ranger belum ditetapkan; draft mengusulkan akun disiapkan pengelola."
+    ],
+    "group": "Ranger",
+    "optional": true
+  },
+  {
+    "name": "ranger_assignments",
+    "purpose": "Penugasan pengiriman kepada Ranger tertentu oleh Operator; histori pergantian Ranger tetap tercatat.",
+    "columns": [
+      {
+        "name": "id",
+        "type": "bigint",
+        "description": "Nomor unik record; identity/auto increment.",
+        "nullable": false,
+        "pk": true,
+        "fk": null,
+        "unique": false,
+        "default": "Identity"
+      },
+      {
+        "name": "delivery_id",
+        "type": "bigint",
+        "description": "Pengiriman dengan method ranger.",
+        "nullable": false,
+        "pk": false,
+        "fk": "deliveries.id",
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "ranger_user_id",
+        "type": "bigint",
+        "description": "Ranger yang ditugaskan.",
+        "nullable": false,
+        "pk": false,
+        "fk": "ranger_profiles.user_id",
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "assigned_by",
+        "type": "bigint",
+        "description": "Operator yang memberi tugas.",
+        "nullable": false,
+        "pk": false,
+        "fk": "users.id",
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "status",
+        "type": "varchar(30)",
+        "description": "Pilihan terbatas: assigned, in_transit, delivered, cancelled.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "assigned"
+      },
+      {
+        "name": "assigned_at",
+        "type": "timestamptz",
+        "description": "Waktu penugasan.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "started_at",
+        "type": "timestamptz",
+        "description": "Waktu Ranger mulai mengantar.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "delivered_at",
+        "type": "timestamptz",
+        "description": "Waktu Ranger melaporkan pengantaran selesai.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "cancelled_at",
+        "type": "timestamptz",
+        "description": "Penugasan dibatalkan sebelum selesai.",
+        "nullable": true,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "description": "Waktu record dibuat.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamptz",
+        "description": "Waktu record terakhir diperbarui.",
+        "nullable": false,
+        "pk": false,
+        "fk": null,
+        "unique": false,
+        "default": "—"
+      }
+    ],
+    "rules": [
+      "Maksimal satu penugasan assigned/in_transit per delivery melalui unique bersyarat.",
+      "Penugasan hanya untuk deliveries.method=ranger dan Ranger aktif.",
+      "Ranger membaca dan memperbarui status tugas miliknya; tidak menyetujui bantuan, memeriksa donasi, atau mengubah biaya.",
+      "Ranger boleh melihat kontak/alamat seperlunya untuk tugas, bukan KTP atau detail rekening Penerima.",
+      "Ranger melaporkan delivered; bukti penerimaan tetap diunggah Penerima dan diperiksa Operator."
+    ],
+    "group": "Ranger",
+    "optional": true
+  }
+]

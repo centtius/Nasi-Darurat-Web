@@ -1,0 +1,281 @@
+erDiagram
+    users {
+        bigint id PK
+        varchar_255 email UK
+        varchar_255 password
+        varchar_20 staff_role
+        varchar_20 account_status
+        timestamptz email_verified_at
+        varchar_100 remember_token
+        timestamptz deleted_at
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    profiles {
+        bigint user_id PK, FK
+        varchar_150 full_name
+        varchar_30 phone
+        text avatar_path
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    identity_documents {
+        bigint id PK
+        bigint user_id FK, UK
+        varchar_16 nik
+        text ktp_path
+        timestamptz uploaded_at
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    donor_applications {
+        bigint id PK
+        bigint user_id FK
+        varchar_30 status
+        timestamptz submitted_at
+        bigint reviewed_by FK
+        timestamptz reviewed_at
+        text review_note
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    payment_destinations {
+        bigint id PK
+        varchar_20 channel
+        varchar_100 provider_name
+        varchar_150 account_name
+        varchar_100 account_number
+        text qr_image_path
+        boolean is_active
+        bigint updated_by FK
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    donations {
+        bigint id PK
+        bigint donor_id FK
+        bigint payment_destination_id FK
+        numeric_14_2 amount
+        varchar_30 status
+        text payment_proof_path
+        timestamptz proof_submitted_at
+        bigint reviewed_by FK
+        timestamptz reviewed_at
+        text review_note
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    assistance_policy {
+        smallint id PK
+        integer monthly_request_limit
+        numeric_14_2 max_request_cost
+        bigint updated_by FK
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    assistance_requests {
+        bigint id PK
+        bigint user_id FK
+        varchar_20 assistance_type
+        text need_description
+        text reason
+        varchar_150 recipient_name
+        varchar_30 contact_phone
+        numeric_14_2 requested_amount
+        varchar_20 fulfillment_method
+        varchar_100 requested_provider
+        text delivery_address
+        numeric_9_6 latitude
+        numeric_10_6 longitude
+        varchar_20 recipient_payment_channel
+        varchar_100 recipient_payment_provider
+        varchar_100 recipient_account_number
+        varchar_150 recipient_account_name
+        timestamptz processing_started_at
+        date quota_month
+        varchar_30 status
+        timestamptz cancelled_at
+        text cancellation_reason
+        varchar_30 status_before_cancellation
+        timestamptz deleted_at
+        bigint deleted_by FK
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    assistance_reviews {
+        bigint id PK
+        bigint request_id FK
+        varchar_20 review_type
+        varchar_20 decision
+        date exception_month
+        boolean is_current
+        numeric_14_2 approved_budget
+        bigint reviewed_by FK
+        text review_note
+        timestamptz reviewed_at
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    distributions {
+        bigint id PK
+        bigint request_id FK, UK
+        bigint review_id FK, UK
+        bigint operator_id FK
+        numeric_14_2 assistance_amount
+        numeric_14_2 shipping_fee
+        numeric_14_2 transfer_fee
+        varchar_30 status
+        text operator_proof_path
+        timestamptz disbursed_at
+        timestamptz completed_at
+        timestamptz stopped_at
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    deliveries {
+        bigint id PK
+        bigint distribution_id FK, UK
+        varchar_20 method
+        varchar_100 provider_name
+        varchar_150 external_reference
+        varchar_30 status
+        bigint created_by FK
+        timestamptz dispatched_at
+        timestamptz delivered_at
+        timestamptz stopped_at
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    receipt_submissions {
+        bigint id PK
+        bigint distribution_id FK
+        bigint submitted_by FK
+        text proof_path
+        timestamptz submitted_at
+        varchar_30 status
+        bigint reviewed_by FK
+        timestamptz reviewed_at
+        text review_note
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    chat_messages {
+        bigint id PK
+        bigint request_id FK
+        bigint sender_id FK
+        text body
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    abuse_reports {
+        bigint id PK
+        bigint reporter_id FK
+        bigint reported_user_id FK
+        bigint request_id FK
+        text reason
+        varchar_30 status
+        bigint reviewed_by FK
+        timestamptz reviewed_at
+        text resolution_note
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    account_warnings {
+        bigint id PK
+        bigint user_id FK
+        bigint report_id FK
+        bigint issued_by FK
+        text message
+        timestamptz read_at
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    notifications {
+        bigint id PK
+        bigint user_id FK
+        varchar_80 type
+        varchar_150 title
+        text body
+        jsonb data
+        timestamptz read_at
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    personal_access_tokens {
+        bigint id PK
+        varchar_255 tokenable_type
+        bigint tokenable_id
+        varchar_255 name
+        varchar_64 token UK
+        text abilities
+        timestamptz last_used_at
+        timestamptz expires_at
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    sessions {
+        varchar_255 id PK
+        bigint user_id FK
+        varchar_45 ip_address
+        text user_agent
+        text payload
+        integer last_activity
+    }
+    ranger_profiles {
+        bigint user_id PK, FK
+        bigint created_by FK
+        boolean is_active
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    ranger_assignments {
+        bigint id PK
+        bigint delivery_id FK
+        bigint ranger_user_id FK
+        bigint assigned_by FK
+        varchar_30 status
+        timestamptz assigned_at
+        timestamptz started_at
+        timestamptz delivered_at
+        timestamptz cancelled_at
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    users ||--o| profiles : "user_id"
+    users ||--o| identity_documents : "user_id"
+    users ||--o{ donor_applications : "user_id"
+    users |o--o{ donor_applications : "reviewed_by"
+    users |o--o{ payment_destinations : "updated_by"
+    users ||--o{ donations : "donor_id"
+    payment_destinations ||--o{ donations : "payment_destination_id"
+    users |o--o{ donations : "reviewed_by"
+    users |o--o{ assistance_policy : "updated_by"
+    users ||--o{ assistance_requests : "user_id"
+    users |o--o{ assistance_requests : "deleted_by"
+    assistance_requests ||--o{ assistance_reviews : "request_id"
+    users ||--o{ assistance_reviews : "reviewed_by"
+    assistance_requests ||--o| distributions : "request_id"
+    assistance_reviews ||--o| distributions : "review_id"
+    users ||--o{ distributions : "operator_id"
+    distributions ||--o| deliveries : "distribution_id"
+    users ||--o{ deliveries : "created_by"
+    distributions ||--o{ receipt_submissions : "distribution_id"
+    users ||--o{ receipt_submissions : "submitted_by"
+    users |o--o{ receipt_submissions : "reviewed_by"
+    assistance_requests ||--o{ chat_messages : "request_id"
+    users ||--o{ chat_messages : "sender_id"
+    users ||--o{ abuse_reports : "reporter_id"
+    users |o--o{ abuse_reports : "reported_user_id"
+    assistance_requests |o--o{ abuse_reports : "request_id"
+    users |o--o{ abuse_reports : "reviewed_by"
+    users ||--o{ account_warnings : "user_id"
+    abuse_reports |o--o{ account_warnings : "report_id"
+    users ||--o{ account_warnings : "issued_by"
+    users ||--o{ notifications : "user_id"
+    users |o--o{ sessions : "user_id"
+    users ||--o| ranger_profiles : "user_id"
+    users ||--o{ ranger_profiles : "created_by"
+    deliveries ||--o{ ranger_assignments : "delivery_id"
+    ranger_profiles ||--o{ ranger_assignments : "ranger_user_id"
+    users ||--o{ ranger_assignments : "assigned_by"
+    users ||..o{ personal_access_tokens : "tokenable_id logical"

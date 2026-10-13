@@ -1,0 +1,34 @@
+# Status implementasi lokal
+
+Backend menggunakan Laravel 12, PostgreSQL lokal, dan Laravel Sanctum. Database aktif bernama `nasi_darurat`. Tidak menggunakan Supabase.
+
+## Yang sudah dibuat
+
+- Dua puluh tabel dari desain, lengkap dengan primary key, 37 foreign key, tipe data, nullable, indeks, dan unique bersyarat.
+- Satu tabel teknis tambahan `migrations` dari Laravel. Ini mencatat migration yang sudah dijalankan, bukan fitur baru aplikasi.
+- Pengaturan awal `assistance_policy`: tiga bantuan biasa per bulan dan total maksimal Rp30.000 setiap bantuan.
+- CHECK untuk status, jenis bantuan, data transfer/pengiriman, koordinat, bukti, keputusan, dan target laporan.
+- Pemeriksaan bulan jatah menggunakan waktu pertama masuk processing dalam zona Asia/Jakarta. Trigger mencegah pemindahan bulan setelah proses dimulai.
+- API awal register dengan KTP privat, login APK, logout, profil akun sendiri, pendaftaran Donatur, dan pemeriksaan pendaftaran oleh Operator.
+- Satu akun tetap dipakai Penerima dan Donatur. Super Admin tidak bisa login melalui endpoint login APK.
+- Akun yang diblokir ditolak pada API terlindungi meskipun token sebelumnya masih ada.
+
+## Yang belum dibuat pada tahap ini
+
+API pengajuan bantuan, pemeriksaan kuota bersama penguncian transaksi, persetujuan pengecualian Super Admin, donasi, penyaluran, bukti penerimaan, chat, pengawasan, dan notifikasi belum diimplementasikan. Tabelnya sudah tersedia untuk tahap tersebut. Halaman login/dashboard Super Admin serta aplikasi Flutter belum dibuat.
+
+Nilai pengaturan dan desain quota sudah tersimpan, tetapi migration saja belum menjalankan keseluruhan alur bisnis. Contohnya, pemeriksaan tiga bantuan, persetujuan pengajuan keempat, pemeriksaan anggaran total dengan ongkir, identitas pemilik bukti, dan hak petugas perlu diterapkan pada API bantuan/penyaluran. Jangan menyimpulkan seluruh fitur sudah aktif hanya karena tabelnya ada.
+
+Ranger masih opsional dan konfigurasi `RANGER_ENABLED=false`. Kedua tabel Ranger disediakan agar ERD lengkap, tetapi tidak ada endpoint tugas Ranger yang aktif. Menonaktifkan fitur tidak menghapus riwayat tabel.
+
+## Pengujian
+
+Tes dijalankan pada PostgreSQL lokal menggunakan transaksi yang dibatalkan pada akhir setiap tes; tidak menggunakan migrate:fresh, DROP database, atau TRUNCATE. Tidak ada akun atau transaksi contoh yang sengaja disimpan. Pengaturan kebijakan adalah satu-satunya data aplikasi awal.
+
+Tes memeriksa struktur 20 tabel/202 kolom/37 FK, kebijakan, invalid role/FK, unique pendaftaran Donatur, batas bulan Jakarta dan ketetapan bulan, sejarah keputusan, nominal donasi yang terpisah dari batas bantuan, target laporan, pendaftaran KTP, larangan menaikkan hak saat register, token login/logout, akun diblokir, persetujuan Donatur, dan pemisahan login Super Admin.
+
+File `.env` hanya untuk komputer ini, berisi kredensial koneksi lokal dan tidak termasuk paket yang dibagikan. Koneksi pengembangan memakai akun PostgreSQL yang sudah tersedia. Akun database dengan izin terbatas untuk deployment belum disiapkan. Akun aplikasi Operator/Super Admin dan rekening donasi sebenarnya belum dibuat.
+
+Lingkungan eksekusi Codex melaporkan sebagian file sebagai tidak writable/readable meski operasi baca/tulis berhasil. `tools/prepare-local-cache.php` menyiapkan manifest Laravel lokal tanpa mengubah kode vendor. Pemformat otomatis Pint tidak dapat menulis file dalam sandbox ini; tes fungsional tidak bergantung padanya.
+
+Server PHP dapat dijalankan, tetapi pemeriksaan HTTP dari sandbox ke port lokal 8000 mengalami timeout. Endpoint telah diuji melalui tes HTTP Laravel pada PostgreSQL; akses melalui browser/Flutter di luar sandbox belum terverifikasi. Server percobaan sudah dihentikan.

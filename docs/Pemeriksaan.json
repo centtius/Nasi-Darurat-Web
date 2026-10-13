@@ -1,0 +1,16 @@
+{
+  "date": "2026-10-11",
+  "database": "nasi_darurat",
+  "database_engine": "PostgreSQL 18",
+  "tables_from_design": 20,
+  "columns_from_design": 202,
+  "foreign_keys": 37,
+  "laravel_tracking_table": "migrations",
+  "migration_files": 22,
+  "tests": 15,
+  "assertions": 87,
+  "result": "passed",
+  "test_data": "Each database test is rolled back; no migrate:fresh or database reset.",
+  "http_from_sandbox": "Timed out on port 8000; server stopped. Laravel HTTP feature tests passed.",
+  "formatter": "Pint could not write files because of sandbox writeability detection."
+}
