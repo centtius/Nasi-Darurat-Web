@@ -20,6 +20,10 @@ use Filament\Navigation\NavigationBuilder;
 use Filament\Navigation\NavigationItem;
 use Filament\View\PanelsRenderHook;
 use App\Filament\Pages\Dashboard;
+use App\Filament\Pages\ManageUsers;
+use App\Filament\Pages\ManageDonors;
+use App\Filament\Resources\DonorApplicationResource;
+use App\Filament\Resources\DistributionResource;
 
 class AdminPanelProvider extends PanelProvider
 {
@@ -59,10 +63,26 @@ class AdminPanelProvider extends PanelProvider
             ->navigation(function (NavigationBuilder $builder): NavigationBuilder {
                 $items = Dashboard::getNavigationItems();
 
+                $items[] = NavigationItem::make('Manajemen Pengguna')
+                    ->icon('heroicon-o-users')
+                    ->url(fn () => ManageUsers::getUrl())
+                    ->isActiveWhen(fn () => request()->routeIs(
+                        ManageUsers::getRouteName() . '*',
+                        'filament.admin.resources.users.*',
+                    ));
+
+                // Manajemen Donatur: halaman custom ManageDonors (daftar + profil).
+                // Tetap menyala juga saat membuka resource pendaftaran donatur.
+                $items[] = NavigationItem::make('Manajemen Donatur')
+                    ->icon('heroicon-o-heart')
+                    ->url(fn () => ManageDonors::getUrl())
+                    ->isActiveWhen(fn () => request()->routeIs(
+                        ManageDonors::getRouteName() . '*',
+                        DonorApplicationResource::getRouteBaseName() . '.*',
+                    ));
+
                 $menus = [
-                    [\App\Filament\Resources\UserResource::class, 'Manajemen Pengguna', 'heroicon-o-users'],
-                    [\App\Filament\Resources\DonorApplicationResource::class, 'Manajemen Donatur', 'heroicon-o-heart'],
-                    [\App\Filament\Resources\DistributionResource::class, 'Manajemen Penyaluran', 'heroicon-o-truck'],
+                    [DistributionResource::class, 'Manajemen Penyaluran', 'heroicon-o-truck'],
                 ];
 
                 foreach ($menus as [$resource, $label, $icon]) {

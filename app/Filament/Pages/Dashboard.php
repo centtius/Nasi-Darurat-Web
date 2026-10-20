@@ -2,9 +2,7 @@
 
 namespace App\Filament\Pages;
 
-use App\Filament\Resources\AssistanceRequestResource;
-use App\Filament\Resources\DistributionResource;
-use App\Filament\Resources\UserResource;
+use App\Support\OperationalAlerts;
 use Carbon\Carbon;
 use Filament\Pages\Dashboard as BaseDashboard;
 use Illuminate\Contracts\Support\Htmlable;
@@ -18,8 +16,6 @@ class Dashboard extends BaseDashboard
     protected static string $view = 'admin-dashboard';
 
     private const TZ = 'Asia/Jakarta';
-    private const LATE_HOURS = 4;               // ambang "pengantaran tertunda"
-    private const DUPLICATE_WINDOW_DAYS = 30;   // jendela pemeriksaan akun duplikat
 
     private const DAYS = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
     private const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
@@ -201,76 +197,38 @@ class Dashboard extends BaseDashboard
         ];
     }
 
-    // ------------------------------------------------------------------
-    // Perlu perhatian segera: tiga aturan anomali
-    // ------------------------------------------------------------------
     public function anomalies(): array
     {
-        $now = $this->now();
         $items = [];
 
-        // 1) Akun duplikat: alamat pengiriman identik (akun berbeda) atau NIK ganda
-        $since = $now->copy()->subDays(self::DUPLICATE_WINDOW_DAYS);
-        $recent = fn ($q, $col) => $q->whereRaw("{$col} >= CAST(? AS timestamptz)", [$since->toIso8601String()]);
-
-        $addrUsers = $recent(
-            DB::table('assistance_requests as ar')
-                ->whereNull('ar.deleted_at')->whereNotNull('ar.delivery_address')
-                ->whereIn(DB::raw('lower(trim(ar.delivery_address))'), function ($q) use ($recent) {
-                    $recent(
-                        $q->from('assistance_requests as x')
-                            ->selectRaw('lower(trim(x.delivery_address))')
-                            ->whereNull('x.deleted_at')->whereNotNull('x.delivery_address'),
-                        'x.created_at'
-                    )->groupByRaw('lower(trim(x.delivery_address))')
-                        ->havingRaw('count(distinct x.user_id) > 1');
-                }),
-            'ar.created_at'
-        )->pluck('ar.user_id')->all();
-
-        $nikUsers = DB::table('identity_documents')
-            ->whereNotNull('nik')
-            ->whereIn('nik', fn ($q) => $q->from('identity_documents')->select('nik')
-                ->whereNotNull('nik')->groupBy('nik')->havingRaw('count(*) > 1'))
-            ->pluck('user_id')->all();
-
-        $dup = count(array_unique(array_merge($addrUsers, $nikUsers)));
+        $dup = count(OperationalAlerts::duplicateCases());
         if ($dup > 0) {
             $items[] = [
                 'icon' => 'heroicon-o-identification', 'title' => 'Akun Terindikasi Duplikat',
                 'tag' => 'Integritas Data', 'tone' => 'blue',
-                'text' => "{$dup} akun memakai alamat pengiriman atau NIK yang sama dengan akun lain.",
-                'button' => 'Tinjau Akun', 'url' => $this->resourceUrl(UserResource::class),
+                'text' => "{$dup} akun baru memiliki nomor telepon, alamat, atau NIK yang sama dengan akun lain.",
+                'button' => 'Tinjau Akun', 'url' => $this->pageUrl(ReviewDuplicateAccount::class),
             ];
         }
 
-        // 2) Pengantaran tertunda: Ranger berstatus in_transit lebih dari N jam
-        $late = DB::table('ranger_assignments')
-            ->where('status', 'in_transit')->whereNotNull('started_at')
-            ->whereRaw('started_at < CAST(? AS timestamptz)', [$now->copy()->subHours(self::LATE_HOURS)->toIso8601String()])
-            ->count();
+        $late = count(OperationalAlerts::lateDeliveries());
         if ($late > 0) {
             $items[] = [
-                'icon' => 'heroicon-o-clock', 'title' => 'Laporan Pengantaran Tertunda > ' . self::LATE_HOURS . ' Jam',
+                'icon' => 'heroicon-o-clock', 'title' => 'Laporan Pengantaran Tertunda > ' . OperationalAlerts::LATE_HOURS . ' Jam',
                 'tag' => 'Kepatuhan Ranger', 'tone' => 'yellow',
                 'text' => "{$late} pengantaran masih berstatus dalam perjalanan tanpa laporan selesai.",
-                'button' => 'Tinjau Laporan', 'url' => $this->resourceUrl(DistributionResource::class),
+                'button' => 'Tinjau Laporan', 'url' => $this->pageUrl(ReviewDeliveryIssue::class),
             ];
         }
 
-        // 3) Mendekati/mencapai batas kuota bulanan
-        $limit = (int) (DB::table('assistance_policy')->where('id', 1)->value('monthly_request_limit') ?: 3);
-        $quota = DB::table('assistance_requests')
-            ->whereNull('deleted_at')
-            ->where('quota_month', $now->copy()->startOfMonth()->toDateString())
-            ->groupBy('user_id')->havingRaw('count(*) >= ?', [$limit])
-            ->pluck('user_id')->count();
+        $quota = count(OperationalAlerts::quotaUsers());
         if ($quota > 0) {
+            $limit = OperationalAlerts::monthlyLimit();
             $items[] = [
                 'icon' => 'heroicon-o-archive-box', 'title' => 'Distribusi Mendekati Batas Kuota',
                 'tag' => 'Batas Permintaan', 'tone' => 'red',
-                'text' => "{$quota} akun mencapai batas {$limit} permintaan bulan ini.",
-                'button' => 'Tinjau Kuota', 'url' => $this->resourceUrl(AssistanceRequestResource::class),
+                'text' => "{$quota} akun mengajukan bantuan tambahan di atas batas {$limit} permintaan bulan ini.",
+                'button' => 'Tinjau Kuota', 'url' => $this->pageUrl(ReviewQuotaLimit::class),
             ];
         }
 
@@ -323,10 +281,10 @@ class Dashboard extends BaseDashboard
             ->whereRaw("{$column} < CAST(? AS timestamptz)", [$to->toIso8601String()]);
     }
 
-    private function resourceUrl(string $resource): string
+    private function pageUrl(string $page): string
     {
         try {
-            return $resource::getUrl('index');
+            return $page::getUrl();
         } catch (\Throwable) {
             return '#';
         }

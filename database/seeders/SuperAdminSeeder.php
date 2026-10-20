@@ -8,13 +8,6 @@ use Illuminate\Support\Facades\Hash;
 
 class SuperAdminSeeder extends Seeder
 {
-    /**
-     * Isi di .env (jangan di-commit):
-     *   SUPERADMIN_EMAIL=...
-     *   SUPERADMIN_PASSWORD=...
-     *   SUPERADMIN_NAME="Nama Lengkap"
-     *   SUPERADMIN_PHONE=+62...
-     */
     public function run(): void
     {
         $email = strtolower((string) env('SUPERADMIN_EMAIL'));

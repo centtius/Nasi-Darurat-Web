@@ -17,59 +17,72 @@
     @endphp
 
     <style>
-        .ndd { display: flex; flex-direction: column; gap: 1.5rem; }
-        .ndd-sync { align-self: flex-end; background: #ece8e0; color: #555; border-radius: 999px; padding: .25rem .8rem; font-size: .72rem; font-weight: 600; margin-bottom: -.75rem; }
+        /* ---------- Tipografi ----------
+           Pola: angka dan judul sangat tebal (800) + rapat, label sedang (600), keterangan tipis (400).
+           Ukuran dinaikkan; angka kartu menyesuaikan lebar kartu (cqi) supaya tidak terpotong. */
+        .fi-header-heading { font-size: 2rem; font-weight: 800; letter-spacing: -.03em; line-height: 1.1; }
+        .fi-header-subheading { font-size: 1rem; font-weight: 400; color: #555; max-width: none !important; }
+
+        .ndd { display: flex; flex-direction: column; gap: 1.5rem; -webkit-font-smoothing: antialiased; }
+        .ndd-sync { align-self: flex-end; background: #ece8e0; color: #555; border-radius: 999px; padding: .3rem .9rem; font-size: .78rem; font-weight: 600; margin-bottom: -.75rem; }
 
         .ndd-cards { display: grid; grid-template-columns: repeat(6, 1fr); gap: 1rem; }
-        .ndd-card { border-radius: 12px; padding: 1rem; display: flex; flex-direction: column; justify-content: space-between; min-height: 168px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+        .ndd-card { container-type: inline-size; border-radius: 12px; padding: 1rem; display: flex; flex-direction: column; justify-content: space-between; gap: .6rem; min-height: 176px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
         .ndd-card.beige { background: #f6f3ee; } .ndd-card.yellow { background: #faf1c4; }
         .ndd-card.blue { background: #eaf1f7; }  .ndd-card.red { background: #f6f3ee; }
-        .ndd-card-top { display: flex; justify-content: space-between; align-items: center; font-size: .78rem; font-weight: 600; color: #333; }
-        .ndd-ico { width: 30px; height: 30px; background: #fff; border-radius: 8px; padding: 6px; color: #00668f; }
-        .ndd-val { font-size: 2.1rem; font-weight: 700; line-height: 1.05; color: #1a1a1a; }
-        .ndd-val.money { font-size: 1.55rem; }
-        .ndd-tag { align-self: flex-start; font-size: .68rem; font-weight: 700; border-radius: 4px; padding: .15rem .5rem; }
+        .ndd-card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: .4rem; font-size: .8rem; font-weight: 600; line-height: 1.25; color: #555; }
+        .ndd-ico { width: 28px; height: 28px; flex-shrink: 0; background: #fff; border-radius: 8px; padding: 6px; color: #00668f; }
+
+        .ndd-val { font-size: 2.2rem; font-weight: 800; letter-spacing: -.03em; line-height: 1.05; color: #1a1a1a; }
+        .ndd-val.money { font-size: 1.5rem; }
+        @supports (font-size: 1cqi) {
+            .ndd-val { font-size: clamp(1.6rem, 27cqi, 2.6rem); }
+            .ndd-val.money { font-size: clamp(1.05rem, 17cqi, 1.7rem); }
+        }
+
+        .ndd-tag { align-self: flex-start; font-size: .72rem; font-weight: 700; letter-spacing: .01em; border-radius: 5px; padding: .2rem .55rem; }
         .beige .ndd-tag { background: #ece8e0; color: #00668f; } .yellow .ndd-tag { background: #f5e26b; color: #5a4b00; }
         .blue .ndd-tag { background: #00668f; color: #fff; }     .red .ndd-tag { background: #fde4e4; color: #b42318; }
         .blue:nth-child(6) .ndd-tag { background: #bfe3f8; color: #00506f; }
 
         .ndd-row { display: grid; grid-template-columns: 1.55fr 1fr; gap: 1.5rem; }
         .ndd-panel { background: #fff; border-radius: 14px; padding: 1.5rem; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
-        .ndd-panel h3 { font-size: 1.15rem; font-weight: 700; margin: 0; color: #1a1a1a; }
-        .ndd-panel .sub { color: #666; font-size: .82rem; margin: .1rem 0 0; }
+        .ndd-panel h3 { font-size: 1.3rem; font-weight: 800; letter-spacing: -.02em; line-height: 1.2; margin: 0; color: #1a1a1a; }
+        .ndd-panel .sub { color: #666; font-size: .9rem; font-weight: 400; line-height: 1.5; margin: .2rem 0 0; }
         .ndd-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
 
         .ndd-toggle { display: inline-flex; background: #f1eee7; border-radius: 8px; padding: 3px; }
-        .ndd-toggle button { border: 0; background: transparent; padding: .3rem .85rem; border-radius: 6px; font-size: .75rem; font-weight: 600; color: #555; cursor: pointer; }
-        .ndd-toggle button.on { background: #00668f; color: #fff; }
+        .ndd-toggle button { border: 0; background: transparent; padding: .38rem .95rem; border-radius: 6px; font-size: .82rem; font-weight: 600; color: #555; cursor: pointer; }
+        .ndd-toggle button.on { background: #00668f; color: #fff; font-weight: 700; }
 
-        .ndd-meta { display: flex; justify-content: space-between; font-size: .75rem; margin: 1.25rem 0 .25rem; color: #555; }
-        .ndd-up { color: #0a7a3d; font-weight: 600; } .ndd-down { color: #b42318; font-weight: 600; }
+        .ndd-meta { display: flex; justify-content: space-between; font-size: .85rem; font-weight: 500; margin: 1.25rem 0 .35rem; color: #555; }
+        .ndd-up { color: #0a7a3d; font-weight: 700; } .ndd-down { color: #b42318; font-weight: 700; }
         .ndd-svg { width: 100%; height: auto; display: block; overflow: visible; }
-        .ndd-avg { background: #f6f3ee; border-radius: 8px; padding: .65rem 1rem; font-size: .85rem; color: #444; margin-top: 1rem; }
+        .ndd-avg { background: #f6f3ee; border-radius: 8px; padding: .75rem 1rem; font-size: .92rem; font-weight: 400; color: #444; margin-top: 1rem; }
+        .ndd-avg strong { font-weight: 800; color: #1a1a1a; }
 
         .ndd-donut-wrap { display: flex; justify-content: center; margin: 1rem 0; }
         .ndd-donut { width: 200px; height: 200px; }
         .ndd-legend { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
-        .ndd-leg { background: #f6f3ee; border-radius: 8px; padding: .75rem; font-size: .78rem; }
-        .ndd-leg .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: .35rem; }
-        .ndd-leg .pct { font-size: 1.35rem; font-weight: 700; display: block; }
-        .ndd-leg small { color: #666; display: block; }
+        .ndd-leg { background: #f6f3ee; border-radius: 8px; padding: .85rem; font-size: .85rem; font-weight: 600; }
+        .ndd-leg .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: .4rem; }
+        .ndd-leg .pct { font-size: 1.7rem; font-weight: 800; letter-spacing: -.02em; line-height: 1.15; display: block; margin-top: .15rem; }
+        .ndd-leg small { color: #666; font-size: .8rem; font-weight: 400; display: block; }
 
         .ndd-alert-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
         .ndd-alert-title { display: flex; align-items: center; gap: .75rem; }
-        .ndd-alert-title .ico { width: 36px; height: 36px; border-radius: 8px; background: #fde4e4; color: #b42318; padding: 8px; }
-        .ndd-need { background: #fde4e4; color: #b42318; font-size: .7rem; font-weight: 700; padding: .2rem .6rem; border-radius: 4px; }
+        .ndd-alert-title .ico { width: 38px; height: 38px; border-radius: 8px; background: #fde4e4; color: #b42318; padding: 8px; }
+        .ndd-need { background: #fde4e4; color: #b42318; font-size: .75rem; font-weight: 700; letter-spacing: .02em; padding: .25rem .65rem; border-radius: 5px; }
         .ndd-item { display: flex; align-items: center; gap: 1rem; background: #f6f3ee; border-radius: 10px; padding: 1rem; margin-top: .65rem; }
-        .ndd-item .ico { width: 38px; height: 38px; background: #fff; border-radius: 8px; padding: 8px; color: #00668f; flex-shrink: 0; }
+        .ndd-item .ico { width: 40px; height: 40px; background: #fff; border-radius: 8px; padding: 8px; color: #00668f; flex-shrink: 0; }
         .ndd-item .body { flex: 1; min-width: 0; }
-        .ndd-item .ttl { font-weight: 600; font-size: .92rem; color: #1a1a1a; }
-        .ndd-item .ttl span { font-size: .66rem; font-weight: 700; border-radius: 4px; padding: .1rem .45rem; margin-left: .4rem; }
+        .ndd-item .ttl { font-weight: 700; font-size: 1rem; line-height: 1.3; color: #1a1a1a; }
+        .ndd-item .ttl span { font-size: .7rem; font-weight: 700; letter-spacing: .02em; border-radius: 5px; padding: .12rem .5rem; margin-left: .4rem; vertical-align: 1px; }
         .tone-blue { background: #cfe8fb; color: #00506f; } .tone-yellow { background: #f5e26b; color: #5a4b00; } .tone-red { background: #fde4e4; color: #b42318; }
-        .ndd-item .txt { font-size: .82rem; color: #555; margin-top: .15rem; }
-        .ndd-btn { background: #00668f; color: #fff !important; font-size: .8rem; font-weight: 600; padding: .55rem 1rem; border-radius: 8px; white-space: nowrap; text-decoration: none; }
+        .ndd-item .txt { font-size: .9rem; font-weight: 400; line-height: 1.5; color: #555; margin-top: .2rem; }
+        .ndd-btn { background: #00668f; color: #fff !important; font-size: .88rem; font-weight: 700; padding: .6rem 1.1rem; border-radius: 8px; white-space: nowrap; text-decoration: none; }
         .ndd-btn:hover { background: #00506f; }
-        .ndd-ok { background: #e6f4ea; color: #0a7a3d; border-radius: 10px; padding: 1rem; font-size: .88rem; font-weight: 600; }
+        .ndd-ok { background: #e6f4ea; color: #0a7a3d; border-radius: 10px; padding: 1rem; font-size: .95rem; font-weight: 600; }
 
         @media (max-width: 1280px) { .ndd-cards { grid-template-columns: repeat(3, 1fr); } }
         @media (max-width: 1024px) { .ndd-row { grid-template-columns: 1fr; } }
@@ -135,7 +148,7 @@
                             $isFirst = $i === 0;
                             $isLast = $i === count($t['labels']) - 1;
                         @endphp
-                        <text x="{{ $t['xs'][$i] }}" y="198" font-size="11" font-weight="{{ $isLast ? 700 : 600 }}"
+                        <text x="{{ $t['xs'][$i] }}" y="199" font-size="13" font-weight="{{ $isLast ? 800 : 500 }}"
                               fill="{{ $isLast ? '#00668f' : '#555' }}"
                               text-anchor="{{ $isFirst ? 'start' : ($isLast ? 'end' : 'middle') }}">{{ $label }}</text>
                     @endforeach
@@ -161,8 +174,8 @@
                                     stroke-dashoffset="-{{ $d['paket_len'] }}"
                                     transform="rotate(-90 100 100)" />
                         @endif
-                        <text x="100" y="106" text-anchor="middle" font-size="38" font-weight="700" fill="#1a1a1a">{{ $n($d['total']) }}</text>
-                        <text x="100" y="126" text-anchor="middle" font-size="10" font-weight="700" letter-spacing="1" fill="#555">PAKET &amp; UANG</text>
+                        <text x="100" y="106" text-anchor="middle" font-size="40" font-weight="800" fill="#1a1a1a">{{ $n($d['total']) }}</text>
+                        <text x="100" y="127" text-anchor="middle" font-size="11.5" font-weight="700" letter-spacing="1" fill="#555">PAKET &amp; UANG</text>
                     </svg>
                 </div>
 

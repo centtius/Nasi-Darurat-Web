@@ -23,6 +23,13 @@ class UserResource extends Resource
     protected static ?string $modelLabel = 'Pengguna';
     protected static ?string $pluralModelLabel = 'Pengguna';
 
+    // Halaman daftar penerima bantuan ada di ManageUsers (/manajemen-pengguna).
+    // Resource ini hanya dipakai untuk form Buat/Ubah, jadi disembunyikan dari menu.
+    public static function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
+
     public static function form(Form $form): Form
     {
         return $form
