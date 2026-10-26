@@ -197,43 +197,43 @@ class Dashboard extends BaseDashboard
         ];
     }
 
-    public function anomalies(): array
-    {
-        $items = [];
+  public function anomalies(): array
+{
+    $items = [];
 
-        $dup = count(OperationalAlerts::duplicateCases());
-        if ($dup > 0) {
-            $items[] = [
-                'icon' => 'heroicon-o-identification', 'title' => 'Akun Terindikasi Duplikat',
-                'tag' => 'Integritas Data', 'tone' => 'blue',
-                'text' => "{$dup} akun baru memiliki nomor telepon, alamat, atau NIK yang sama dengan akun lain.",
-                'button' => 'Tinjau Akun', 'url' => $this->pageUrl(ReviewDuplicateAccount::class),
-            ];
-        }
-
-        $late = count(OperationalAlerts::lateDeliveries());
-        if ($late > 0) {
-            $items[] = [
-                'icon' => 'heroicon-o-clock', 'title' => 'Laporan Pengantaran Tertunda > ' . OperationalAlerts::LATE_HOURS . ' Jam',
-                'tag' => 'Kepatuhan Ranger', 'tone' => 'yellow',
-                'text' => "{$late} pengantaran masih berstatus dalam perjalanan tanpa laporan selesai.",
-                'button' => 'Tinjau Laporan', 'url' => $this->pageUrl(ReviewDeliveryIssue::class),
-            ];
-        }
-
-        $quota = count(OperationalAlerts::quotaUsers());
-        if ($quota > 0) {
-            $limit = OperationalAlerts::monthlyLimit();
-            $items[] = [
-                'icon' => 'heroicon-o-archive-box', 'title' => 'Distribusi Mendekati Batas Kuota',
-                'tag' => 'Batas Permintaan', 'tone' => 'red',
-                'text' => "{$quota} akun mengajukan bantuan tambahan di atas batas {$limit} permintaan bulan ini.",
-                'button' => 'Tinjau Kuota', 'url' => $this->pageUrl(ReviewQuotaLimit::class),
-            ];
-        }
-
-        return $items;
+    $reports = count(OperationalAlerts::openReports());
+    if ($reports > 0) {
+        $items[] = [
+            'icon' => 'heroicon-o-flag', 'title' => 'Laporan Perilaku Menunggu Tinjauan',
+            'tag' => 'Laporan Pengguna', 'tone' => 'red',
+            'text' => "{$reports} laporan terhadap ranger atau akun bermasalah perlu diputuskan.",
+            'button' => 'Tinjau Laporan', 'url' => $this->pageUrl(ReviewUserReport::class),
+        ];
     }
+
+    $late = count(OperationalAlerts::lateDeliveries());
+    if ($late > 0) {
+        $items[] = [
+            'icon' => 'heroicon-o-clock', 'title' => 'Laporan Pengantaran Tertunda > ' . OperationalAlerts::LATE_HOURS . ' Jam',
+            'tag' => 'Kepatuhan Ranger', 'tone' => 'yellow',
+            'text' => "{$late} pengantaran masih berstatus dalam perjalanan tanpa laporan selesai.",
+            'button' => 'Tinjau Laporan', 'url' => $this->pageUrl(ReviewDeliveryIssue::class),
+        ];
+    }
+
+    $quota = count(OperationalAlerts::quotaUsers());
+    if ($quota > 0) {
+        $limit = OperationalAlerts::monthlyLimit();
+        $items[] = [
+            'icon' => 'heroicon-o-archive-box', 'title' => 'Distribusi Mendekati Batas Kuota',
+            'tag' => 'Batas Permintaan', 'tone' => 'red',
+            'text' => "{$quota} akun mengajukan bantuan tambahan di atas batas {$limit} permintaan bulan ini.",
+            'button' => 'Tinjau Kuota', 'url' => $this->pageUrl(ReviewQuotaLimit::class),
+        ];
+    }
+
+    return $items;
+}
 
     // ------------------------------------------------------------------
     // Pembantu format

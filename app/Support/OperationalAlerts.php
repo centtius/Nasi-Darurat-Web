@@ -7,51 +7,16 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Satu sumber kebenaran untuk tiga antrean "Perlu Perhatian Segera".
+ * Satu sumber kebenaran untuk tiga antrean "Perlu Perhatian Segera":
+ *   1. Pengecualian kuota   2. Pengiriman terlambat   3. Laporan perilaku pengguna
  * Dipakai oleh kartu di dashboard DAN halaman tinjauan, supaya angkanya selalu sama.
+ *
+ * (Deteksi duplikasi akun dihapus: keunikan NIK/telepon dijaga oleh aplikasi dan database.)
  */
 class OperationalAlerts
 {
     public const TZ = 'Asia/Jakarta';
     public const LATE_HOURS = 4;          // pengantaran dianggap tertunda
-    public const NEW_ACCOUNT_DAYS = 30;   // akun dianggap "baru"
-
-    private const PHONE_SQL = <<<'SQL'
-SELECT pa.user_id AS new_id, pb.user_id AS old_id, 'phone' AS signal
-FROM profiles pa
-JOIN users ua ON ua.id = pa.user_id AND ua.deleted_at IS NULL AND ua.staff_role IS NULL
-JOIN profiles pb ON pb.user_id <> pa.user_id
-  AND regexp_replace(regexp_replace(pb.phone, '\D', '', 'g'), '^0', '62')
-    = regexp_replace(regexp_replace(pa.phone, '\D', '', 'g'), '^0', '62')
-JOIN users ub ON ub.id = pb.user_id AND ub.deleted_at IS NULL
-WHERE ua.created_at >= CAST(? AS timestamptz)
-  AND regexp_replace(pa.phone, '\D', '', 'g') <> ''
-  AND (ua.created_at, ua.id) > (ub.created_at, ub.id)
-SQL;
-
-    private const ADDRESS_SQL = <<<'SQL'
-SELECT DISTINCT ra.user_id AS new_id, rb.user_id AS old_id, 'address' AS signal
-FROM assistance_requests ra
-JOIN users ua ON ua.id = ra.user_id AND ua.deleted_at IS NULL AND ua.staff_role IS NULL
-JOIN assistance_requests rb ON rb.user_id <> ra.user_id AND rb.deleted_at IS NULL
-  AND regexp_replace(lower(trim(rb.delivery_address)), '\s+', ' ', 'g')
-    = regexp_replace(lower(trim(ra.delivery_address)), '\s+', ' ', 'g')
-JOIN users ub ON ub.id = rb.user_id AND ub.deleted_at IS NULL
-WHERE ra.deleted_at IS NULL AND ra.delivery_address IS NOT NULL AND trim(ra.delivery_address) <> ''
-  AND ua.created_at >= CAST(? AS timestamptz)
-  AND (ua.created_at, ua.id) > (ub.created_at, ub.id)
-SQL;
-
-    private const NIK_SQL = <<<'SQL'
-SELECT DISTINCT ida.user_id AS new_id, idb.user_id AS old_id, 'nik' AS signal
-FROM identity_documents ida
-JOIN users ua ON ua.id = ida.user_id AND ua.deleted_at IS NULL AND ua.staff_role IS NULL
-JOIN identity_documents idb ON idb.nik = ida.nik AND idb.user_id <> ida.user_id
-JOIN users ub ON ub.id = idb.user_id AND ub.deleted_at IS NULL
-WHERE ida.nik IS NOT NULL
-  AND ua.created_at >= CAST(? AS timestamptz)
-  AND (ua.created_at, ua.id) > (ub.created_at, ub.id)
-SQL;
 
     public static function now(): Carbon
     {
@@ -68,64 +33,6 @@ SQL;
     public static function hasActionsTable(): bool
     {
         return Schema::hasTable('admin_case_actions');
-    }
-
-    /**
-     * Akun baru yang kontak/alamat/NIK-nya cocok dengan akun lain yang lebih lama.
-     * Satu kasus = satu akun baru. Kasus yang sudah diputuskan final (cleared/duplicate) tidak muncul lagi.
-     *
-     * @return array<int, array{new_id:int, matches:array<int,array<int,string>>, signals:array<int,string>, held:bool}>
-     */
-    public static function duplicateCases(): array
-    {
-        $since = self::now()->subDays(self::NEW_ACCOUNT_DAYS)->toIso8601String();
-
-        $cases = [];
-        foreach ([self::PHONE_SQL, self::ADDRESS_SQL, self::NIK_SQL] as $sql) {
-            foreach (DB::select($sql, [$since]) as $r) {
-                $cases[(int) $r->new_id]['matches'][(int) $r->old_id][] = $r->signal;
-            }
-        }
-
-        $latest = self::latestDuplicateActions();
-        ksort($cases);
-
-        $out = [];
-        foreach ($cases as $newId => $case) {
-            $action = $latest[$newId] ?? null;
-            if (in_array($action, ['cleared', 'duplicate'], true)) {
-                continue;
-            }
-
-            $matches = array_map('array_unique', $case['matches']);
-            $out[] = [
-                'new_id'  => $newId,
-                'matches' => $matches,
-                'signals' => array_values(array_unique(array_merge(...array_values($matches)))),
-                'held'    => $action === 'held',
-            ];
-        }
-
-        return $out;
-    }
-
-    /** @return array<int,string> user_id => aksi terakhir */
-    public static function latestDuplicateActions(): array
-    {
-        if (! self::hasActionsTable()) {
-            return [];
-        }
-
-        $map = [];
-        $rows = DB::select(
-            "SELECT DISTINCT ON (user_id) user_id, action FROM admin_case_actions
-             WHERE case_type = 'duplicate_account' ORDER BY user_id, created_at DESC, id DESC"
-        );
-        foreach ($rows as $r) {
-            $map[(int) $r->user_id] = $r->action;
-        }
-
-        return $map;
     }
 
     /** Penugasan Ranger berstatus in_transit lebih dari LATE_HOURS jam dan belum ditandai selesai oleh admin. */
@@ -174,6 +81,21 @@ SQL;
              )
              ORDER BY u.used DESC, u.user_id",
             [$month, self::monthlyLimit(), $month]
+        );
+    }
+
+    /** Laporan perilaku (abuse_reports) yang belum ditinjau, paling lama di urutan pertama. */
+    public static function openReports(): array
+    {
+        if (! Schema::hasTable('abuse_reports')) {
+            return [];
+        }
+
+        return DB::select(
+            "SELECT id, reported_user_id, request_id, created_at
+             FROM abuse_reports
+             WHERE status IN ('pending', 'reviewing')
+             ORDER BY created_at ASC, id ASC"
         );
     }
 

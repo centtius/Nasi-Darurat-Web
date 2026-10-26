@@ -2,18 +2,17 @@
 
 namespace App\Filament\Resources\DistributionResource\Pages;
 
+use App\Filament\Pages\ManageDistributions;
 use App\Filament\Resources\DistributionResource;
-use Filament\Actions;
 use Filament\Resources\Pages\ListRecords;
 
 class ListDistributions extends ListRecords
 {
     protected static string $resource = DistributionResource::class;
 
-    protected function getHeaderActions(): array
+    // Daftar penyaluran ditampilkan oleh halaman custom ManageDistributions.
+    public function mount(): void
     {
-        return [
-            Actions\CreateAction::make(),
-        ];
+        $this->redirect(ManageDistributions::getUrl());
     }
 }

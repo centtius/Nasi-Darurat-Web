@@ -23,9 +23,8 @@ class ManageUsers extends Page
     protected static ?string $navigationIcon = 'heroicon-o-users';
 
     private const PER_PAGE = 10;
-    private const WAITING_HIGH = 10; // ambang lencana "Tinggi" pada kartu Menunggu Verifikasi
-    private const STATES = ['aktif', 'menunggu', 'ditangguhkan'];
-    private const LABELS = ['aktif' => 'Aktif', 'menunggu' => 'Menunggu Verifikasi', 'ditangguhkan' => 'Ditangguhkan'];
+    private const STATES = ['aktif', 'ditangguhkan'];
+    private const LABELS = ['aktif' => 'Aktif', 'ditangguhkan' => 'Ditangguhkan'];
     private const PALETTE = [['#dbeafe', '#1e40af'], ['#fdf1b0', '#6b5b00'], ['#ece8e0', '#555555'], ['#fde4e4', '#b42318'], ['#d6f0dd', '#0a7a3d']];
 
     #[Url]
@@ -97,17 +96,8 @@ class ManageUsers extends Page
     // ------------------------------------------------------------------
     // Pembantu kueri
     // ------------------------------------------------------------------
-    private function caseIds(): array
-    {
-        return array_map(fn ($c) => (int) $c['new_id'], OA::duplicateCases());
-    }
 
-    private function pgArray(array $ids): string
-    {
-        return '{' . implode(',', array_map('intval', $ids)) . '}';
-    }
-
-    /** Kolom bersama + status turunan. Placeholder pertama = array ID kasus duplikasi. */
+    /** Kolom bersama + status turunan (aktif / ditangguhkan). */
     private function baseSql(): string
     {
         return <<<'SQL'
@@ -116,7 +106,6 @@ SELECT u.id, u.email, u.account_status, u.created_at, p.full_name, p.phone, i.ni
          WHERE ar.user_id = u.id AND ar.deleted_at IS NULL AND ar.delivery_address IS NOT NULL
          ORDER BY ar.created_at DESC, ar.id DESC LIMIT 1) AS address,
        CASE WHEN u.account_status = 'blocked' THEN 'ditangguhkan'
-            WHEN u.id = ANY(CAST(? AS bigint[])) THEN 'menunggu'
             ELSE 'aktif' END AS state
 FROM users u
 LEFT JOIN profiles p ON p.user_id = u.id
@@ -128,7 +117,7 @@ SQL;
     /** @return array{0:string,1:array} potongan "FROM (...) t WHERE ..." dan binding-nya */
     private function listQuery(): array
     {
-        $bind = [$this->pgArray($this->caseIds())];
+        $bind = [];
         $where = [];
 
         $term = trim($this->search);
@@ -186,26 +175,25 @@ SQL;
         $row = DB::selectOne(
             "SELECT COUNT(*) AS total,
                     COUNT(*) FILTER (WHERE created_at >= CAST(? AS timestamptz)) AS new_week,
-                    COUNT(*) FILTER (WHERE account_status = 'blocked') AS blocked,
-                    COUNT(*) FILTER (WHERE account_status = 'active' AND id = ANY(CAST(? AS bigint[]))) AS waiting
+                    COUNT(*) FILTER (WHERE account_status = 'blocked') AS blocked
              FROM users WHERE deleted_at IS NULL AND staff_role IS NULL",
-            [OA::now()->subDays(7)->toIso8601String(), $this->pgArray($this->caseIds())]
+            [OA::now()->subDays(7)->toIso8601String()]
         );
 
         $total = (int) $row->total;
         $blocked = (int) $row->blocked;
-        $waiting = (int) $row->waiting;
-        // aktif + menunggu + ditangguhkan = total (di Figma: 298 + 32 + 12 = 342)
-        $active = max(0, $total - $blocked - $waiting);
+        $active = max(0, $total - $blocked);
 
         return [
             'total'      => $total,
             'new_week'   => (int) $row->new_week,
             'active'     => $active,
             'active_pct' => $total > 0 ? round($active / $total * 100, 1) : 0,
-            'waiting'    => $waiting,
-            'waiting_high' => $waiting >= self::WAITING_HIGH,
             'blocked'    => $blocked,
+            // Sementara, supaya admin-users.blade.php lama tidak error.
+            // Hapus dua baris ini setelah kartu "Menunggu Verifikasi" dibuang dari blade.
+            'waiting'      => 0,
+            'waiting_high' => false,
         ];
     }
 
@@ -301,10 +289,9 @@ SQL;
             return null;
         }
 
-        $caseIds = $this->caseIds();
         $r = DB::selectOne(
             'SELECT x.* FROM (' . $this->baseSql() . ') x WHERE x.id = ?',
-            [$this->pgArray($caseIds), $this->user]
+            [$this->user]
         );
         if (! $r) {
             return ['missing' => true];
@@ -322,23 +309,21 @@ SQL;
         $jobRow = $jobCol ? DB::selectOne("SELECT {$jobCol} AS v FROM profiles WHERE user_id = ?", [$r->id]) : null;
         $job = trim((string) ($jobRow->v ?? ''));
 
-        $inCase = in_array((int) $r->id, $caseIds, true);
         $blocked = $r->state === 'ditangguhkan';
-        $markedDuplicate = (OA::latestDuplicateActions()[(int) $r->id] ?? null) === 'duplicate';
         $confirm = $blocked
-            ? ($markedDuplicate ? 'Akun ini sebelumnya ditandai DUPLIKAT. Tetap aktifkan kembali?' : 'Aktifkan kembali akun ini?')
-            : ($inCase
-                ? 'Akun ini ada di antrean tinjauan duplikasi. Penangguhan akan dicatat sebagai menunggu verifikasi koordinator. Lanjutkan?'
-                : 'Tangguhkan akun ini? Pengguna tidak akan bisa masuk.');
+            ? 'Aktifkan kembali akun ini?'
+            : 'Tangguhkan akun ini? Pengguna tidak akan bisa masuk.';
 
         return $card + [
             'missing'  => false,
             'code'     => OA::userCode((int) $r->id),
             'since_l'  => OA::fmt($r->created_at, 'd F Y'),
             'blocked'  => $blocked,
-            'in_case'  => $inCase,
             'confirm'  => $confirm,
-            'review'   => ReviewDuplicateAccount::getUrl(['user' => (int) $r->id]),
+            // Sementara, supaya admin-users.blade.php lama tidak error.
+            // Hapus dua baris ini setelah tombol "Tinjau duplikasi" dibuang dari blade.
+            'in_case'  => false,
+            'review'   => null,
             'count'    => $count,
             'has_job'  => $jobCol !== null,
             'job'      => $job !== '' ? $job : '—',
@@ -375,34 +360,11 @@ SQL;
             return;
         }
 
-        $id = (int) $u->id;
-        $actor = (int) auth()->id();
         $new = $u->account_status === 'blocked' ? 'active' : 'blocked';
 
-        // Akun yang sedang di antrean tinjauan duplikasi: penangguhan dicatat sebagai keputusan "held",
-        // sama persis dengan tombol "Tangguhkan & Minta Verifikasi Koordinator" di halaman tinjauan.
-        $recordHold = $new === 'blocked'
-            && OA::hasActionsTable()
-            && in_array($id, $this->caseIds(), true)
-            && (OA::latestDuplicateActions()[$id] ?? null) !== 'held';
+        DB::update('UPDATE users SET account_status = ?, updated_at = now() WHERE id = ?', [$new, (int) $u->id]);
 
-        DB::transaction(function () use ($id, $new, $actor, $recordHold) {
-            DB::update('UPDATE users SET account_status = ?, updated_at = now() WHERE id = ?', [$new, $id]);
-
-            if ($recordHold) {
-                DB::insert(
-                    "INSERT INTO admin_case_actions (case_type, user_id, action, acted_by, created_at, updated_at)
-                     VALUES ('duplicate_account', ?, 'held', ?, now(), now())",
-                    [$id, $actor]
-                );
-            }
-        });
-
-        $this->notify(match (true) {
-            $new === 'active' => 'Akun diaktifkan kembali.',
-            $recordHold       => 'Akun ditangguhkan dan dicatat sebagai menunggu verifikasi koordinator.',
-            default           => 'Akun ditangguhkan.',
-        });
+        $this->notify($new === 'active' ? 'Akun diaktifkan kembali.' : 'Akun ditangguhkan.');
     }
 
     public function startEdit(): void
