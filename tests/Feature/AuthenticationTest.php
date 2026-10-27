@@ -27,8 +27,8 @@ class AuthenticationTest extends TestCase
     {
         Storage::fake('local');
         $file = UploadedFile::fake()->createWithContent('ktp.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jXioAAAAASUVORK5CYII='));
-        $response = $this->postJson('/api/register', ['email'=>'NEW@example.test', 'password'=>'test-password', 'password_confirmation'=>'test-password', 'full_name'=>'Test User', 'phone'=>'0800000', 'ktp'=>$file]);
-        $response->assertCreated()->assertJsonPath('user.email', 'new@example.test')->assertJsonPath('user.donor_enabled', false)->assertJsonPath('user.staff_role', null);
+        $response = $this->postJson('/api/register', ['email'=>'NEW@example.test', 'password'=>'test-password', 'password_confirmation'=>'test-password', 'full_name'=>'Test User', 'phone'=>'0800000', 'ktp'=>$file, 'nik'=>'0000000000000000', 'terms_accepted'=>true]);
+        $response->assertCreated()->assertJsonPath('user.identity_uploaded', true)->assertJsonPath('user.donor_application', null)->assertJsonPath('user.email', 'new@example.test')->assertJsonPath('user.donor_enabled', false)->assertJsonPath('user.staff_role', null);
         $user = User::where('email', 'new@example.test')->sole();
         $this->assertSame('0800000', $user->profile->phone);
         Storage::disk('local')->assertExists($user->identityDocument->ktp_path);
@@ -60,16 +60,40 @@ class AuthenticationTest extends TestCase
         $user = User::factory()->create();
         Profile::create(['user_id'=>$user->id, 'full_name'=>'Test', 'phone'=>'0800']);
         Sanctum::actingAs($user);
-        $response = $this->postJson('/api/donor-applications')->assertCreated()->assertJsonPath('status','pending');
+        $response = $this->postJson('/api/donor-applications', ['donor_terms_accepted'=>true])->assertCreated()->assertJsonPath('status','pending');
         $id = $response->json('id');
-        $this->postJson('/api/donor-applications')->assertConflict();
+        $this->getJson('/api/me')->assertOk()->assertJsonPath('donor_application.status', 'pending')->assertJsonPath('donor_enabled', false);
+        $this->postJson('/api/donor-applications', ['donor_terms_accepted'=>true])->assertConflict();
         $this->postJson('/api/operator/donor-applications/'.$id.'/review', ['decision'=>'approved'])->assertForbidden();
         $operator = User::factory()->create();
         $operator->forceFill(['staff_role'=>'operator'])->save();
         Sanctum::actingAs($operator);
         $this->postJson('/api/operator/donor-applications/'.$id.'/review', ['decision'=>'approved'])->assertOk()->assertJsonPath('user_id', $user->id);
         $this->assertTrue($user->fresh()->isDonor());
+        Sanctum::actingAs($user);
+        $this->getJson('/api/me')->assertOk()->assertJsonPath('donor_application.status', 'approved')->assertJsonPath('donor_enabled', true);
         $this->assertSame(1, User::where('id', $user->id)->count());
+    }
+
+    public function test_registration_rejects_missing_nik_and_unaccepted_terms_without_creating_an_account(): void
+    {
+        Storage::fake('local');
+        $file = UploadedFile::fake()->createWithContent('ktp.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jXioAAAAASUVORK5CYII='));
+        $data = ['email'=>'missing-fields@example.test', 'password'=>'test-password', 'password_confirmation'=>'test-password', 'full_name'=>'Test User', 'phone'=>'0800000', 'ktp'=>$file];
+        $this->postJson('/api/register', $data)->assertUnprocessable()->assertJsonValidationErrors(['nik','terms_accepted']);
+        $this->postJson('/api/register', $data + ['nik'=>'123', 'terms_accepted'=>false])->assertUnprocessable()->assertJsonValidationErrors(['nik','terms_accepted']);
+        $this->postJson('/api/register', $data + ['nik'=>'0000000000000000', 'terms_accepted'=>false])->assertUnprocessable()->assertJsonValidationErrors('terms_accepted');
+        $this->assertDatabaseMissing('users', ['email'=>'missing-fields@example.test']);
+        $this->assertSame([], Storage::disk('local')->allFiles('identity-documents'));
+    }
+
+    public function test_donor_application_requires_explicit_terms_agreement(): void
+    {
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+        $this->postJson('/api/donor-applications')->assertUnprocessable()->assertJsonValidationErrors('donor_terms_accepted');
+        $this->postJson('/api/donor-applications', ['donor_terms_accepted'=>false])->assertUnprocessable()->assertJsonValidationErrors('donor_terms_accepted');
+        $this->assertDatabaseMissing('donor_applications', ['user_id'=>$user->id]);
     }
 
     public function test_super_admin_does_not_log_in_through_the_mobile_api(): void

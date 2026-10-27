@@ -12,6 +12,10 @@ class DonorApplicationController extends Controller
 {
     public function store(Request $request): JsonResponse
     {
+        $request->validate(['donor_terms_accepted'=>['required','accepted']], [
+            'donor_terms_accepted.required'=>'Setujui Syarat dan Ketentuan Donatur terlebih dahulu.',
+            'donor_terms_accepted.accepted'=>'Setujui Syarat dan Ketentuan Donatur terlebih dahulu.',
+        ]);
         $application = DB::transaction(function () use ($request): DonorApplication {
             User::whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
             abort_if(DonorApplication::where('user_id', $request->user()->id)->whereIn('status', ['pending','approved'])->exists(), 409, 'Pendaftaran Donatur sudah ada.');

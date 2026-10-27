@@ -26,11 +26,11 @@ Jika policy PowerShell komputer menolak script, tim bisa menjalankan PHP langsun
 | Metode | Path | Kegunaan |
 |---|---|---|
 | GET | /api/health | Status server |
-| POST | /api/register | email, password, password_confirmation, full_name, phone, file ktp; nik opsional |
+| POST | /api/register | email, password, password_confirmation, full_name, phone, file ktp, nik wajib 16 digit, terms_accepted=1 |
 | POST | /api/login | email dan password; device_name opsional |
-| GET | /api/me | Profil sendiri dan donor_enabled |
+| GET | /api/me | Profil sendiri, donor_enabled, identity_uploaded dan ringkasan donor_application |
 | POST | /api/logout | Mencabut token perangkat |
-| POST | /api/donor-applications | Mengajukan Donatur pada akun yang sama |
+| POST | /api/donor-applications | Mengajukan Donatur pada akun yang sama, donor_terms_accepted=true |
 | POST | /api/operator/donor-applications/{id}/review | Operator mengirim decision approved/rejected dan review_note |
 
 Register menggunakan multipart/form-data agar file KTP ikut terkirim. Ukuran unggah awal maksimal 5 MiB, format JPEG/PNG/WebP; ini pilihan teknis implementasi awal. Endpoint berlogin menerima header `Authorization: Bearer TOKEN` dan `Accept: application/json`. Simpan token di penyimpanan aman aplikasi, jangan ditempel ke screenshot publik.
@@ -57,3 +57,5 @@ C:\xampp\php\php.exe -d extension=pdo_pgsql -d extension=pgsql vendor\bin\phpuni
 Tes menggunakan database pengembangan nasi_darurat yang sudah dimigration, lalu membatalkan transaksi data uji. Jalankan pada koneksi lokal pengembangan. Tidak ada reset database otomatis. Hasil migration tidak dihapus oleh tes.
 
 Baca `Status Implementasi.md` agar tim membedakan tabel yang sudah ada dan endpoint yang masih perlu dibuat.
+
+Kontrak akun terbaru dan langkah upgrade tanpa reset database dijelaskan di Integrasi Web dan Backend.md serta Kontrak API Akun.md.

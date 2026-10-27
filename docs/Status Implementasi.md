@@ -15,7 +15,7 @@ Backend menggunakan Laravel 12, PostgreSQL lokal, dan Laravel Sanctum. Database 
 
 ## Yang belum dibuat pada tahap ini
 
-API pengajuan bantuan, pemeriksaan kuota bersama penguncian transaksi, persetujuan pengecualian Super Admin, donasi, penyaluran, bukti penerimaan, chat, pengawasan, dan notifikasi belum diimplementasikan. Tabelnya sudah tersedia untuk tahap tersebut. Halaman login/dashboard Super Admin serta aplikasi Flutter belum dibuat.
+API pengajuan bantuan, pemeriksaan kuota bersama penguncian transaksi, persetujuan pengecualian Super Admin, donasi, penyaluran, bukti penerimaan, chat, pengawasan, dan notifikasi belum diimplementasikan. Tabelnya sudah tersedia untuk tahap tersebut. Dashboard Super Admin sudah tersedia melalui Filament di repo Web ini. APK Flutter dikembangkan di repo terpisah.
 
 Nilai pengaturan dan desain quota sudah tersimpan, tetapi migration saja belum menjalankan keseluruhan alur bisnis. Contohnya, pemeriksaan tiga bantuan, persetujuan pengajuan keempat, pemeriksaan anggaran total dengan ongkir, identitas pemilik bukti, dan hak petugas perlu diterapkan pada API bantuan/penyaluran. Jangan menyimpulkan seluruh fitur sudah aktif hanya karena tabelnya ada.
 
@@ -32,3 +32,5 @@ File `.env` hanya untuk komputer ini, berisi kredensial koneksi lokal dan tidak 
 Lingkungan eksekusi Codex melaporkan sebagian file sebagai tidak writable/readable meski operasi baca/tulis berhasil. `tools/prepare-local-cache.php` menyiapkan manifest Laravel lokal tanpa mengubah kode vendor. Pemformat otomatis Pint tidak dapat menulis file dalam sandbox ini; tes fungsional tidak bergantung padanya.
 
 Server PHP dapat dijalankan, tetapi pemeriksaan HTTP dari sandbox ke port lokal 8000 mengalami timeout. Endpoint telah diuji melalui tes HTTP Laravel pada PostgreSQL; akses melalui browser/Flutter di luar sandbox belum terverifikasi. Server percobaan sudah dihentikan.
+
+Pembaruan 27 Oktober: API register, persetujuan dan status Donatur dari Backend 6832759 sudah diintegrasikan. Verifikasi gabungan: 21 tes / 154 assertions; rincian ada di Integrasi Web dan Backend.md.

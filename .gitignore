@@ -26,3 +26,11 @@ Thumbs.db
 .env.testing
 /storage/app/database-setup-result.json
 
+
+# Local config, caches and test uploads are never shared.
+.env.*
+!.env.example
+/bootstrap/cache/*
+!/bootstrap/cache/.gitignore
+/storage/framework/testing/
+/public/vendor/livewire/

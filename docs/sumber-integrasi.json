@@ -1,0 +1,31 @@
+{
+  "web_source": "bdab3db2e45a947710435dfbb79e340143658e41",
+  "backend_source": "6832759bc65b91ec9d0da863e76e22df5b852ad0",
+  "original_web_files": 184,
+  "deleted_web_files": [],
+  "unchanged_web_files": 176,
+  "modified_web_files": [
+    ".gitignore",
+    "README.md",
+    "app/Http/Controllers/AuthController.php",
+    "app/Http/Controllers/DonorApplicationController.php",
+    "docs/Panduan Tim.md",
+    "docs/Status Implementasi.md",
+    "tests/Feature/AuthenticationTest.php",
+    "tests/Feature/DatabaseFoundationTest.php"
+  ],
+  "preserved_web_areas": [
+    "app/Filament",
+    "resources/views",
+    "database/migrations",
+    "database/seeders",
+    "app/Models",
+    "app/Providers",
+    "composer.json",
+    "composer.lock"
+  ],
+  "database_used_for_tests": "nasi_darurat_web_integrasi_20261027",
+  "tests": 21,
+  "assertions": 154,
+  "existing_live_databases_modified": false
+}

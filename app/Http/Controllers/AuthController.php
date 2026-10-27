@@ -2,6 +2,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\IdentityDocument;
+use App\Models\DonorApplication;
 use App\Models\Profile;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
@@ -22,16 +23,22 @@ class AuthController extends Controller
             'password'=>['required','confirmed',Password::min(8)],
             'full_name'=>['required','string','max:150'], 'phone'=>['required','string','max:30'],
             'ktp'=>['required','file','mimes:jpg,jpeg,png,webp','max:5120'],
-            'nik'=>['nullable','regex:/^[0-9]{16}$/'],
+            'nik'=>['required','regex:/^[0-9]{16}$/'],
+            'terms_accepted'=>['required','accepted'],
             'staff_role'=>['prohibited'], 'account_status'=>['prohibited'], 'role'=>['prohibited'],
             'device_name'=>['nullable','string','max:100'],
+        ], [
+            'nik.required'=>'NIK wajib diisi.',
+            'nik.regex'=>'NIK harus terdiri dari 16 digit.',
+            'terms_accepted.required'=>'Setujui Syarat dan Ketentuan untuk membuat akun.',
+            'terms_accepted.accepted'=>'Setujui Syarat dan Ketentuan untuk membuat akun.',
         ]);
         $path = $request->file('ktp')->store('identity-documents', 'local');
         try {
             $user = DB::transaction(function () use ($data, $path): User {
                 $user = User::create(['email'=>$data['email'], 'password'=>$data['password']]);
                 Profile::create(['user_id'=>$user->id, 'full_name'=>$data['full_name'], 'phone'=>$data['phone']]);
-                IdentityDocument::create(['user_id'=>$user->id, 'nik'=>$data['nik'] ?? null, 'ktp_path'=>$path, 'uploaded_at'=>now()]);
+                IdentityDocument::create(['user_id'=>$user->id, 'nik'=>$data['nik'], 'ktp_path'=>$path, 'uploaded_at'=>now()]);
                 return $user->refresh();
             });
         } catch (\Throwable $e) {
@@ -59,6 +66,13 @@ class AuthController extends Controller
     }
     private function userData(User $user): array
     {
-        return ['id'=>$user->id, 'email'=>$user->email, 'profile'=>$user->profile, 'staff_role'=>$user->staff_role, 'donor_enabled'=>$user->isDonor()];
+        $application = DonorApplication::where('user_id', $user->id)
+            ->orderByDesc('submitted_at')->first();
+        return [
+            'id'=>$user->id, 'email'=>$user->email, 'profile'=>$user->profile,
+            'staff_role'=>$user->staff_role, 'donor_enabled'=>$user->isDonor(),
+            'identity_uploaded'=>$user->identityDocument()->exists(),
+            'donor_application'=>$application?->only(['id','status','submitted_at','reviewed_at','review_note']),
+        ];
     }
 }
