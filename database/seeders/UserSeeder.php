@@ -2,6 +2,8 @@
 
 namespace Database\Seeders;
 
+use App\Support\OperationalAlerts as OA;
+use Carbon\Carbon;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -11,96 +13,119 @@ class UserSeeder extends Seeder
 {
     private const DOMAIN = 'penerima.test';
     private const PASSWORD = 'password';
+    private const TZ = 'Asia/Jakarta';
 
-    // Tiga nilai ini cocok dengan OperationalAlerts::typeLabel() dan ::status().
-    private const TYPE = 'food';                 // assistance_requests.assistance_type
-    private const ST_NEW = 'pending';
-    private const ST_PROCESS = 'processing';
-    private const ST_DONE = 'completed';
-    // TEBAKAN: satu-satunya nilai yang belum bisa saya pastikan. Ubah bila ditolak database.
-    private const FULFILL = 'delivery';          // assistance_requests.fulfillment_method
+    private const TYPES = ['F' => 'food', 'S' => 'staples', 'M' => 'money'];
+    private const STATUSES = ['C' => 'completed', 'D' => 'dispatched', 'P' => 'processing', 'W' => 'pending', 'R' => 'rejected', 'X' => 'cancelled'];
+    private const COUNTED = ['completed', 'dispatched', 'processing'];   // status yang menghitung jatah bulanan
+    private const STARTED = ['completed', 'dispatched', 'processing'];   // status yang sudah mulai diproses
+
+    /** Cadangan bila database tidak menyebutkan daftar nilai yang diizinkan. */
+    private const FALLBACK_FULFILL = [
+        'goods' => ['delivery', 'courier', 'biteship', 'shipping', 'kurir'],
+        'money' => ['transfer', 'bank_transfer', 'xendit', 'midtrans', 'payment'],
+    ];
+
+    /** [nama, perempuan?, tanggal lahir, telepon, alamat, latitude, longitude, status akun, umur akun (hari)] */
+    private const PEOPLE = [
+        'siti'    => ['Siti Aminah',       true,  '1991-03-14', '+62 812-3456-7890', 'Jl. Cipinang Melayu Raya No. 12, RT 05/RW 03, Makasar, Jakarta Timur',        -6.2686, 106.8932, 'active',  44],
+        'ahmad'   => ['Ahmad Fauzi',       false, '1988-07-02', '+62 813-8901-2345', 'Jl. Kampung Melayu Besar No. 8, RT 02/RW 01, Jatinegara, Jakarta Timur',      -6.2250, 106.8630, 'active',  41],
+        'ratna'   => ['Ratna Sari',        true,  '1985-11-21', '+62 856-7890-1234', 'Jl. Bidara Cina Raya No. 21, RT 07/RW 04, Jatinegara, Jakarta Timur',        -6.2300, 106.8650, 'active',  39],
+        'bambang' => ['Bambang Wijaya',    false, '1979-05-09', '+62 821-2233-4455', 'Jl. Kebon Baru Utara No. 5, RT 04/RW 04, Tebet, Jakarta Selatan',            -6.2330, 106.8560, 'blocked', 36],
+        'dewi'    => ['Dewi Sartika',      true,  '1994-01-30', '+62 878-9900-1122', 'Jl. Pengadegan Selatan No. 17, RT 03/RW 02, Pancoran, Jakarta Selatan',      -6.2480, 106.8480, 'active',  33],
+        'hendra'  => ['Hendra Gunawan',    false, '1982-09-17', '+62 811-9876-5432', 'Jl. Bidara Cina Gang Melati No. 3, RT 01/RW 05, Jatinegara, Jakarta Timur',  -6.2290, 106.8670, 'active',  30],
+        'lestari' => ['Lestari Handayani', true,  '1990-12-05', '+62 819-4455-6677', 'Jl. Rawajati Timur No. 9, RT 06/RW 02, Pancoran, Jakarta Selatan',            -6.2570, 106.8520, 'active',  27],
+        'yusuf'   => ['Yusuf Maulana',     false, '1996-04-23', '+62 822-1100-3344', 'Jl. Kalibata Tengah No. 14, RT 08/RW 03, Pancoran, Jakarta Selatan',         -6.2560, 106.8500, 'active',  24],
+        'nurul'   => ['Nurul Hidayati',    true,  '1987-08-11', '+62 857-6677-8899', 'Jl. Cawang Baru No. 30, RT 07/RW 07, Kramat Jati, Jakarta Timur',            -6.2530, 106.8700, 'active',  21],
+        'agus'    => ['Agus Prasetyo',     false, '1975-02-28', '+62 815-2200-9911', 'Jl. Manggarai Selatan Gang Mawar No. 6, RT 09/RW 05, Tebet, Jakarta Selatan', -6.2120, 106.8500, 'active',  18],
+        'fitri'   => ['Fitri Rahmawati',   true,  '1999-06-19', '+62 877-3344-5566', 'Jl. Pejaten Timur No. 22, RT 02/RW 06, Pasar Minggu, Jakarta Selatan',       -6.2820, 106.8460, 'active',  15],
+        'rizky'   => ['Rizky Ramadhan',    false, '2001-10-03', '+62 896-5544-3322', 'Jl. Kuningan Barat No. 11, RT 05/RW 02, Setiabudi, Jakarta Selatan',         -6.2380, 106.8200, 'active',  12],
+        'marlina' => ['Marlina Siregar',   true,  '1983-03-27', '+62 838-7766-1100', 'Rusun Pulogadung Blok C Lt. 3 No. 305, Pulogadung, Jakarta Timur',           -6.1830, 106.9000, 'active',  9],
+        'joko'    => ['Joko Santoso',      false, '1970-12-12', '+62 852-4433-2211', 'Jl. Cililitan Besar No. 27, RT 03/RW 08, Kramat Jati, Jakarta Timur',        -6.2620, 106.8660, 'blocked', 7],
+    ];
+
+    /** Rencana riwayat: [bulan lalu, bulan ini]. F makanan, S bahan pokok, M uang; C selesai, D dikirim, P diproses, W menunggu, R ditolak, X batal. */
+    private const PLAN = [
+        'siti'    => [['F:C', 'S:C', 'M:C'], ['F:C', 'M:W']],
+        'ahmad'   => [['F:C', 'M:C'],        ['S:C', 'F:D']],
+        'ratna'   => [['F:C', 'S:C'],        ['M:C', 'F:C', 'S:P', 'M:W', 'F:W']],   // melebihi batas 2 permintaan
+        'bambang' => [['F:C', 'S:C'],        ['M:R']],
+        'dewi'    => [['S:C'],               ['F:W']],
+        'hendra'  => [['F:C', 'M:C', 'S:C'], ['F:C', 'M:C', 'S:P', 'F:W']],           // melebihi batas 1
+        'lestari' => [['F:C'],               ['S:C', 'F:P']],
+        'yusuf'   => [['F:C'],               ['F:C', 'M:X']],
+        'nurul'   => [[],                    ['S:C', 'F:C', 'M:D', 'F:W']],           // melebihi batas 1
+        'agus'    => [[],                    ['F:C', 'S:C', 'M:P', 'S:W']],           // melebihi batas 1
+        'fitri'   => [[],                    ['F:C', 'S:C', 'M:P', 'M:W']],           // melebihi batas 1
+        'rizky'   => [[],                    ['F:C', 'S:W']],
+        'marlina' => [[],                    ['M:C', 'F:C', 'S:P']],                  // tepat di batas
+        'joko'    => [[],                    ['F:C', 'F:R']],
+    ];
+
+    private const NEEDS = [
+        'food'    => ['Paket makanan siap saji untuk 4 orang', 'Paket makanan siap saji untuk 6 orang', 'Makanan lunak untuk balita dan lansia'],
+        'staples' => ['Sembako darurat untuk satu pekan', 'Beras, minyak, dan telur untuk keluarga 5 orang', 'Bahan pokok untuk kebutuhan dapur rumah tangga'],
+        'money'   => ['Bantuan uang untuk kebutuhan mendesak', 'Uang tunai untuk membeli susu dan popok bayi', 'Bantuan uang untuk biaya pengobatan anggota keluarga'],
+    ];
+
+    private const REASONS = [
+        'food'    => ['Dapur rumah terendam banjir sehingga keluarga tidak bisa memasak.', 'Mengungsi di posko dan belum menerima jatah makan.', 'Ada balita dan lansia yang butuh makanan lunak.'],
+        'staples' => ['Pencari nafkah utama kehilangan pekerjaan dan stok pangan habis.', 'Stok beras dan minyak habis terbawa banjir.', 'Dapur umum tutup sementara sehingga warga memasak sendiri.'],
+        'money'   => ['Perlu membeli kebutuhan mendesak yang tidak tersedia di posko.', 'Biaya pengobatan anak setelah terdampak banjir.', 'Perlu membayar angkutan untuk kembali ke rumah.'],
+    ];
+
+    private const EXTRA_REASONS = [
+        'Banjir susulan merendam rumah lagi sehingga stok makanan kembali rusak.',
+        'Ada balita dan lansia tambahan yang menumpang di rumah, kebutuhan melebihi jatah reguler.',
+        'Pencari nafkah jatuh sakit, penghasilan keluarga terhenti bulan ini.',
+    ];
+
+    private const AMOUNTS = [200000, 250000, 300000];
+    private const COURIERS = ['gojek', 'grab', 'jne', 'sicepat'];      // kode kurir Biteship
+    private const BANKS = ['BCA', 'BNI', 'BRI', 'Mandiri'];
+    private const WALLETS = ['GoPay', 'OVO', 'DANA'];
+
+    private int $created = 0;
+    private int $failed = 0;
+    private ?string $firstError = null;
+    private array $warned = [];
+    private array $learned = [];     // 'goods' | 'money' => nilai fulfillment_method yang diterima database
+    private ?array $info = null;
 
     public function run(): void
     {
+        $this->preflight();
         $this->cleanup();
 
         $hash = Hash::make(self::PASSWORD);
-        $ids = [];
-
-        // ---------- Akun utama (data unik) ----------
-        $people = [
-            'siti'    => ['Siti Aminah',        true,  '1991-03-14', '+62 812-3456-7890', 'Posko Utama Cipinang Melayu, Makasar, Jakarta Timur',            'active',  44],
-            'ahmad'   => ['Ahmad Fauzi',        false, '1988-07-02', '+62 813-8901-2345', 'Pos Lapangan Kampung Melayu, Jatinegara, Jakarta Timur',        'active',  41],
-            'ratna'   => ['Ratna Sari',         true,  '1985-11-21', '+62 856-7890-1234', 'Shelter Evakuasi Gelanggang Remaja, Bidara Cina, Jakarta Timur', 'active',  39],
-            'bambang' => ['Bambang Wijaya',     false, '1979-05-09', '+62 821-2233-4455', 'Pos RW 04 Kebon Baru, Tebet, Jakarta Selatan',                   'blocked', 36],
-            'dewi'    => ['Dewi Sartika',       true,  '1994-01-30', '+62 878-9900-1122', 'Dapur Umum Pengadegan, Pancoran, Jakarta Selatan',               'active',  33],
-            'hendra'  => ['Hendra Gunawan',     false, '1982-09-17', '+62 811-9876-5432', 'Pos Siaga Banjir Bidara Cina, Jatinegara, Jakarta Timur',        'active',  30],
-            'lestari' => ['Lestari Handayani',  true,  '1990-12-05', '+62 819-4455-6677', 'Posko Kelurahan Rawajati, Pancoran, Jakarta Selatan',            'active',  27],
-            'yusuf'   => ['Yusuf Maulana',      false, '1996-04-23', '+62 822-1100-3344', 'Masjid Al-Ikhlas Kalibata, Pancoran, Jakarta Selatan',           'active',  24],
-            'nurul'   => ['Nurul Hidayati',     true,  '1987-08-11', '+62 857-6677-8899', 'Posko Warga RW 07 Cawang, Kramat Jati, Jakarta Timur',           'active',  21],
-            'agus'    => ['Agus Prasetyo',      false, '1975-02-28', '+62 815-2200-9911', 'Pos Ronda Gang Mawar Manggarai, Tebet, Jakarta Selatan',         'active',  18],
-            'fitri'   => ['Fitri Rahmawati',    true,  '1999-06-19', '+62 877-3344-5566', 'Balai Warga Pejaten Timur, Pasar Minggu, Jakarta Selatan',       'active',  15],
-            'rizky'   => ['Rizky Ramadhan',     false, '2001-10-03', '+62 896-5544-3322', 'Posko Mahasiswa Kuningan, Setiabudi, Jakarta Selatan',           'active',  12],
-            'marlina' => ['Marlina Siregar',    true,  '1983-03-27', '+62 838-7766-1100', 'Rusun Pulogadung Blok C, Pulogadung, Jakarta Timur',             'active',  9],
-            'joko'    => ['Joko Santoso',       false, '1970-12-12', '+62 852-4433-2211', 'Pos Kesehatan Cililitan, Kramat Jati, Jakarta Timur',            'blocked', 7],
-        ];
-
         $serial = 1000;
-        $niks = [];
-        foreach ($people as $key => [$name, $female, $born, $phone, $addr, $status, $daysAgo]) {
-            $niks[$key] = $this->nik($born, $female, ++$serial);
-            $ids[$key] = $this->createUser($hash, $key, $name, $phone, $niks[$key], $status, $daysAgo);
-            $this->createRequests($ids[$key], $name, $phone, $addr, $daysAgo);
+
+        foreach (self::PEOPLE as $key => [$name, $female, $born, $phone, $addr, $lat, $lng, $status, $daysAgo]) {
+            $nik = $this->nik($born, $female, ++$serial); // nomor urut unik, jadi NIK tidak pernah kembar
+            [$id, $joined] = $this->createUser($hash, $key, $name, $phone, $nik, $status, $daysAgo);
+
+            $user = (object) ['id' => $id, 'full_name' => $name, 'phone' => $phone];
+            $place = ['address' => $addr, 'lat' => $lat, 'lng' => $lng];
+            [$prev, $cur] = self::PLAN[$key];
+
+            $monthStart = Carbon::now(self::TZ)->startOfMonth();
+            $from = $joined->copy()->addHours(2);
+            $seq = 0;
+
+            $this->seedGroup($user, $place, $prev, max($monthStart->copy()->subMonthNoOverflow(), $from), $monthStart->copy()->subHours(2), $seq);
+            $this->seedGroup($user, $place, $cur, max($monthStart, $from), now()->subMinutes(20), $seq);
         }
 
-        // ---------- Akun duplikat (dibuat belakangan, jadi "akun baru") ----------
-        // 1) Telepon + alamat + NIK sama dengan Ahmad Fauzi (kecocokan terkuat)
-        $d1 = $this->createUser($hash, 'ahmad.fauzy', 'Ahmad Fauzy', $people['ahmad'][3], $niks['ahmad'], 'active', 2);
-        $this->createRequests($d1, 'Ahmad Fauzy', $people['ahmad'][3], $people['ahmad'][4], 2, 1);
+        $this->guarantee();
 
-        // 2) Telepon + alamat sama dengan Ratna Sari, NIK berbeda
-        $d2 = $this->createUser($hash, 'ratna.s', 'Ratna S.', $people['ratna'][3], $this->nik('1986-01-08', true, ++$serial), 'active', 2);
-        $this->createRequests($d2, 'Ratna S.', $people['ratna'][3], $people['ratna'][4], 2, 1);
-
-        // 3) Hanya NIK sama dengan Dewi Sartika
-        $d3 = $this->createUser($hash, 'dewi.sartika.p', 'Dewi Sartika Putri', '+62 859-1200-7788', $niks['dewi'], 'active', 1);
-        $this->createRequests($d3, 'Dewi Sartika Putri', '+62 859-1200-7788', 'Posko Gotong Royong Duren Tiga, Pancoran, Jakarta Selatan', 1, 1);
-
-        // 4) Hanya telepon sama dengan Hendra Gunawan
-        $d4 = $this->createUser($hash, 'hendra.g', 'Hendra G.', $people['hendra'][3], $this->nik('1983-02-10', false, ++$serial), 'active', 1);
-        $this->createRequests($d4, 'Hendra G.', $people['hendra'][3], 'Pos Logistik Kebon Pala, Makasar, Jakarta Timur', 1, 1);
-
-        $total = count($people) + 4;
-        $this->command?->info("Selesai: {$total} akun penerima dibuat (4 di antaranya duplikat). Kata sandi semua akun: " . self::PASSWORD);
+        $limit = OA::monthlyLimit();
+        $queue = count(OA::quotaUsers());
+        $this->command?->info(count(self::PEOPLE) . " penerima dan {$this->created} permintaan bantuan dibuat. Setiap penerima punya NIK, alamat, dan riwayat permintaan. {$queue} akun melebihi batas {$limit} permintaan bulan ini dan menunggu Super Admin. Kata sandi: " . self::PASSWORD);
     }
 
-    // ---------------------------------------------------------------- helper
+    // ---------------------------------------------------------------- akun
 
-    private function cleanup(): void
-    {
-        $ids = DB::table('users')->where('email', 'like', '%@' . self::DOMAIN)->pluck('id')->all();
-        if (! $ids) {
-            return;
-        }
-
-        foreach (['admin_case_actions', 'assistance_requests', 'identity_documents', 'profiles'] as $table) {
-            if (Schema::hasTable($table)) {
-                DB::table($table)->whereIn('user_id', $ids)->delete();
-            }
-        }
-        DB::table('users')->whereIn('id', $ids)->delete();
-    }
-
-    /** NIK fiktif: wilayah 999901 (tidak ada) + tanggal lahir (perempuan: hari + 40) + nomor urut. */
-    private function nik(string $born, bool $female, int $serial): string
-    {
-        $d = new \DateTimeImmutable($born);
-        $day = (int) $d->format('d') + ($female ? 40 : 0);
-
-        return '999901' . sprintf('%02d', $day) . $d->format('m') . $d->format('y') . sprintf('%04d', $serial);
-    }
-
-    private function createUser(string $hash, string $emailLocal, string $name, string $phone, string $nik, string $status, int $daysAgo): int
+    private function createUser(string $hash, string $emailLocal, string $name, string $phone, string $nik, string $status, int $daysAgo): array
     {
         $at = now()->subDays($daysAgo)->subHours(rand(1, 10));
 
@@ -115,65 +140,349 @@ class UserSeeder extends Seeder
         ]);
 
         DB::table('profiles')->insert([
-            'user_id'    => $id,
-            'full_name'  => $name,
-            'phone'      => $phone,
-            'created_at' => $at,
-            'updated_at' => $at,
+            'user_id' => $id, 'full_name' => $name, 'phone' => $phone,
+            'created_at' => $at, 'updated_at' => $at,
         ]);
 
         DB::table('identity_documents')->insert([
-            'user_id'     => $id,
-            'nik'         => $nik,
-            'ktp_path'    => "ktp/seed/{$id}.jpg", // berkas tidak ada; hanya penanda
-            'uploaded_at' => $at,
-            'created_at'  => $at,
-            'updated_at'  => $at,
+            'user_id' => $id, 'nik' => $nik,
+            'ktp_path' => "ktp/seed/{$id}.jpg", // berkas tidak ada; hanya penanda
+            'uploaded_at' => $at, 'created_at' => $at, 'updated_at' => $at,
         ]);
 
-        return $id;
+        return [(int) $id, $at];
     }
 
-    /** Beberapa permintaan bantuan; alamat terbaru dipakai halaman sebagai "Wilayah / Posko". */
-    private function createRequests(int $userId, string $name, string $phone, string $address, int $accountAgeDays, int $count = 0): void
+    /** NIK fiktif 16 digit: wilayah 999901 (tidak ada) + tanggal lahir (perempuan: hari + 40) + nomor urut. */
+    private function nik(string $born, bool $female, int $serial): string
     {
-        $samples = [
-            ['Paket makanan siap saji untuk 4 orang', 'Dapur rumah terendam banjir sehingga keluarga tidak bisa memasak.', self::ST_DONE],
-            ['Sembako darurat untuk satu pekan',      'Pencari nafkah utama kehilangan pekerjaan dan stok pangan habis.',   self::ST_DONE],
-            ['Makanan balita dan lansia',             'Ada balita dan orang tua lansia yang membutuhkan makanan lunak.',    self::ST_PROCESS],
-            ['Paket makanan siap saji untuk 6 orang', 'Mengungsi di posko dan belum menerima jatah makan.',                 self::ST_NEW],
+        $d = new \DateTimeImmutable($born);
+        $day = (int) $d->format('d') + ($female ? 40 : 0);
+
+        return '999901' . sprintf('%02d', $day) . $d->format('m') . $d->format('y') . sprintf('%04d', $serial);
+    }
+
+    // ---------------------------------------------------------------- permintaan bantuan
+
+    private function seedGroup(object $u, array $place, array $items, Carbon $from, Carbon $to, int &$seq): void
+    {
+        $n = count($items);
+        if ($n === 0) {
+            return;
+        }
+
+        if ($to->lte($from)) {
+            if ($to->lt(Carbon::now(self::TZ)->startOfMonth())) {
+                return; // akun terlalu baru untuk punya riwayat bulan lalu
+            }
+            $from = $to->copy()->subMinutes($n * 10);
+        }
+
+        $a = $from->getTimestamp();
+        $b = $to->getTimestamp();
+
+        foreach ($items as $i => $code) {
+            [$t, $s] = explode(':', $code);
+            $type = self::TYPES[$t];
+            $status = self::STATUSES[$s];
+            $money = $type === 'money';
+            $kind = $money ? 'money' : 'goods';
+            $k = $seq++;
+
+            $at = now()->setTimestamp((int) round($a + ($b - $a) * ($i + 1) / ($n + 1)));
+            $extra = $status === 'pending' && $i >= 3;      // permintaan tambahan di atas batas
+            $reasons = $extra ? self::EXTRA_REASONS : self::REASONS[$type];
+            $needs = self::NEEDS[$type];
+
+            $row = [
+                'user_id'            => $u->id,
+                'assistance_type'    => $type,
+                'need_description'   => $needs[$k % count($needs)],
+                'reason'             => $reasons[$k % count($reasons)],
+                'recipient_name'     => $u->full_name,
+                'contact_phone'      => $u->phone,
+                'fulfillment_method' => $this->learned[$kind] ?? ($money
+                    ? $this->pick('fulfillment_method', '/transfer|xendit|midtrans|bank|payment|disburse/i', 'transfer')
+                    : $this->pick('fulfillment_method', '/biteship|courier|kurir|delivery|antar|ship/i', 'delivery')),
+                'delivery_address'   => $place['address'],
+                'latitude'           => round($place['lat'] + ($k % 3) * 0.0004, 6),   // titik tujuan Biteship
+                'longitude'          => round($place['lng'] + ($k % 3) * 0.0004, 6),
+                'requested_amount'   => $money ? self::AMOUNTS[$k % count(self::AMOUNTS)] : null,
+                'requested_provider' => $money ? null : self::COURIERS[$k % count(self::COURIERS)],
+                'status'             => $status,
+                'quota_month'        => in_array($status, self::COUNTED, true)
+                    ? $at->copy()->timezone(self::TZ)->startOfMonth()->toDateString() : null,
+                'processing_started_at'      => in_array($status, self::STARTED, true) ? min(now(), $at->copy()->addHour()) : null,
+                'cancelled_at'               => $status === 'cancelled' ? $at->copy()->addHours(3) : null,
+                'cancellation_reason'        => $status === 'cancelled' ? 'Dibatalkan oleh penerima.' : null,
+                'status_before_cancellation' => $status === 'cancelled' ? 'pending' : null,
+                'created_at'         => $at,
+                'updated_at'         => $status === 'pending' ? $at : min(now(), $at->copy()->addDays(1 + $k % 3)),
+            ];
+
+            if ($money) {
+                $row += $this->paymentFields($u, $k);
+            }
+
+            $this->insertRequest($row, $kind);
+        }
+    }
+
+    /** Rekening tujuan transfer (nomor sandbox untuk uji Xendit / Midtrans). */
+    private function paymentFields(object $u, int $k): array
+    {
+        $wallet = $k % 2 === 1;
+        $channel = $wallet
+            ? $this->pick('recipient_payment_channel', '/wallet|e-?money|ovo|gopay|dana/i', 'ewallet')
+            : $this->pick('recipient_payment_channel', '/bank|transfer|virtual|va/i', 'bank_transfer');
+
+        return [
+            'recipient_payment_channel'  => $channel,
+            'recipient_payment_provider' => $wallet ? self::WALLETS[$k % count(self::WALLETS)] : self::BANKS[$k % count(self::BANKS)],
+            'recipient_account_number'   => $wallet ? preg_replace('/\D/', '', (string) $u->phone) : '8' . str_pad((string) $u->id, 9, '0', STR_PAD_LEFT),
+            'recipient_account_name'     => $u->full_name,
         ];
+    }
 
-        $count = $count ?: min(count($samples), 1 + ($userId % 4));
+    private function insertRequest(array $row, string $kind): void
+    {
+        $row = array_intersect_key($row, $this->info()['columns']);
 
-        for ($i = 0; $i < $count; $i++) {
-            [$need, $reason, $status] = $samples[$i % count($samples)];
-            // permintaan terbaru paling akhir, tidak lebih tua dari umur akunnya
-            $ago = max(0, $accountAgeDays - 1 - ($count - 1 - $i) * 3);
-            $at = now()->subDays($ago);
-            $final = $count === 1 ? self::ST_NEW : $status;
+        $error = $this->tryInsert($row);
+        if ($error === null) {
+            return;
+        }
 
-            try {
-                DB::table('assistance_requests')->insert([
-                    'user_id'            => $userId,
-                    'assistance_type'    => self::TYPE,
-                    'need_description'   => $need,
-                    'reason'             => $reason,
-                    'recipient_name'     => $name,
-                    'contact_phone'      => $phone,
-                    'fulfillment_method' => self::FULFILL,
-                    'delivery_address'   => $address,
-                    'status'             => $final,
-                    // permintaan yang masih menunggu belum menghitung kuota (quota_month kosong)
-                    'quota_month'        => $final === self::ST_NEW ? null : $at->copy()->startOfMonth()->toDateString(),
-                    'created_at'         => $at,
-                    'updated_at'         => $at,
-                ]);
-            } catch (\Throwable $e) {
-                $this->command?->warn('Permintaan bantuan gagal dibuat (cek nilai FULFILL di atas): ' . $e->getMessage());
+        // Nilai fulfillment_method ditolak: coba nilai cadangan, ingat yang berhasil untuk baris berikutnya.
+        if (isset($row['fulfillment_method']) && $this->looksLikeValueError($error)) {
+            foreach (self::FALLBACK_FULFILL[$kind] as $candidate) {
+                if ($candidate === $row['fulfillment_method']) {
+                    continue;
+                }
+                if ($this->tryInsert(['fulfillment_method' => $candidate] + $row) === null) {
+                    $this->learned[$kind] = $candidate;
+                    $this->warnOnce("learn:{$kind}", "fulfillment_method '{$row['fulfillment_method']}' ditolak; dipakai '{$candidate}' untuk " . ($kind === 'money' ? 'bantuan uang' : 'makanan/bahan pokok') . '.');
 
-                return;
+                    return;
+                }
             }
         }
+
+        $this->failed++;
+        $this->firstError ??= $error->getMessage();
+    }
+
+    private function tryInsert(array $row): ?\Throwable
+    {
+        try {
+            DB::table('assistance_requests')->insert($row);
+            $this->created++;
+
+            return null;
+        } catch (\Throwable $e) {
+            return $e;
+        }
+    }
+
+    private function looksLikeValueError(\Throwable $e): bool
+    {
+        $m = strtolower($e->getMessage());
+
+        return str_contains($m, 'fulfillment_method') || str_contains($m, 'check constraint') || str_contains($m, 'invalid input value for enum');
+    }
+
+    private function guarantee(): void
+    {
+        $bad = DB::table('users as u')
+            ->leftJoin('assistance_requests as r', function ($j) {
+                $j->on('r.user_id', '=', 'u.id')->whereNull('r.deleted_at');
+            })
+            ->where('u.email', 'like', '%@' . self::DOMAIN)
+            ->groupBy('u.id', 'u.email')
+            ->havingRaw('COUNT(r.delivery_address) = 0')
+            ->pluck('u.email')
+            ->all();
+
+        if (! $bad) {
+            return;
+        }
+
+        $msg = count($bad) . ' penerima belum punya riwayat permintaan / alamat: ' . implode(', ', $bad) . '.';
+        if ($this->firstError) {
+            $msg .= "\nGalat database pertama: " . $this->firstError;
+        }
+        $msg .= "\n" . $this->rulesSummary();
+
+        throw new \RuntimeException($msg);
+    }
+
+    private function rulesSummary(): string
+    {
+        $lines = ['--- Aturan tabel assistance_requests (kirim ke Claude bila masih gagal) ---'];
+        foreach ($this->constraints() as $def) {
+            $lines[] = $def;
+        }
+        $lines[] = 'Kolom wajib tanpa nilai bawaan: ' . implode(', ', $this->info()['required']);
+
+        return implode("\n", $lines);
+    }
+
+    // ---------------------------------------------------------------- membaca aturan database
+
+    /** @return array{columns: array<string,true>, required: string[], enums: array<string,string>} */
+    private function info(): array
+    {
+        if ($this->info !== null) {
+            return $this->info;
+        }
+
+        $columns = [];
+        $required = [];
+        $enums = [];
+
+        foreach (DB::select(
+            "SELECT column_name, is_nullable, column_default, is_identity, udt_name
+             FROM information_schema.columns
+             WHERE table_schema = current_schema() AND table_name = 'assistance_requests'"
+        ) as $c) {
+            $columns[$c->column_name] = true;
+            $enums[$c->column_name] = $c->udt_name;
+            if ($c->is_nullable === 'NO' && $c->column_default === null && $c->is_identity !== 'YES') {
+                $required[] = $c->column_name;
+            }
+        }
+
+        return $this->info = ['columns' => $columns, 'required' => $required, 'enums' => $enums];
+    }
+
+    /** Nilai yang diizinkan database untuk satu kolom (enum atau CHECK sederhana). Kosong = tidak terbatas / tidak diketahui. */
+    private function allowed(string $column): array
+    {
+        static $cache = [];
+        if (isset($cache[$column])) {
+            return $cache[$column];
+        }
+
+        $vals = [];
+
+        try {
+            foreach (DB::select(
+                'SELECT e.enumlabel AS v FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid WHERE t.typname = ? ORDER BY e.enumsortorder',
+                [$this->info()['enums'][$column] ?? '']
+            ) as $e) {
+                $vals[] = $e->v;
+            }
+
+            if (! $vals) {
+                $names = array_keys($this->info()['columns']);
+                foreach ($this->constraints() as $def) {
+                    if (! preg_match('/\b' . preg_quote($column, '/') . '\b/', $def)) {
+                        continue;
+                    }
+                    // lewati aturan silang yang menyebut kolom lain
+                    $others = array_filter($names, fn ($n) => $n !== $column && preg_match('/\b' . preg_quote($n, '/') . '\b/', $def));
+                    if ($others) {
+                        continue;
+                    }
+                    if (preg_match_all("/'([^']+)'/", $def, $m)) {
+                        $vals = array_merge($vals, $m[1]);
+                    }
+                }
+            }
+        } catch (\Throwable) {
+            // tidak bisa membaca aturan: pakai nilai bawaan
+        }
+
+        return $cache[$column] = array_values(array_unique($vals));
+    }
+
+    private function constraints(): array
+    {
+        try {
+            return array_map(
+                fn ($r) => $r->d,
+                DB::select("SELECT pg_get_constraintdef(oid) AS d FROM pg_constraint WHERE conrelid = 'assistance_requests'::regclass AND contype = 'c'")
+            );
+        } catch (\Throwable) {
+            return [];
+        }
+    }
+
+    private function pick(string $column, string $regex, string $fallback): string
+    {
+        $allowed = $this->allowed($column);
+        if (! $allowed) {
+            return $fallback;
+        }
+
+        foreach ($allowed as $v) {
+            if (preg_match($regex, $v)) {
+                return $v;
+            }
+        }
+
+        $this->warnOnce("pick:{$column}:{$fallback}", "Nilai {$column} yang diizinkan database: " . implode(', ', $allowed) . ". Tidak ada yang cocok dengan '{$fallback}', jadi dipakai '{$allowed[0]}'.");
+
+        return in_array($fallback, $allowed, true) ? $fallback : $allowed[0];
+    }
+
+    private function preflight(): void
+    {
+        foreach (['status' => array_values(self::STATUSES), 'assistance_type' => array_values(self::TYPES)] as $col => $ours) {
+            $allowed = $this->allowed($col);
+            $bad = $allowed ? array_diff($ours, $allowed) : [];
+            if ($bad) {
+                $this->warnOnce("pre:{$col}", "Kolom {$col} tidak menerima: " . implode(', ', $bad) . '. Diizinkan: ' . implode(', ', $allowed) . '.');
+            }
+        }
+
+        $filled = ['user_id', 'assistance_type', 'need_description', 'reason', 'recipient_name', 'contact_phone', 'fulfillment_method',
+            'delivery_address', 'latitude', 'longitude', 'requested_amount', 'requested_provider', 'status', 'quota_month',
+            'processing_started_at', 'cancelled_at', 'cancellation_reason', 'status_before_cancellation', 'created_at', 'updated_at',
+            'recipient_payment_channel', 'recipient_payment_provider', 'recipient_account_number', 'recipient_account_name'];
+        $missing = array_diff($this->info()['required'], $filled);
+        if ($missing) {
+            $this->warnOnce('pre:required', 'Kolom wajib yang belum diisi seeder: ' . implode(', ', $missing));
+        }
+
+        $limit = OA::monthlyLimit();
+        if ($limit !== 3) {
+            $this->warnOnce('limit', "Batas bulanan di database = {$limit}, bukan 3. Rencana PLAN dirancang untuk batas 3.");
+        }
+    }
+
+    private function warnOnce(string $key, string $msg): void
+    {
+        if (! isset($this->warned[$key])) {
+            $this->warned[$key] = true;
+            $this->command?->warn($msg);
+        }
+    }
+
+    // ---------------------------------------------------------------- pembersihan
+
+    private function cleanup(): void
+    {
+        $ids = DB::table('users')->where('email', 'like', '%@' . self::DOMAIN)->pluck('id')->all();
+        if (! $ids) {
+            return;
+        }
+
+        $requestIds = DB::table('assistance_requests')->whereIn('user_id', $ids)->pluck('id')->all();
+        if ($requestIds) {
+            foreach (['distributions', 'assistance_reviews'] as $table) {
+                if (Schema::hasTable($table) && Schema::hasColumn($table, 'request_id')) {
+                    DB::table($table)->whereIn('request_id', $requestIds)->delete();
+                }
+            }
+            DB::table('assistance_requests')->whereIn('id', $requestIds)->delete();
+        }
+
+        foreach (['notifications', 'admin_case_actions', 'identity_documents', 'profiles'] as $table) {
+            if (Schema::hasTable($table) && Schema::hasColumn($table, 'user_id')) {
+                DB::table($table)->whereIn('user_id', $ids)->delete();
+            }
+        }
+        DB::table('users')->whereIn('id', $ids)->delete();
     }
 }

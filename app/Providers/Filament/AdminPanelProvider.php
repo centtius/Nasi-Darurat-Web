@@ -2,29 +2,30 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\Pages\Dashboard;
+use App\Filament\Pages\ManageDistributions;
+use App\Filament\Pages\ManageDonors;
+use App\Filament\Pages\ManageMessages;
+use App\Filament\Pages\ManageUsers;
 use App\Filament\Resources\Auth\Login;
+use App\Filament\Resources\DonorApplicationResource;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
+use Filament\Navigation\NavigationBuilder;
+use Filament\Navigation\NavigationItem;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
+use Filament\View\PanelsRenderHook;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Support\HtmlString;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
-use Filament\Navigation\NavigationBuilder;
-use Filament\Navigation\NavigationItem;
-use Filament\View\PanelsRenderHook;
-use App\Filament\Pages\Dashboard;
-use App\Filament\Pages\ManageUsers;
-use App\Filament\Pages\ManageDonors;
-use App\Filament\Resources\DonorApplicationResource;
-use App\Filament\Pages\ManageDistributions;
-use App\Filament\Pages\ManageMessages;
 
 class AdminPanelProvider extends PanelProvider
 {
@@ -37,11 +38,24 @@ class AdminPanelProvider extends PanelProvider
             ->login(Login::class)
             ->passwordReset()
             ->brandName('Nasi Darurat')
+            ->brandLogo(fn () => new HtmlString('
+                <div class="nd-brand">
+                    <img src="https://res.cloudinary.com/uklf3y6w/image/upload/v1793025807/nasi-darurat-ikon-biru.svg" alt="Nasi Darurat">
+                    <span class="nd-brand-text">Nasi Darurat</span>
+                </div>
+            '))
+            ->brandLogoHeight('2.5rem')
             ->colors([
                 'primary' => Color::hex('#00668F'),
                 'warning' => Color::hex('#F5E26B'),
             ])
             ->font('Inter')
+
+            // Sidebar bisa ciut (ikon saja) dan dilebarkan lagi
+            ->sidebarCollapsibleOnDesktop()
+            ->sidebarWidth('18rem')
+            ->collapsedSidebarWidth('5rem')
+
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\\Filament\\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\\Filament\\Pages')
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\\Filament\\Widgets')
@@ -60,7 +74,10 @@ class AdminPanelProvider extends PanelProvider
                 Authenticate::class,
             ])
             ->darkMode(false)
+
+            // CSS & JS tema ada di resources/views/admin-theme.blade.php
             ->renderHook(PanelsRenderHook::HEAD_END, fn () => view('admin-theme'))
+
             ->navigation(function (NavigationBuilder $builder): NavigationBuilder {
                 $items = Dashboard::getNavigationItems();
 
@@ -72,7 +89,6 @@ class AdminPanelProvider extends PanelProvider
                         'filament.admin.resources.users.*',
                     ));
 
-                // Manajemen Donatur: halaman custom ManageDonors (daftar + profil).
                 // Tetap menyala juga saat membuka resource pendaftaran donatur.
                 $items[] = NavigationItem::make('Manajemen Donatur')
                     ->icon('heroicon-o-heart')
@@ -82,7 +98,6 @@ class AdminPanelProvider extends PanelProvider
                         DonorApplicationResource::getRouteBaseName() . '.*',
                     ));
 
-                // Manajemen Penyaluran: halaman custom ManageDistributions (daftar penyaluran).
                 // Tetap menyala juga saat membuka form Buat/Ubah resource penyaluran.
                 $items[] = NavigationItem::make('Manajemen Penyaluran')
                     ->icon('heroicon-o-truck')
@@ -95,13 +110,16 @@ class AdminPanelProvider extends PanelProvider
                 return $builder->items([
                     ...$items,
                     // Laporan: belum dibuat (placeholder).
-                    NavigationItem::make('Laporan')->icon('heroicon-o-chart-bar')->url('#'),
-                    // Pesan: halaman custom ManageMessages (Pusat Pesan & Koordinasi).
+                    NavigationItem::make('Laporan')
+                        ->icon('heroicon-o-chart-bar')
+                        ->url('#'),
                     NavigationItem::make('Pesan')
                         ->icon('heroicon-o-chat-bubble-left-right')
                         ->url(fn () => ManageMessages::getUrl())
                         ->isActiveWhen(fn () => request()->routeIs(ManageMessages::getRouteName() . '*')),
-                    NavigationItem::make('Pengaturan')->icon('heroicon-o-cog-6-tooth')->url('#'),
+                    NavigationItem::make('Pengaturan')
+                        ->icon('heroicon-o-cog-6-tooth')
+                        ->url('#'),
                 ]);
             });
     }

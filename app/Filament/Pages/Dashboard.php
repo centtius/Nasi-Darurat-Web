@@ -55,11 +55,6 @@ class Dashboard extends BaseDashboard
             ->whereNull('u.deleted_at')
             ->whereNull('ar.deleted_at');
 
-        $pending = DB::table('donor_applications')->where('status', 'pending')->count()
-            + DB::table('assistance_requests')->where('status', 'pending')->whereNull('deleted_at')->count()
-            + DB::table('donations')->where('status', 'pending_review')->count()
-            + DB::table('receipt_submissions')->where('status', 'pending')->count();
-
         $in = (float) $this->inRange(
             DB::table('donations')->where('status', 'confirmed'), 'reviewed_at', $from, $to
         )->sum('amount');
@@ -69,17 +64,13 @@ class Dashboard extends BaseDashboard
             ->value('t');
 
         return [
-            'donors'       => $donorBase()->distinct()->count('da.user_id'),
-            'donors_new'   => $this->inRange($donorBase(), 'da.reviewed_at', $from, $to)->distinct()->count('da.user_id'),
-            'recipients'   => $requesterBase()->distinct()->count('ar.user_id'),
-            'helped'       => $requesterBase()->where('ar.status', 'completed')->distinct()->count('ar.user_id'),
-            'rangers'      => DB::table('ranger_profiles as rp')
-                ->join('users as u', 'u.id', '=', 'rp.user_id')
-                ->whereNull('u.deleted_at')->where('rp.is_active', true)->count(),
-            'pending'      => $pending,
-            'income'       => $in,
-            'disbursed'    => $out,
-            'realization'  => $in > 0 ? (int) round($out / $in * 100) : null,
+            'donors'      => $donorBase()->distinct()->count('da.user_id'),
+            'donors_new'  => $this->inRange($donorBase(), 'da.reviewed_at', $from, $to)->distinct()->count('da.user_id'),
+            'recipients'  => $requesterBase()->distinct()->count('ar.user_id'),
+            'helped'      => $requesterBase()->where('ar.status', 'completed')->distinct()->count('ar.user_id'),
+            'income'      => $in,
+            'disbursed'   => $out,
+            'realization' => $in > 0 ? (int) round($out / $in * 100) : null,
         ];
     }
 
@@ -134,8 +125,9 @@ class Dashboard extends BaseDashboard
         $change = $prev > 0 ? round(($cur - $prev) / $prev * 100, 1) : null;
 
         // Geometri SVG
+        $hasData = max($values) > 0;
         $w = 520; $top = 12; $base = 170; $padX = 12;
-        $max = max($values) > 0 ? max($values) * 1.1 : 1;
+        $max = $hasData ? max($values) * 1.1 : 1;
         $pts = [];
         foreach ($values as $i => $v) {
             $x = $padX + $i * (($w - 2 * $padX) / ($count - 1));
@@ -146,6 +138,7 @@ class Dashboard extends BaseDashboard
         $last = $pts[$count - 1];
 
         return [
+            'has_data'    => $hasData,
             'labels'      => $labels,
             'values'      => $values,
             'xs'          => array_column($pts, 0),
@@ -153,7 +146,7 @@ class Dashboard extends BaseDashboard
             'area'        => $line . " L{$last[0]},{$base} L{$pts[0][0]},{$base} Z",
             'last'        => $last,
             'grid'        => [$top, ($top + $base) / 2, $base],
-            'top_label'   => $this->rpShort($max),
+            'top_label'   => $hasData ? $this->rpShort($max) : null,
             'change'      => $change,
             'change_text' => $changeLabel,
             'avg'         => array_sum($values) / $count,
@@ -197,43 +190,46 @@ class Dashboard extends BaseDashboard
         ];
     }
 
-  public function anomalies(): array
-{
-    $items = [];
+    // ------------------------------------------------------------------
+    // Perlu perhatian segera
+    // ------------------------------------------------------------------
+    public function anomalies(): array
+    {
+        $items = [];
 
-    $reports = count(OperationalAlerts::openReports());
-    if ($reports > 0) {
-        $items[] = [
-            'icon' => 'heroicon-o-flag', 'title' => 'Laporan Perilaku Menunggu Tinjauan',
-            'tag' => 'Laporan Pengguna', 'tone' => 'red',
-            'text' => "{$reports} laporan terhadap ranger atau akun bermasalah perlu diputuskan.",
-            'button' => 'Tinjau Laporan', 'url' => $this->pageUrl(ReviewUserReport::class),
-        ];
+        $reports = count(OperationalAlerts::openReports());
+        if ($reports > 0) {
+            $items[] = [
+                'icon' => 'heroicon-o-flag', 'title' => 'Laporan Perilaku Menunggu Tinjauan',
+                'tag' => 'Laporan Pengguna', 'tone' => 'red',
+                'text' => "{$reports} laporan terhadap ranger atau akun bermasalah perlu diputuskan.",
+                'button' => 'Tinjau Laporan', 'url' => $this->pageUrl(ReviewUserReport::class),
+            ];
+        }
+
+        $late = count(OperationalAlerts::lateDeliveries());
+        if ($late > 0) {
+            $items[] = [
+                'icon' => 'heroicon-o-clock', 'title' => 'Laporan Pengantaran Tertunda > ' . OperationalAlerts::LATE_HOURS . ' Jam',
+                'tag' => 'Kepatuhan Ranger', 'tone' => 'yellow',
+                'text' => "{$late} pengantaran masih berstatus dalam perjalanan tanpa laporan selesai.",
+                'button' => 'Tinjau Laporan', 'url' => $this->pageUrl(ReviewDeliveryIssue::class),
+            ];
+        }
+
+        $quota = count(OperationalAlerts::quotaUsers());
+        if ($quota > 0) {
+            $limit = OperationalAlerts::monthlyLimit();
+            $items[] = [
+                'icon' => 'heroicon-o-archive-box', 'title' => 'Distribusi Mendekati Batas Kuota',
+                'tag' => 'Batas Permintaan', 'tone' => 'red',
+                'text' => "{$quota} akun mengajukan bantuan tambahan di atas batas {$limit} permintaan bulan ini.",
+                'button' => 'Tinjau Kuota', 'url' => $this->pageUrl(ReviewQuotaLimit::class),
+            ];
+        }
+
+        return $items;
     }
-
-    $late = count(OperationalAlerts::lateDeliveries());
-    if ($late > 0) {
-        $items[] = [
-            'icon' => 'heroicon-o-clock', 'title' => 'Laporan Pengantaran Tertunda > ' . OperationalAlerts::LATE_HOURS . ' Jam',
-            'tag' => 'Kepatuhan Ranger', 'tone' => 'yellow',
-            'text' => "{$late} pengantaran masih berstatus dalam perjalanan tanpa laporan selesai.",
-            'button' => 'Tinjau Laporan', 'url' => $this->pageUrl(ReviewDeliveryIssue::class),
-        ];
-    }
-
-    $quota = count(OperationalAlerts::quotaUsers());
-    if ($quota > 0) {
-        $limit = OperationalAlerts::monthlyLimit();
-        $items[] = [
-            'icon' => 'heroicon-o-archive-box', 'title' => 'Distribusi Mendekati Batas Kuota',
-            'tag' => 'Batas Permintaan', 'tone' => 'red',
-            'text' => "{$quota} akun mengajukan bantuan tambahan di atas batas {$limit} permintaan bulan ini.",
-            'button' => 'Tinjau Kuota', 'url' => $this->pageUrl(ReviewQuotaLimit::class),
-        ];
-    }
-
-    return $items;
-}
 
     // ------------------------------------------------------------------
     // Pembantu format
@@ -269,8 +265,7 @@ class Dashboard extends BaseDashboard
         $id = auth()->id();
 
         return DB::table('profiles')->where('user_id', $id)->value('full_name')
-            ?? auth()->user()?->email
-            ?? 'Admin';
+            ?? ucfirst(strstr(auth()->user()?->email ?? '', '@', true) ?: 'Admin');
     }
 
     /** Rentang setengah-terbuka [from, to) dengan zona waktu eksplisit. */

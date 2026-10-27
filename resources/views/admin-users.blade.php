@@ -5,141 +5,182 @@
         $l = $isDetail ? null : $this->listing();
         $d = $isDetail ? $this->detail() : null;
         $n = fn ($v) => number_format((int) $v, 0, ',', '.');
+
+        $cards = $isDetail ? [] : [
+            ['Total Penerima',  'heroicon-o-user-group',        'blue',   $n($s['total']),      '+' . $n($s['new_week']) . ' pekan ini',                          'green',  null],
+            ['Penerima Aktif',  'heroicon-o-shield-check',      'green',  $n($s['active']),     number_format($s['active_pct'], 1, ',', '.') . '% dari total',     'green',  $s['active_pct']],
+            ['Baru Pekan Ini',  'heroicon-o-user-plus',         'yellow', $n($s['new_week']),   '7 hari terakhir',                                                 'yellow', null],
+            ['Ditangguhkan',    'heroicon-o-shield-exclamation','red',    $n($s['blocked']),    $s['blocked'] > 0 ? 'Akun diblokir' : 'Tidak ada',                 'red',    null],
+        ];
     @endphp
 
     <style>
-        .us { display: flex; flex-direction: column; gap: 1.25rem; }
-        .us-top { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
-        .us-back { color: #00668f; font-weight: 600; font-size: .85rem; text-decoration: none; }
-        .us-back:hover { text-decoration: underline; }
-        .us-btn { border: 0; border-radius: 8px; padding: .6rem 1.1rem; font-size: .85rem; font-weight: 600; cursor: pointer; display: inline-flex; gap: .45rem; align-items: center; text-decoration: none; }
-        .us-btn svg { width: 16px; height: 16px; }
-        .us-btn.white { background: #fff; color: #1a1a1a; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
-        .us-btn.primary { background: #00668f; color: #fff !important; } .us-btn.primary:hover { background: #00506f; }
-        .us-btn.danger { background: #fde4e4; color: #b42318; } .us-btn.ghost { background: #f1eee7; color: #1a1a1a; }
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 
-        .us-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; }
-        .us-card { background: #fff; border-radius: 12px; padding: 1rem 1.15rem; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
-        .us-card .l { display: flex; justify-content: space-between; align-items: center; font-size: .7rem; font-weight: 700; letter-spacing: .05em; color: #444; text-transform: uppercase; }
-        .us-card .l svg { width: 20px; height: 20px; color: #00668f; }
-        .us-card .v { font-size: 2.1rem; font-weight: 700; margin-top: .5rem; line-height: 1; color: #1a1a1a; }
-        .us-card .v small { font-size: .72rem; font-weight: 700; margin-left: .4rem; color: #0a7a3d; }
-        .us-card .v em { font-style: normal; font-size: .72rem; font-weight: 700; margin-left: .4rem; background: #f5e26b; color: #4d3f00; border-radius: 999px; padding: .1rem .55rem; }
+        /* ---------- Lebar & padding halaman: sama dengan dashboard ---------- */
+        .fi-main:has(.us), .fi-page:has(.us) { max-width: none !important; width: 100% !important; margin-inline: 0 !important; }
+        .fi-main:has(.us) { padding-inline: clamp(1.25rem, 3.2vw, 3rem) !important; }
+        .fi-header-heading { font-family: 'Inter', sans-serif; font-size: 1.75rem; font-weight: 700; letter-spacing: -.01em; line-height: 1.3; overflow-wrap: anywhere; }
+        .fi-header-subheading { font-family: 'Inter', sans-serif; font-size: 1rem; line-height: 1.6; color: #4a524d; max-width: none !important; }
 
-        .us-panel { background: #fff; border-radius: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.06); overflow: hidden; }
-        .us-bar { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; padding: 1rem 1.1rem; }
+        .us {
+            --ink: #1a1f1c; --muted: #4a524d; --line: rgba(0,0,0,.07); --cream: #faf8f1;
+            --blue: #00668f; --blue-dk: #00506f; --butter: #f5e26b;
+            --shadow: 0 1px 2px rgba(26,31,28,.04), 0 6px 18px -8px rgba(26,31,28,.10);
+            container-type: inline-size; font-family: 'Inter', system-ui, sans-serif; color: var(--ink);
+            display: flex; flex-direction: column; gap: 1.5rem; -webkit-font-smoothing: antialiased;
+        }
+        .us * { box-sizing: border-box; }
+
+        /* ---------- Tombol ---------- */
+        .us-top { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+        .us-back { display: inline-flex; align-items: center; gap: .4rem; color: var(--blue); font-weight: 600; font-size: .95rem; text-decoration: none; background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: .45rem 1rem; box-shadow: var(--shadow); }
+        .us-back:hover { background: var(--blue); color: #fff; }
+        .us-btn { border: 0; border-radius: 999px; padding: .65rem 1.3rem; font-size: .95rem; font-weight: 600; cursor: pointer; display: inline-flex; gap: .45rem; align-items: center; text-decoration: none; transition: background .15s; }
+        .us-btn svg { width: 18px; height: 18px; }
+        .us-btn.primary { background: var(--blue); color: #fff !important; } .us-btn.primary:hover { background: var(--blue-dk); }
+        .us-btn.danger { background: #fde4e4; color: #b42318; } .us-btn.danger:hover { background: #fbcfcf; }
+        .us-btn.ghost { background: #f1eee7; color: var(--ink); }
+        .us-btn:focus-visible, .us-back:focus-visible, .us-pg button:focus-visible, .us-eye:focus-visible { outline: 3px solid var(--butter); outline-offset: 2px; }
+
+        /* ---------- Kartu statistik ---------- */
+        .us-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
+        .us-card { position: relative; overflow: hidden; background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 1.1rem 1.2rem; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: .55rem; min-width: 0; transition: transform .18s ease, box-shadow .18s ease; }
+        .us-card:hover { transform: translateY(-2px); box-shadow: 0 10px 24px -10px rgba(26,31,28,.22); }
+        .us-card .l { display: flex; justify-content: space-between; align-items: center; gap: .5rem; font-size: .95rem; font-weight: 600; color: #3a423d; }
+        .us-chip { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; }
+        .us-chip svg { width: 20px; height: 20px; }
+        .us-chip.blue { background: #cfe8fb; color: var(--blue-dk); } .us-chip.green { background: #d6f0dd; color: #0a7a3d; }
+        .us-chip.yellow { background: var(--butter); color: #4d3f00; } .us-chip.red { background: #fde4e4; color: #b42318; }
+        .us-card .v { font-size: 2.3rem; font-weight: 800; letter-spacing: -.02em; line-height: 1.1; }
+        .us-note { align-self: flex-start; font-size: .85rem; font-weight: 600; border-radius: 999px; padding: .25rem .8rem; }
+        .us-note.green { background: #d6f0dd; color: #0a7a3d; } .us-note.yellow { background: #fbf0b5; color: #4d4000; } .us-note.red { background: #fde4e4; color: #b42318; }
+        .us-prog { height: 6px; border-radius: 999px; background: #e9efe9; overflow: hidden; }
+        .us-prog i { display: block; height: 100%; background: #0a7a3d; border-radius: inherit; }
+
+        /* ---------- Panel daftar ---------- */
+        .us-panel { background: #fff; border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow); overflow: hidden; }
+        .us-bar { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; padding: 1.1rem 1.25rem; }
         .us-search { flex: 1; min-width: 220px; position: relative; }
-        .us-search svg { position: absolute; left: .8rem; top: 50%; transform: translateY(-50%); width: 18px; color: #666; }
-        .us-search input, .us-select, .us-in { width: 100%; border: 1px solid #e3dfd4; background: #f7f4ee; border-radius: 8px; padding: .65rem .8rem; font-size: .88rem; }
-        .us-search input { padding-left: 2.4rem; } .us-select { width: auto; min-width: 190px; }
-        .us-search input:focus, .us-select:focus, .us-in:focus { outline: 2px solid #00668f; background: #fff; }
-        .us-pill { background: #ece8e0; border-radius: 999px; padding: .35rem .85rem; font-size: .75rem; font-weight: 700; color: #444; white-space: nowrap; }
-        .us-icon-btn { border: 0; background: transparent; cursor: pointer; padding: .4rem; color: #444; } .us-icon-btn svg { width: 20px; }
-
-        .us-wrap { overflow-x: auto; }
-        .us-table { width: 100%; border-collapse: collapse; font-size: .85rem; }
-        .us-table th { text-align: left; font-size: .7rem; letter-spacing: .05em; color: #444; background: #f1eee7; padding: .8rem 1rem; text-transform: uppercase; white-space: nowrap; }
-        .us-table td { padding: .8rem 1rem; vertical-align: middle; border-top: 1px solid #f0ece3; }
-        .us-av { width: 38px; height: 38px; border-radius: 10px; font-weight: 700; font-size: .8rem; display: inline-flex; align-items: center; justify-content: center; }
-        .us-av.lg { width: 80px; height: 80px; border-radius: 14px; font-size: 1.6rem; }
-        .us-name { font-weight: 600; font-size: .92rem; } .us-sub { color: #666; font-size: .72rem; margin-top: .15rem; font-family: ui-monospace, Menlo, Consolas, monospace; }
-        .us-tag { display: inline-flex; align-items: center; gap: .35rem; border-radius: 999px; padding: .2rem .65rem; font-size: .72rem; font-weight: 600; white-space: nowrap; }
-        .us-tag::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-        .t-aktif, .t-green { background: #d6f0dd; color: #0a7a3d; } .t-menunggu, .t-yellow { background: #f5e26b; color: #4d3f00; }
-        .t-ditangguhkan, .t-red { background: #fde4e4; color: #b42318; } .t-blue { background: #cfe8fb; color: #00506f; } .t-gray { background: #ece8e0; color: #555; }
-        .us-eye { color: #00668f; } .us-eye svg { width: 20px; }
-        .us-empty { text-align: center; color: #666; padding: 2rem 1rem; }
-
-        .us-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .75rem; padding: 1rem 1.1rem; background: #f7f4ee; font-size: .82rem; color: #444; }
-        .us-pg { display: flex; gap: .35rem; align-items: center; }
-        .us-pg button { border: 0; background: #fff; min-width: 34px; height: 34px; border-radius: 8px; font-weight: 600; cursor: pointer; padding: 0 .6rem; }
-        .us-pg button.on { background: #00668f; color: #fff; } .us-pg button[disabled] { opacity: .4; cursor: default; } .us-pg span { color: #888; }
-
-        .us-head { background: #fff; border-radius: 14px; padding: 1.4rem 1.5rem; box-shadow: 0 1px 3px rgba(0,0,0,.06); display: flex; gap: 1.25rem; align-items: center; flex-wrap: wrap; }
-        .us-head .info { flex: 1; min-width: 260px; }
-        .us-head h2 { margin: 0; font-size: 1.8rem; font-weight: 700; display: inline; margin-right: .6rem; }
-        .us-meta { color: #555; font-size: .85rem; margin-top: .5rem; display: flex; flex-wrap: wrap; gap: .4rem 1.1rem; }
-        .us-meta span { display: inline-flex; gap: .35rem; align-items: center; } .us-meta svg { width: 16px; }
-        .us-actions { display: flex; gap: .6rem; flex-wrap: wrap; }
-        .us-info { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; background: #fff; border-radius: 14px; padding: 1rem; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
-        .us-i { display: flex; gap: .8rem; align-items: center; background: #f6f3ee; border-radius: 8px; padding: .75rem; min-width: 0; }
-        .us-i .ic { width: 38px; height: 38px; border-radius: 8px; background: #f5e26b; color: #1a1a1a; padding: 9px; flex-shrink: 0; }
-        .us-i .k { font-size: .66rem; font-weight: 700; letter-spacing: .05em; color: #555; text-transform: uppercase; }
-        .us-i .val { font-size: .95rem; font-weight: 500; word-break: break-all; }
-        .us-form { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; width: 100%; margin-top: .5rem; }
-        .us-form label { font-size: .78rem; font-weight: 600; display: block; margin-bottom: .3rem; }
-        .us-err { color: #b42318; font-size: .75rem; margin-top: .25rem; }
-        .us-flag { background: #fdf1b0; border-radius: 10px; padding: .85rem 1.1rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; font-size: .88rem; }
-        .us-sec { background: #fff; border-radius: 14px; padding: 1.4rem 1.5rem; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
-        .us-sec h3 { margin: 0; font-size: 1.2rem; font-weight: 700; } .us-sec p { margin: .2rem 0 1rem; color: #666; font-size: .85rem; }
-        .us-sec .us-table td, .us-sec .us-table th { padding: .85rem 1rem; } .us-sec tbody tr:nth-child(even) td { background: #f7f4ee; }
-
-        .us-avw { position: relative; display: inline-flex; flex-shrink: 0; }
-        .us-chk { position: absolute; right: -6px; bottom: -6px; width: 26px; height: 26px; padding: 4px; border-radius: 50%; background: #0a7a3d; color: #fff; border: 3px solid #fff; box-sizing: border-box; }
-        .us-tag.t-aktif { background: #b9f0c8; }
-
-        /* dropdown status: matikan panah ganda bawaan browser/Filament, pakai satu chevron */
+        .us-search svg { position: absolute; left: .9rem; top: 50%; transform: translateY(-50%); width: 18px; color: #666; }
+        .us-search input, .us-select, .us-in { width: 100%; border: 1px solid #e3dfd4; background: var(--cream); border-radius: 999px; padding: .7rem 1rem; font-size: .95rem; }
+        .us-in { border-radius: 12px; }
+        .us-search input { padding-left: 2.6rem; } .us-select { width: auto; min-width: 190px; }
+        .us-search input:focus, .us-select:focus, .us-in:focus { outline: 2px solid var(--blue); background: #fff; }
+        .us-pill { background: #ece8e0; border-radius: 999px; padding: .4rem .95rem; font-size: .85rem; font-weight: 700; color: #3a423d; white-space: nowrap; }
+        .us-icon-btn { border: 0; background: #f4f1e8; border-radius: 50%; width: 40px; height: 40px; display: grid; place-items: center; cursor: pointer; color: var(--blue); }
+        .us-icon-btn:hover { background: var(--blue); color: #fff; } .us-icon-btn svg { width: 20px; }
         .us-select {
             -webkit-appearance: none; -moz-appearance: none; appearance: none;
             background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23444' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 8 5 5 5-5'/%3E%3C/svg%3E");
-            background-repeat: no-repeat; background-position: right .75rem center; background-size: 1rem;
-            padding-right: 2.4rem;
+            background-repeat: no-repeat; background-position: right .85rem center; background-size: 1rem; padding-right: 2.5rem;
         }
         .us-select:focus { background-color: #fff; }
 
-        /* subjudul halaman satu baris seperti di Figma */
-        .fi-header-subheading { max-width: none !important; }
+        .us-wrap { overflow-x: auto; }
+        .us-table { width: 100%; border-collapse: collapse; font-size: .95rem; }
+        .us-table th { text-align: left; font-size: .8rem; font-weight: 700; color: #4a524d; background: #f4f1e8; padding: .85rem 1.1rem; white-space: nowrap; }
+        .us-table td { padding: .85rem 1.1rem; vertical-align: middle; border-top: 1px solid #f0ece3; }
+        .us-table tbody tr { transition: background .12s; } .us-table tbody tr:hover td { background: var(--cream); }
+        .us-person { display: flex; align-items: center; gap: .85rem; min-width: 0; }
+        .us-av { width: 42px; height: 42px; border-radius: 50%; font-weight: 700; font-size: .85rem; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+        .us-av.lg { width: 84px; height: 84px; font-size: 1.7rem; }
+        .us-name { font-weight: 700; font-size: 1rem; } .us-sub { color: #5d655f; font-size: .8rem; margin-top: .1rem; font-variant-numeric: tabular-nums; }
+        .us-tag { display: inline-flex; align-items: center; gap: .35rem; border-radius: 999px; padding: .25rem .75rem; font-size: .82rem; font-weight: 600; white-space: nowrap; }
+        .us-tag::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+        .t-aktif, .t-green { background: #d6f0dd; color: #0a7a3d; } .t-yellow { background: var(--butter); color: #4d3f00; }
+        .t-ditangguhkan, .t-red { background: #fde4e4; color: #b42318; } .t-blue { background: #cfe8fb; color: var(--blue-dk); } .t-gray { background: #ece8e0; color: #555; }
+        .us-eye { display: inline-flex; align-items: center; gap: .35rem; color: var(--blue); font-weight: 600; font-size: .9rem; text-decoration: none; background: #e4effa; border-radius: 999px; padding: .4rem .9rem; white-space: nowrap; }
+        .us-eye:hover { background: var(--blue); color: #fff; } .us-eye svg { width: 18px; }
+        .us-empty { text-align: center; color: #666; padding: 2.5rem 1rem; }
 
-        @media (max-width: 1100px) { .us-cards { grid-template-columns: 1fr 1fr; } .us-info { grid-template-columns: 1fr; } }
-        @media (max-width: 640px) { .us-cards, .us-form { grid-template-columns: 1fr; } }
+        .us-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .75rem; padding: 1rem 1.25rem; background: var(--cream); font-size: .9rem; color: #3a423d; }
+        .us-pg { display: flex; gap: .35rem; align-items: center; flex-wrap: wrap; }
+        .us-pg button { border: 1px solid var(--line); background: #fff; min-width: 36px; height: 36px; border-radius: 999px; font-weight: 600; cursor: pointer; padding: 0 .8rem; }
+        .us-pg button.on { background: var(--blue); color: #fff; border-color: var(--blue); } .us-pg button[disabled] { opacity: .4; cursor: default; } .us-pg span { color: #888; }
+
+        /* ---------- Detail ---------- */
+        .us-head { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 1.5rem; box-shadow: var(--shadow); display: flex; gap: 1.25rem; align-items: center; flex-wrap: wrap; }
+        .us-head .info { flex: 1; min-width: 260px; }
+        .us-head h2 { margin: 0; font-size: 1.8rem; font-weight: 700; display: inline; margin-right: .6rem; }
+        .us-meta { color: #4a524d; font-size: .95rem; margin-top: .6rem; display: flex; flex-wrap: wrap; gap: .4rem 1.25rem; }
+        .us-meta span { display: inline-flex; gap: .4rem; align-items: center; } .us-meta svg { width: 18px; }
+        .us-actions { display: flex; gap: .6rem; flex-wrap: wrap; }
+        .us-avw { position: relative; display: inline-flex; flex-shrink: 0; }
+        .us-chk { position: absolute; right: -4px; bottom: -4px; width: 28px; height: 28px; padding: 4px; border-radius: 50%; background: #0a7a3d; color: #fff; border: 3px solid #fff; }
+
+        .us-info { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1rem; background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 1.1rem; box-shadow: var(--shadow); }
+        .us-i { display: flex; gap: .9rem; align-items: center; background: #f6f3ee; border-radius: 14px; padding: .9rem; min-width: 0; }
+        .us-i.wide { grid-column: 1 / -1; align-items: flex-start; }
+        .us-i .ic { width: 42px; height: 42px; border-radius: 50%; background: var(--butter); color: var(--ink); padding: 10px; flex-shrink: 0; }
+        .us-i .k { font-size: .8rem; font-weight: 700; color: #4a524d; }
+        .us-i .val { font-size: 1.05rem; font-weight: 600; overflow-wrap: anywhere; line-height: 1.45; margin-top: .1rem; }
+        .us-i .val.mono { font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+        .us-copy { margin-left: auto; border: 0; background: #fff; border-radius: 999px; cursor: pointer; color: var(--blue); width: 34px; height: 34px; display: grid; place-items: center; flex-shrink: 0; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+        .us-copy:hover { background: var(--blue); color: #fff; } .us-copy svg { width: 16px; }
+
+        .us-form { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; width: 100%; margin-top: .5rem; }
+        .us-form label { font-size: .9rem; font-weight: 600; display: block; margin-bottom: .3rem; }
+        .us-err { color: #b42318; font-size: .85rem; margin-top: .25rem; }
+        .us-sec { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 1.5rem; box-shadow: var(--shadow); }
+        .us-sec h3 { margin: 0; font-size: 1.3rem; font-weight: 700; } .us-sec p { margin: .2rem 0 1rem; color: #4a524d; font-size: .95rem; }
+        .us-sec .us-wrap { border-radius: 12px; border: 1px solid #f0ece3; }
+        .us-sec tbody tr:nth-child(even) td { background: var(--cream); }
+
+        @container (max-width: 1000px) { .us-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+        @container (max-width: 560px) { .us-cards, .us-form { grid-template-columns: minmax(0, 1fr); } .us-head h2 { font-size: 1.5rem; } }
+        @media (prefers-reduced-motion: reduce) { .us-card { transition: none; } .us-card:hover { transform: none; } }
     </style>
 
     <div class="us">
     @if (! $isDetail)
         {{-- ============================ DAFTAR ============================ --}}
         <div class="us-cards">
-            <div class="us-card"><div class="l"><span>Total Penerima</span><x-filament::icon icon="heroicon-o-user-group" /></div>
-                <div class="v">{{ $n($s['total']) }}<small>↑+{{ $n($s['new_week']) }} pekan ini</small></div></div>
-            <div class="us-card"><div class="l"><span>Penerima Aktif</span><x-filament::icon icon="heroicon-o-shield-check" /></div>
-                <div class="v">{{ $n($s['active']) }}<small style="color:#444">{{ number_format($s['active_pct'], 1, ',', '.') }}% kuota</small></div></div>
-            <div class="us-card"><div class="l"><span>Menunggu Verifikasi</span><x-filament::icon icon="heroicon-o-clipboard-document-check" /></div>
-                <div class="v">{{ $n($s['waiting']) }}@if ($s['waiting'] > 0)<em>{{ $s['waiting_high'] ? 'Tinggi' : 'Perlu tinjauan' }}</em>@endif</div></div>
-            <div class="us-card"><div class="l"><span>Ditangguhkan</span><x-filament::icon icon="heroicon-o-shield-exclamation" style="color:#b42318" /></div>
-                <div class="v">{{ $n($s['blocked']) }}<small style="color:#444">Audit duplikasi</small></div></div>
+            @foreach ($cards as [$label, $icon, $tone, $value, $note, $noteTone, $bar])
+                <div class="us-card">
+                    <div class="l"><span>{{ $label }}</span><span class="us-chip {{ $tone }}"><x-filament::icon :icon="$icon" /></span></div>
+                    <div class="v">{{ $value }}</div>
+                    @if ($bar !== null)<div class="us-prog" aria-hidden="true"><i style="width: {{ min(100, $bar) }}%"></i></div>@endif
+                    <span class="us-note {{ $noteTone }}">{{ $note }}</span>
+                </div>
+            @endforeach
         </div>
 
         <div class="us-panel">
             <div class="us-bar">
                 <div class="us-search">
                     <x-filament::icon icon="heroicon-o-magnifying-glass" />
-                    <input type="search" wire:model.live.debounce.400ms="search" placeholder="Cari nama, email, atau telepon...">
+                    <input type="search" wire:model.live.debounce.400ms="search" placeholder="Cari nama, email, telepon, atau NIK...">
                 </div>
-                <select class="us-select" wire:model.live="status">
+                <select class="us-select" wire:model.live="status" aria-label="Filter status">
                     <option value="all">Semua Status</option>
                     <option value="aktif">Aktif</option>
-                    <option value="menunggu">Menunggu Verifikasi</option>
                     <option value="ditangguhkan">Ditangguhkan</option>
                 </select>
                 <span class="us-pill">Total: {{ $n($l['total']) }} Pengguna</span>
-                <button type="button" class="us-icon-btn" wire:click="$refresh" title="Muat ulang"><x-filament::icon icon="heroicon-o-arrow-path" /></button>
+                <button type="button" class="us-icon-btn" wire:click="$refresh" title="Muat ulang" aria-label="Muat ulang"><x-filament::icon icon="heroicon-o-arrow-path" /></button>
             </div>
 
             <div class="us-wrap">
                 <table class="us-table">
-                    <thead><tr><th>Avatar</th><th>Nama Lengkap &amp; NIK</th><th>Email</th><th>Nomor Telepon</th><th>Wilayah / Posko</th><th>Status</th><th>Aksi</th></tr></thead>
+                    <thead><tr><th>Penerima</th><th>Email</th><th>Nomor Telepon</th><th>Terdaftar</th><th>Status</th><th>Aksi</th></tr></thead>
                     <tbody>
                     @forelse ($l['rows'] as $r)
                         <tr wire:key="u-{{ $r['id'] }}">
-                            <td><span class="us-av" style="background:{{ $r['bg'] }};color:{{ $r['fg'] }}">{{ $r['initials'] }}</span></td>
-                            <td><div class="us-name">{{ $r['name'] }}</div><div class="us-sub">ID: {{ $r['nik'] }}</div></td>
+                            <td>
+                                <div class="us-person">
+                                    <span class="us-av" style="background:{{ $r['bg'] }};color:{{ $r['fg'] }}">{{ $r['initials'] }}</span>
+                                    <div><div class="us-name">{{ $r['name'] }}</div><div class="us-sub">ID: {{ $r['nik'] }}</div></div>
+                                </div>
+                            </td>
                             <td>{{ $r['email'] }}</td>
                             <td style="white-space:nowrap">{{ $r['phone'] }}</td>
-                            <td style="max-width:220px">{{ $r['address'] }}</td>
+                            <td style="white-space:nowrap">{{ $r['since'] }}</td>
                             <td><span class="us-tag t-{{ $r['state'] }}">{{ $r['state_label'] }}</span></td>
-                            <td><a class="us-eye" href="{{ $r['url'] }}" title="Lihat profil"><x-filament::icon icon="heroicon-o-eye" /></a></td>
+                            <td><a class="us-eye" href="{{ $r['url'] }}"><x-filament::icon icon="heroicon-o-eye" /> Lihat</a></td>
                         </tr>
                     @empty
-                        <tr><td colspan="7" class="us-empty">Tidak ada pengguna yang cocok.</td></tr>
+                        <tr><td colspan="6" class="us-empty">Tidak ada pengguna yang cocok.</td></tr>
                     @endforelse
                     </tbody>
                 </table>
@@ -161,13 +202,13 @@
         </div>
     @elseif ($d['missing'])
         {{-- ============================ TIDAK ADA ============================ --}}
-        <a href="{{ $this->urlFor() }}" class="us-back">← Kembali ke Daftar Pengguna</a>
+        <div class="us-top"><a href="{{ $this->urlFor() }}" class="us-back">← Kembali ke Daftar Pengguna</a></div>
         <div class="us-sec"><h3>Pengguna tidak ditemukan</h3><p>Akun ini tidak ada, sudah dihapus, atau merupakan akun petugas.</p></div>
     @else
         {{-- ============================ DETAIL ============================ --}}
         <div class="us-top">
             <a href="{{ $this->urlFor() }}" class="us-back">← Kembali ke Daftar Pengguna</a>
-            <span class="us-pill">ID Penerima: <strong>{{ $d['code'] }}</strong></span>
+            <span class="us-pill">ID Penerima (NIK): <strong>{{ $d['code'] ?? 'Belum ada NIK' }}</strong></span>
         </div>
 
         <div class="us-head">
@@ -179,7 +220,7 @@
                 <h2>{{ $d['name'] }}</h2><span class="us-tag t-{{ $d['state'] }}">{{ $d['state_label'] }}</span>
                 <div class="us-meta">
                     <span><x-filament::icon icon="heroicon-o-clock" /> Terdaftar sejak {{ $d['since_l'] }}</span>
-                    <span><x-filament::icon icon="heroicon-o-map-pin" /> {{ $d['address'] }}</span>
+                    <span><x-filament::icon icon="heroicon-o-clipboard-document-list" /> {{ $d['count'] }} permintaan bantuan</span>
                 </div>
             </div>
             <div class="us-actions">
@@ -204,21 +245,23 @@
             @endif
         </div>
 
-        @if ($d['in_case'])
-            <div class="us-flag">
-                <span><strong>{{ $d['blocked'] ? 'Ditangguhkan, menunggu keputusan akhir:' : 'Menunggu verifikasi:' }}</strong> akun ini masuk antrean tinjauan duplikasi (kontak, alamat, atau NIK cocok dengan akun lain).</span>
-                <a class="us-btn primary" href="{{ $d['review'] }}">Tinjau Akun →</a>
-            </div>
-        @endif
-
         <div class="us-info">
             <div class="us-i"><x-filament::icon icon="heroicon-o-envelope" class="ic" /><div><div class="k">Email</div><div class="val">{{ $d['email'] }}</div></div></div>
             <div class="us-i"><x-filament::icon icon="heroicon-o-phone" class="ic" /><div><div class="k">Nomor Telepon</div><div class="val">{{ $d['phone'] }}</div></div></div>
+            <div class="us-i">
+                <x-filament::icon icon="heroicon-o-identification" class="ic" />
+                <div><div class="k">KTP (NIK)</div><div class="val mono">{{ $d['code'] ?? 'Belum ada NIK' }}</div></div>
+                @if ($d['code'])
+                    <button type="button" class="us-copy" title="Salin NIK" aria-label="Salin NIK" data-copy="{{ $d['code'] }}"
+                            onclick="navigator.clipboard && navigator.clipboard.writeText(this.dataset.copy)">
+                        <x-filament::icon icon="heroicon-o-clipboard" />
+                    </button>
+                @endif
+            </div>
             @if ($d['has_job'])
                 <div class="us-i"><x-filament::icon icon="heroicon-o-briefcase" class="ic" /><div><div class="k">Pekerjaan</div><div class="val">{{ $d['job'] }}</div></div></div>
-            @else
-                <div class="us-i"><x-filament::icon icon="heroicon-o-identification" class="ic" /><div><div class="k">NIK</div><div class="val">{{ $d['nik'] }}</div></div></div>
             @endif
+            <div class="us-i wide"><x-filament::icon icon="heroicon-o-map-pin" class="ic" /><div><div class="k">Alamat Terakhir</div><div class="val">{{ $d['address'] }}</div></div></div>
         </div>
 
         <div class="us-sec">

@@ -3,7 +3,6 @@
 namespace App\Filament\Resources\AssistanceRequestResource\Pages;
 
 use App\Filament\Resources\AssistanceRequestResource;
-use Filament\Actions;
 use Filament\Resources\Pages\ListRecords;
 
 class ListAssistanceRequests extends ListRecords
@@ -12,8 +11,6 @@ class ListAssistanceRequests extends ListRecords
 
     protected function getHeaderActions(): array
     {
-        return [
-            Actions\CreateAction::make(),
-        ];
+        return [];
     }
 }

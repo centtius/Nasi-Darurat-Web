@@ -6,15 +6,6 @@ use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
-/**
- * Data penyaluran untuk halaman Manajemen Penyaluran.
- * Dibuat dari permintaan bantuan milik akun @penerima.test (jalankan UserSeeder dulu).
- *
- * Status ditentukan dari kolom waktu (disbursed_at / completed_at / stopped_at),
- * jadi isi kolom "status" hanya pelengkap: beberapa nilai dicoba sampai database menerima.
- *
- * Jalankan: php artisan db:seed --class=DistributionSeeder
- */
 class DistributionSeeder extends Seeder
 {
     private const DOMAIN = 'penerima.test';

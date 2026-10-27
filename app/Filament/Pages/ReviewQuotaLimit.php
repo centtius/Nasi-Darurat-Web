@@ -62,14 +62,19 @@ class ReviewQuotaLimit extends Page
     // ------------------------------------------------------------------
     private function waitingRequests(int $userId): array
     {
-        return DB::select(
-            "SELECT id, user_id, assistance_type, need_description, delivery_address, status, created_at
-             FROM assistance_requests
-             WHERE user_id = ? AND deleted_at IS NULL AND cancelled_at IS NULL
-               AND status IN ('pending', 'approved') AND quota_month IS NULL
-             ORDER BY created_at ASC, id ASC",
-            [$userId]
-        );
+    return DB::select(
+        "SELECT w.id, w.user_id, w.assistance_type, w.need_description, w.delivery_address, w.status, w.created_at
+         FROM assistance_requests w
+         WHERE w.user_id = ? AND w.deleted_at IS NULL AND w.cancelled_at IS NULL
+           AND w.status IN ('pending', 'approved') AND w.quota_month IS NULL
+           AND NOT EXISTS (
+               SELECT 1 FROM assistance_reviews r
+               WHERE r.request_id = w.id AND r.is_current
+                 AND r.review_type = 'quota_exception' AND r.exception_month = ?
+           )
+         ORDER BY w.created_at ASC, w.id ASC",
+        [$userId, OA::now()->startOfMonth()->toDateString()]
+    );
     }
 
     public function vm(): ?array
@@ -277,8 +282,13 @@ class ReviewQuotaLimit extends Page
         $this->note = '';
         $this->notify($decision === 'approved' ? 'Pengecualian kuota disetujui.' : 'Permintaan tambahan ditolak.');
 
+        $left = count($this->waitingRequests((int) $userId));
         $pos = array_search((int) $userId, $queue, true);
         $next = $pos === false ? null : ($queue[$pos + 1] ?? null);
-        $this->redirect($next ? $this->urlFor($next) : $this->dashboardUrl());
+
+        $this->redirect(
+        $left > 0 ? $this->urlFor((int) $userId)      // masih ada permintaan lain milik akun ini
+        : ($next ? $this->urlFor($next) : $this->dashboardUrl())
+        );
     }
 }

@@ -4,7 +4,6 @@ namespace App\Filament\Pages;
 
 use App\Support\OperationalAlerts as OA;
 use App\Support\ReviewPageHelpers;
-use App\Filament\Resources\UserResource;
 use Filament\Actions\Action;
 use Filament\Pages\Page;
 use Illuminate\Contracts\Support\Htmlable;
@@ -50,10 +49,10 @@ class ManageUsers extends Page
 
     public function getSubheading(): string|Htmlable|null
     {
-        return $this->user ? null : 'Kelola data penerima manfaat dan pantau status verifikasi darurat secara real-time.';
+        return $this->user ? null : 'Kelola data penerima manfaat dan pantau status akun secara real-time.';
     }
 
-    /** Tombol "Ekspor Data" dan "Tambah Pengguna" di kanan judul (hanya di daftar, sesuai Figma). */
+    /** Hanya tombol "Ekspor Data" di daftar. */
     protected function getHeaderActions(): array
     {
         if ($this->user) {
@@ -66,10 +65,6 @@ class ManageUsers extends Page
                 ->icon('heroicon-o-arrow-down-tray')
                 ->color('gray')
                 ->action(fn () => $this->export()),
-            Action::make('create')
-                ->label('Tambah Pengguna')
-                ->icon('heroicon-o-user-plus')
-                ->url(UserResource::getUrl('create')),
         ];
     }
 
@@ -97,11 +92,25 @@ class ManageUsers extends Page
     // Pembantu kueri
     // ------------------------------------------------------------------
 
-    /** Kolom bersama + status turunan (aktif / ditangguhkan). */
+    /**
+     * Penerima bantuan saja: bukan staf, bukan donatur (termasuk pendaftar donatur), bukan relawan.
+     * Dipakai di daftar, kartu statistik, ekspor, detail, dan semua aksi, jadi semuanya selalu seragam.
+     */
+    private function recipientOnly(string $a = 'u'): string
+    {
+        return "{$a}.deleted_at IS NULL AND {$a}.staff_role IS NULL
+            AND NOT EXISTS (SELECT 1 FROM donor_applications da WHERE da.user_id = {$a}.id)
+            AND NOT EXISTS (SELECT 1 FROM ranger_profiles rp WHERE rp.user_id = {$a}.id)";
+    }
+
+    /** Kolom bersama + status turunan (aktif / ditangguhkan). Satu baris per akun. */
     private function baseSql(): string
     {
-        return <<<'SQL'
-SELECT u.id, u.email, u.account_status, u.created_at, p.full_name, p.phone, i.nik,
+        return "SELECT u.id, u.email, u.account_status, u.created_at, p.full_name, p.phone,
+       (SELECT i.nik FROM identity_documents i WHERE i.user_id = u.id
+         ORDER BY i.uploaded_at DESC NULLS LAST LIMIT 1) AS nik,
+       (SELECT i.uploaded_at FROM identity_documents i WHERE i.user_id = u.id
+         ORDER BY i.uploaded_at DESC NULLS LAST LIMIT 1) AS ktp_at,
        (SELECT ar.delivery_address FROM assistance_requests ar
          WHERE ar.user_id = u.id AND ar.deleted_at IS NULL AND ar.delivery_address IS NOT NULL
          ORDER BY ar.created_at DESC, ar.id DESC LIMIT 1) AS address,
@@ -109,9 +118,7 @@ SELECT u.id, u.email, u.account_status, u.created_at, p.full_name, p.phone, i.ni
             ELSE 'aktif' END AS state
 FROM users u
 LEFT JOIN profiles p ON p.user_id = u.id
-LEFT JOIN identity_documents i ON i.user_id = u.id
-WHERE u.deleted_at IS NULL AND u.staff_role IS NULL
-SQL;
+WHERE " . $this->recipientOnly('u');
     }
 
     /** @return array{0:string,1:array} potongan "FROM (...) t WHERE ..." dan binding-nya */
@@ -123,8 +130,9 @@ SQL;
         $term = trim($this->search);
         if ($term !== '') {
             $like = '%' . addcslashes($term, '%_\\') . '%';
-            $where[] = '(t.full_name ILIKE ? OR t.email ILIKE ? OR t.phone ILIKE ?)';
-            array_push($bind, $like, $like, $like);
+            // NIK ikut bisa dicari karena NIK adalah ID penerima.
+            $where[] = '(t.full_name ILIKE ? OR t.email ILIKE ? OR t.phone ILIKE ? OR t.nik ILIKE ?)';
+            array_push($bind, $like, $like, $like, $like);
         }
         if (in_array($this->status, self::STATES, true)) {
             $where[] = 't.state = ?';
@@ -156,7 +164,8 @@ SQL;
             'initials'    => OA::initials($r->full_name ?: $r->email),
             'bg'          => $bg, 'fg' => $fg,
             'name'        => $r->full_name ?: '—',
-            'nik'         => OA::maskNik($r->nik),
+            // ID penerima = NIK. Di daftar dan ekspor selalu disamarkan.
+            'nik'         => $r->nik ? OA::maskNik($r->nik) : 'Belum ada NIK',
             'email'       => $r->email,
             'phone'       => $r->phone ?: '—',
             'address'     => trim((string) $r->address) ?: '—',
@@ -174,9 +183,9 @@ SQL;
     {
         $row = DB::selectOne(
             "SELECT COUNT(*) AS total,
-                    COUNT(*) FILTER (WHERE created_at >= CAST(? AS timestamptz)) AS new_week,
-                    COUNT(*) FILTER (WHERE account_status = 'blocked') AS blocked
-             FROM users WHERE deleted_at IS NULL AND staff_role IS NULL",
+                    COUNT(*) FILTER (WHERE u.created_at >= CAST(? AS timestamptz)) AS new_week,
+                    COUNT(*) FILTER (WHERE u.account_status = 'blocked') AS blocked
+             FROM users u WHERE " . $this->recipientOnly('u'),
             [OA::now()->subDays(7)->toIso8601String()]
         );
 
@@ -190,10 +199,6 @@ SQL;
             'active'     => $active,
             'active_pct' => $total > 0 ? round($active / $total * 100, 1) : 0,
             'blocked'    => $blocked,
-            // Sementara, supaya admin-users.blade.php lama tidak error.
-            // Hapus dua baris ini setelah kartu "Menunggu Verifikasi" dibuang dari blade.
-            'waiting'      => 0,
-            'waiting_high' => false,
         ];
     }
 
@@ -248,7 +253,7 @@ SQL;
         return $out;
     }
 
-    /** Ekspor CSV mengikuti pencarian dan filter yang aktif. NIK sengaja tidak diekspor. */
+    /** Ekspor CSV mengikuti pencarian dan filter yang aktif. NIK hanya diekspor dalam bentuk disamarkan. */
     public function export()
     {
         $this->guard();
@@ -262,10 +267,10 @@ SQL;
         return response()->streamDownload(function () use ($rows) {
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF"); // BOM supaya Excel membaca UTF-8
-            fputcsv($out, ['ID', 'Nama', 'Email', 'Telepon', 'Alamat Terakhir', 'Status', 'Terdaftar'], ',', '"', '');
+            fputcsv($out, ['ID (NIK disamarkan)', 'Nama', 'Email', 'Telepon', 'Alamat Terakhir', 'Status', 'Terdaftar'], ',', '"', '');
             foreach ($rows as $r) {
                 fputcsv($out, array_map([$this, 'csvCell'], [
-                    OA::userCode($r['id']), $r['name'], $r['email'], $r['phone'], $r['address'], $r['state_label'], $r['since'],
+                    $r['nik'], $r['name'], $r['email'], $r['phone'], $r['address'], $r['state_label'], $r['since'],
                 ]), ',', '"', '');
             }
             fclose($out);
@@ -281,7 +286,7 @@ SQL;
     }
 
     // ------------------------------------------------------------------
-    // Tampilan detail
+    // Tampilan detail (dibuka lewat tombol "Lihat" di kolom Aksi)
     // ------------------------------------------------------------------
     public function detail(): ?array
     {
@@ -314,16 +319,16 @@ SQL;
             ? 'Aktifkan kembali akun ini?'
             : 'Tangguhkan akun ini? Pengguna tidak akan bisa masuk.';
 
+        $nik = trim((string) $r->nik);
+
         return $card + [
             'missing'  => false,
-            'code'     => OA::userCode((int) $r->id),
+            // ID penerima = NIK lengkap (hanya tampil di halaman detail admin).
+            'code'     => $nik !== '' ? $nik : null,
+            'ktp_at'   => $r->ktp_at ? OA::fmt($r->ktp_at, 'd M Y') : null,
             'since_l'  => OA::fmt($r->created_at, 'd F Y'),
             'blocked'  => $blocked,
             'confirm'  => $confirm,
-            // Sementara, supaya admin-users.blade.php lama tidak error.
-            // Hapus dua baris ini setelah tombol "Tinjau duplikasi" dibuang dari blade.
-            'in_case'  => false,
-            'review'   => null,
             'count'    => $count,
             'has_job'  => $jobCol !== null,
             'job'      => $job !== '' ? $job : '—',
@@ -342,11 +347,12 @@ SQL;
 
     private function targetUser(): ?object
     {
-        $u = $this->user
-            ? DB::selectOne('SELECT id, staff_role, account_status FROM users WHERE id = ? AND deleted_at IS NULL', [$this->user])
+        return $this->user
+            ? DB::selectOne(
+                'SELECT u.id, u.staff_role, u.account_status FROM users u WHERE u.id = ? AND ' . $this->recipientOnly('u'),
+                [$this->user]
+            )
             : null;
-
-        return ($u && $u->staff_role === null) ? $u : null;
     }
 
     public function toggleSuspend(): void
