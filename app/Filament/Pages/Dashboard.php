@@ -15,8 +15,9 @@ class Dashboard extends BaseDashboard
     protected static ?string $title = 'Dashboard';
     protected static string $view = 'admin-dashboard';
 
-    private const TZ = 'Asia/Jakarta';
+    private const PAID_AT = 'COALESCE(paid_at, reviewed_at)';
 
+    private const TZ = 'Asia/Jakarta';
     private const DAYS = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
     private const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
@@ -59,6 +60,11 @@ class Dashboard extends BaseDashboard
             DB::table('donations')->where('status', 'confirmed'), 'reviewed_at', $from, $to
         )->sum('amount');
 
+        $in = (float) $this->inRange(
+            DB::table('donations')->where('status', 'confirmed')->where('type', 'money'),
+            self::PAID_AT, $from, $to
+        )->sum('amount');
+
         $out = (float) $this->inRange(DB::table('distributions'), 'disbursed_at', $from, $to)
             ->selectRaw('COALESCE(SUM(assistance_amount + shipping_fee + transfer_fee), 0) as t')
             ->value('t');
@@ -85,17 +91,18 @@ class Dashboard extends BaseDashboard
         if ($monthly) {
             $first = $now->copy()->startOfMonth()->subMonths(5);
             $end = $now->copy()->startOfMonth()->addMonth();
-            $fmt = "to_char(reviewed_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM')";
+            $fmt = "to_char(" . self::PAID_AT . " AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM')";
             $queryFrom = $first;
         } else {
             $first = $now->copy()->startOfDay()->subDays(6);
             $end = $now->copy()->startOfDay()->addDay();
-            $fmt = "(reviewed_at AT TIME ZONE 'Asia/Jakarta')::date";
+            $fmt = "(" . self::PAID_AT . " AT TIME ZONE 'Asia/Jakarta')::date";
             $queryFrom = $first->copy()->subDays(7); // untuk pembanding minggu lalu
         }
 
         $rows = $this->inRange(
-            DB::table('donations')->where('status', 'confirmed'), 'reviewed_at', $queryFrom, $end
+            DB::table('donations')->where('status', 'confirmed')->where('type', 'money'),
+            self::PAID_AT, $queryFrom, $end
         )->selectRaw("{$fmt} as k, SUM(amount) as t")->groupBy('k')->pluck('t', 'k');
 
         $labels = [];

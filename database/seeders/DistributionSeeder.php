@@ -22,6 +22,8 @@ class DistributionSeeder extends Seeder
     private ?string $reviewTable = null;
     private bool $failed = false;
     private int $count = 0;
+    private array $info = [];
+    private array $allowedCache = [];
 
     public function run(): void
     {
@@ -86,7 +88,7 @@ class DistributionSeeder extends Seeder
         }
     }
 
-    // ---------------------------------------------------------------- helper
+    // ---------------------------------------------------------------- waktu
 
     private function times(string $state): array
     {
@@ -109,6 +111,8 @@ class DistributionSeeder extends Seeder
         return $out;
     }
 
+    // ---------------------------------------------------------------- penyaluran
+
     private function insertDistribution(string $state, array $row): void
     {
         $last = null;
@@ -127,6 +131,8 @@ class DistributionSeeder extends Seeder
         $this->failed = true;
         $this->command?->warn('Penyaluran gagal dibuat. Kirim pesan ini ke Claude: ' . $last?->getMessage());
     }
+
+    // ---------------------------------------------------------------- review
 
     /** Tabel yang dirujuk distributions.review_id (lewat foreign key, atau tebakan nama). */
     private function findReviewTable(): ?string
@@ -177,6 +183,7 @@ class DistributionSeeder extends Seeder
 
         try {
             $at = now()->subDays(rand(1, 20));
+            $ok = '/approv|accept|setuju|valid|verif|layak/i';
 
             return $this->insertRow($t, [
                 'request_id'  => $requestId,
@@ -184,8 +191,9 @@ class DistributionSeeder extends Seeder
                 'reviewed_by' => $this->adminId,
                 'admin_id'    => $this->adminId,
                 'operator_id' => $this->adminId,
-                'status'      => 'approved',
-                'decision'    => 'approved',
+                'review_type' => $this->fit($t, 'review_type', 'request', '/request|initial|approval|verif|eligib|permintaan/i'),
+                'status'      => $this->fit($t, 'status', 'approved', $ok),
+                'decision'    => $this->fit($t, 'decision', 'approved', $ok),
                 'note'        => 'Data diverifikasi dan layak disalurkan.',
                 'reviewed_at' => $at,
                 'created_at'  => $at,
@@ -198,6 +206,8 @@ class DistributionSeeder extends Seeder
             return null;
         }
     }
+
+    // ---------------------------------------------------------------- pembersihan
 
     private function cleanup(): void
     {
@@ -224,12 +234,140 @@ class DistributionSeeder extends Seeder
         }
     }
 
-    /** Hanya mengisi kolom yang benar-benar ada di tabel; mengembalikan id baris baru. */
+    // ---------------------------------------------------------------- penyisipan sadar-skema
+
+    /**
+     * Hanya mengisi kolom yang ada di tabel. Kolom wajib (NOT NULL tanpa nilai bawaan)
+     * yang belum terisi dilengkapi otomatis dari aturan database. Mengembalikan id baris baru.
+     */
     private function insertRow(string $table, array $row): int
     {
-        static $columns = [];
-        $columns[$table] ??= Schema::getColumnListing($table);
+        $info = $this->columnInfo($table);
+        $row = array_intersect_key($row, $info);
 
-        return (int) DB::table($table)->insertGetId(array_intersect_key($row, array_flip($columns[$table])));
+        foreach ($info as $col => $meta) {
+            if (! $meta['required'] || ($row[$col] ?? null) !== null) {
+                continue;
+            }
+
+            $guess = $this->guessValue($table, $col, $meta['type']);
+            if ($guess !== null) {
+                $row[$col] = $guess;
+            }
+        }
+
+        return (int) DB::table($table)->insertGetId($row);
+    }
+
+    /** @return array<string, array{type:string, udt:string, required:bool}> */
+    private function columnInfo(string $table): array
+    {
+        if (isset($this->info[$table])) {
+            return $this->info[$table];
+        }
+
+        $out = [];
+        foreach (DB::select(
+            'SELECT column_name, data_type, udt_name, is_nullable, column_default, is_identity
+             FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = ?',
+            [$table]
+        ) as $c) {
+            $out[$c->column_name] = [
+                'type'     => (string) $c->data_type,
+                'udt'      => (string) $c->udt_name,
+                'required' => $c->is_nullable === 'NO' && $c->column_default === null && $c->is_identity !== 'YES',
+            ];
+        }
+
+        return $this->info[$table] = $out;
+    }
+
+    /** Nilai yang diizinkan untuk satu kolom (enum atau CHECK sederhana). Kosong = bebas / tidak terbaca. */
+    private function allowed(string $table, string $column): array
+    {
+        $key = "{$table}.{$column}";
+        if (isset($this->allowedCache[$key])) {
+            return $this->allowedCache[$key];
+        }
+
+        $vals = [];
+
+        try {
+            $udt = $this->columnInfo($table)[$column]['udt'] ?? '';
+            foreach (DB::select(
+                'SELECT e.enumlabel AS v FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid WHERE t.typname = ? ORDER BY e.enumsortorder',
+                [$udt]
+            ) as $e) {
+                $vals[] = $e->v;
+            }
+
+            if (! $vals) {
+                $names = array_keys($this->columnInfo($table));
+                foreach (DB::select(
+                    "SELECT pg_get_constraintdef(oid) AS d FROM pg_constraint WHERE conrelid = CAST(? AS regclass) AND contype = 'c'",
+                    [$table]
+                ) as $c) {
+                    if (! preg_match('/\b' . preg_quote($column, '/') . '\b/', $c->d)) {
+                        continue;
+                    }
+                    // lewati aturan silang yang menyebut kolom lain
+                    $others = array_filter($names, fn ($n) => $n !== $column && preg_match('/\b' . preg_quote($n, '/') . '\b/', $c->d));
+                    if ($others) {
+                        continue;
+                    }
+                    if (preg_match_all("/'([^']+)'/", $c->d, $m)) {
+                        $vals = array_merge($vals, $m[1]);
+                    }
+                }
+            }
+        } catch (\Throwable) {
+            // tidak bisa membaca aturan: dianggap bebas
+        }
+
+        return $this->allowedCache[$key] = array_values(array_unique($vals));
+    }
+
+    /** Pakai $value bila diizinkan; kalau tidak, pilih nilai diizinkan yang cocok dengan $regex, lalu yang pertama. */
+    private function fit(string $table, string $column, string $value, string $regex): ?string
+    {
+        if (! isset($this->columnInfo($table)[$column])) {
+            return $value;
+        }
+
+        $allowed = $this->allowed($table, $column);
+        if (! $allowed || in_array($value, $allowed, true)) {
+            return $value;
+        }
+
+        foreach ($allowed as $v) {
+            if (preg_match($regex, $v)) {
+                return $v;
+            }
+        }
+
+        return $allowed[0];
+    }
+
+    /** Tebakan untuk kolom wajib yang belum terisi. Kunci asing tidak bisa ditebak. */
+    private function guessValue(string $table, string $col, string $type): mixed
+    {
+        $allowed = $this->allowed($table, $col);
+        if ($allowed) {
+            return $allowed[0];
+        }
+
+        $c = strtolower($col);
+        if (str_ends_with($c, '_id')) {
+            return null;
+        }
+
+        return match (true) {
+            str_contains($type, 'timestamp')                                                                 => now(),
+            $type === 'date'                                                                                 => now()->toDateString(),
+            $type === 'boolean'                                                                              => false,
+            in_array($type, ['integer', 'bigint', 'smallint', 'numeric', 'double precision', 'real'], true) => 0,
+            in_array($type, ['json', 'jsonb'], true)                                                         => '{}',
+            default                                                                                          => str_contains($c, 'note') ? 'Data contoh.' : '',
+        };
     }
 }

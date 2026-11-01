@@ -60,11 +60,6 @@ class ManageDistributions extends Page
         return 'Pantau distribusi paket pangan dan bantuan darurat dari persiapan hingga diterima penerima.';
     }
 
-    public function getBreadcrumbs(): array
-    {
-        return [url('/admin') => 'Logistik Darurat', 'Manajemen Penyaluran'];
-    }
-
     protected function getHeaderActions(): array
     {
         return [

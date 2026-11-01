@@ -8,6 +8,7 @@ use Filament\Pages\Page;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Url;
+use Filament\Actions\Action;
 
 class ManageDonors extends Page
 {
@@ -20,48 +21,48 @@ class ManageDonors extends Page
     protected static ?string $navigationIcon = 'heroicon-o-heart';
 
     private const PER_PAGE = 10;
-    public const NEW_DAYS = 30;
     public const ACTIVE_DAYS = 90;
 
-    private const STATES = ['rutin', 'aktif', 'baru', 'tidak_aktif', 'ditangguhkan'];
-    private const LABELS = ['rutin' => 'Rutin Bulanan', 'aktif' => 'Aktif', 'baru' => 'Baru', 'tidak_aktif' => 'Tidak Aktif', 'ditangguhkan' => 'Ditangguhkan'];
+    private const STATES = ['aktif', 'tidak_aktif', 'ditangguhkan'];
+    private const LABELS = ['aktif' => 'Aktif', 'tidak_aktif' => 'Tidak Aktif', 'ditangguhkan' => 'Ditangguhkan'];
 
-    /** Bentuk donasi = saluran pembayaran di payment_destinations.channel. [label, ikon, warna] */
-    private const CHANNELS = [
-        'bank_transfer' => ['Transfer Bank', 'heroicon-o-building-library', 'blue'],
-        'qris'          => ['QRIS', 'heroicon-o-qr-code', 'yellow'],
-        'e_wallet'      => ['E-Wallet', 'heroicon-o-device-phone-mobile', 'green'],
+    /** Bentuk donasi hanya dua: uang (via Xendit) atau bahan pangan. [label, ikon, warna] */
+    private const TYPES = [
+        'money' => ['Uang', 'heroicon-o-banknotes', 'green'],
+        'goods' => ['Bahan Pangan', 'heroicon-o-shopping-bag', 'yellow'],
     ];
-    private const CHANNEL_OTHER = ['Lainnya', 'heroicon-o-banknotes', 'gray'];
 
     private const DONATION_STATUS = [
         'awaiting_payment' => ['Menunggu Pembayaran', 'gray'],
         'pending_review'   => ['Menunggu Verifikasi', 'yellow'],
         'confirmed'        => ['Terverifikasi', 'green'],
         'rejected'         => ['Ditolak', 'red'],
+        'expired'          => ['Kedaluwarsa', 'gray'],
     ];
     private const PALETTE = [['#dbeafe', '#1e40af'], ['#fdf1b0', '#6b5b00'], ['#ece8e0', '#555555'], ['#fde4e4', '#b42318'], ['#d6f0dd', '#0a7a3d']];
 
-    /** Placeholder berurutan: batas "baru", batas "aktif", awal jendela 3 bulan kalender. */
+    /**
+     * Placeholder tunggal: batas "aktif" (ACTIVE_DAYS hari terakhir).
+     * Donasi uang via Xendit tidak punya reviewed_at (tidak ada admin yang mereview), jadi
+     * waktu "donasi terverifikasi" dibaca dari COALESCE(paid_at, reviewed_at).
+     * NIK diambil dari identity_documents (satu baris per user).
+     */
     private const BASE_SQL = <<<'SQL'
-SELECT u.id, u.email, u.account_status, p.full_name, p.phone,
+SELECT u.id, u.email, u.account_status, p.full_name, p.phone, idn.nik,
        da.reviewed_at AS donor_since,
-       COALESCE(d.total, 0) AS total, COALESCE(d.cnt, 0) AS cnt, d.last_at, d.channels,
+       COALESCE(d.total, 0) AS total, COALESCE(d.cnt, 0) AS cnt, d.last_at, d.kinds,
        CASE WHEN u.account_status = 'blocked' THEN 'ditangguhkan'
-            WHEN da.reviewed_at >= CAST(? AS timestamptz) THEN 'baru'
-            WHEN COALESCE(d.months, 0) >= 2 THEN 'rutin'
             WHEN d.last_at >= CAST(? AS timestamptz) THEN 'aktif'
             ELSE 'tidak_aktif' END AS state
 FROM donor_applications da
 JOIN users u ON u.id = da.user_id AND u.deleted_at IS NULL AND u.staff_role IS NULL
 LEFT JOIN profiles p ON p.user_id = u.id
+LEFT JOIN identity_documents idn ON idn.user_id = u.id
 LEFT JOIN (
-    SELECT dn.donor_id, SUM(dn.amount) AS total, COUNT(*) AS cnt, MAX(dn.reviewed_at) AS last_at,
-           COUNT(DISTINCT date_trunc('month', dn.reviewed_at AT TIME ZONE 'Asia/Jakarta'))
-               FILTER (WHERE dn.reviewed_at >= CAST(? AS timestamptz)) AS months,
-           string_agg(DISTINCT COALESCE(pd.channel, 'other'), ',' ORDER BY COALESCE(pd.channel, 'other')) AS channels
+    SELECT dn.donor_id, SUM(dn.amount) AS total, COUNT(*) AS cnt,
+           MAX(COALESCE(dn.paid_at, dn.reviewed_at)) AS last_at,
+           string_agg(DISTINCT dn.type, ',' ORDER BY dn.type) AS kinds
     FROM donations dn
-    LEFT JOIN payment_destinations pd ON pd.id = dn.payment_destination_id
     WHERE dn.status = 'confirmed' GROUP BY dn.donor_id
 ) d ON d.donor_id = u.id
 WHERE da.status = 'approved'
@@ -94,6 +95,22 @@ SQL;
         return $this->donor ? null : 'Kelola data donatur, transparansi kontribusi logistik dan dana darurat.';
     }
 
+    protected function getHeaderActions(): array
+    {
+
+        if ($this->donor) {
+        return [];
+        }
+
+        return [
+        Action::make('export')
+            ->label('Ekspor Data')
+            ->icon('heroicon-o-arrow-down-tray')
+            ->color('gray')
+            ->action(fn () => $this->export()),
+        ];
+    }
+
     public function urlFor(?int $id = null): string
     {
         return static::getUrl($id ? ['donor' => $id] : []);
@@ -124,11 +141,7 @@ SQL;
     // ------------------------------------------------------------------
     private function baseBindings(): array
     {
-        return [
-            OA::now()->subDays(self::NEW_DAYS)->toIso8601String(),
-            OA::now()->subDays(self::ACTIVE_DAYS)->toIso8601String(),
-            OA::now()->startOfMonth()->subMonths(2)->toIso8601String(),
-        ];
+        return [OA::now()->subDays(self::ACTIVE_DAYS)->toIso8601String()];
     }
 
     /** @return array{0:string,1:array} potongan "FROM (...) t WHERE ..." dan binding-nya */
@@ -140,8 +153,8 @@ SQL;
         $term = trim($this->search);
         if ($term !== '') {
             $like = '%' . addcslashes($term, '%_\\') . '%';
-            $where[] = '(t.full_name ILIKE ? OR t.email ILIKE ? OR t.phone ILIKE ?)';
-            array_push($bind, $like, $like, $like);
+            $where[] = '(t.full_name ILIKE ? OR t.email ILIKE ? OR t.phone ILIKE ? OR t.nik ILIKE ?)';
+            array_push($bind, $like, $like, $like, $like);
         }
         if (in_array($this->status, self::STATES, true)) {
             $where[] = 't.state = ?';
@@ -151,9 +164,16 @@ SQL;
         return ['FROM (' . self::BASE_SQL . ') t' . ($where ? ' WHERE ' . implode(' AND ', $where) : ''), $bind];
     }
 
-    private function code(int $id): string
+    /** ID donatur = NIK; jika belum upload KTP, pakai DTR-0001 sebagai cadangan. */
+    private function code(int $id, ?string $nik = null): string
     {
-        return 'DTR-' . str_pad((string) $id, 4, '0', STR_PAD_LEFT);
+        return $nik ?: 'DTR-' . str_pad((string) $id, 4, '0', STR_PAD_LEFT);
+    }
+
+    /** 3374••••••••0001 untuk tampilan daftar. */
+    private function maskNik(string $code): string
+    {
+        return preg_match('/^\d{16}$/', $code) ? substr($code, 0, 4) . '••••••••' . substr($code, -4) : $code;
     }
 
     private function rp($v): string
@@ -161,14 +181,18 @@ SQL;
         return 'Rp ' . number_format((float) $v, 0, ',', '.');
     }
 
-    /** [label, ikon, warna] untuk satu kode saluran; kode tak dikenal tampil apa adanya. */
-    private function channelMeta(?string $channel): array
+    /** Jumlah barang tanpa nol di belakang koma: 25,00 -> "25". */
+    private function qty($v): string
     {
-        if ($channel === null || $channel === '' || $channel === 'other') {
-            return self::CHANNEL_OTHER;
-        }
+        $s = number_format((float) $v, 2, ',', '.');
 
-        return self::CHANNELS[$channel] ?? [ucfirst(str_replace('_', ' ', $channel)), 'heroicon-o-banknotes', 'gray'];
+        return str_contains($s, ',') ? rtrim(rtrim($s, '0'), ',') : $s;
+    }
+
+    /** [label, ikon, warna] untuk satu jenis donasi (money / goods). */
+    private function typeMeta(?string $type): array
+    {
+        return self::TYPES[$type] ?? [ucfirst((string) $type), 'heroicon-o-banknotes', 'gray'];
     }
 
     private function present(object $r): array
@@ -176,13 +200,16 @@ SQL;
         [$bg, $fg] = self::PALETTE[((int) $r->id) % count(self::PALETTE)];
 
         $forms = array_values(array_map(
-            fn ($c) => $this->channelMeta($c)[0],
-            array_filter(explode(',', (string) ($r->channels ?? '')))
+            fn ($k) => $this->typeMeta($k)[0],
+            array_filter(explode(',', (string) ($r->kinds ?? '')))
         ));
+
+        $code = $this->code((int) $r->id, $r->nik ?? null);
 
         return [
             'id'          => (int) $r->id,
-            'code'        => $this->code((int) $r->id),
+            'code'        => $code,
+            'code_masked' => $this->maskNik($code),
             'initials'    => OA::initials($r->full_name ?: $r->email),
             'bg'          => $bg, 'fg' => $fg,
             'name'        => $r->full_name ?: '—',
@@ -190,7 +217,9 @@ SQL;
             'phone'       => $r->phone ?: '—',
             'cnt'         => (int) $r->cnt,
             'total'       => (float) $r->total,
-            'total_text'  => (int) $r->cnt > 0 ? $this->rp($r->total) : 'Belum ada donasi',
+            'total_text'  => (float) $r->total > 0
+                ? $this->rp($r->total)
+                : ((int) $r->cnt > 0 ? 'Hanya bahan pangan' : 'Belum ada donasi'),
             'forms'       => $forms,
             'forms_text'  => $forms ? implode(', ', $forms) : '—',
             'state'       => $r->state,
@@ -209,66 +238,35 @@ SQL;
             "WITH t AS (" . self::BASE_SQL . ")
              SELECT COUNT(*) AS total,
                     COUNT(*) FILTER (WHERE t.donor_since >= CAST(? AS timestamptz)) AS new_month,
-                    COUNT(*) FILTER (WHERE t.account_status = 'active' AND t.last_at >= CAST(? AS timestamptz)) AS active,
                     COALESCE(SUM(t.total), 0) AS raised, COALESCE(SUM(t.cnt), 0) AS donations
              FROM t",
-            array_merge($this->baseBindings(), [
-                OA::now()->startOfMonth()->toIso8601String(),
-                OA::now()->subDays(self::ACTIVE_DAYS)->toIso8601String(),
-            ])
+            array_merge($this->baseBindings(), [OA::now()->startOfMonth()->toIso8601String()])
         );
 
-        $total = (int) $row->total;
-        $active = (int) $row->active;
-
         return [
-            'total'      => $total,
+            'total'      => (int) $row->total,
             'new_month'  => (int) $row->new_month,
-            'active'     => $active,
-            'active_pct' => $total > 0 ? (int) round($active / $total * 100) : 0,
             'raised'     => (float) $row->raised,
             'donations'  => (int) $row->donations,
+            'goods'      => $this->goods(),
             'pending'    => (int) DB::selectOne("SELECT COUNT(*) AS c FROM donations WHERE status = 'pending_review'")->c,
             'applicants' => (int) DB::selectOne("SELECT COUNT(*) AS c FROM donor_applications WHERE status = 'pending'")->c,
         ];
     }
 
-    /**
-     * Rincian bentuk donasi (saluran pembayaran) dari donasi terverifikasi donatur yang disetujui.
-     * Angkanya sama dengan kartu "Dana Terkumpul".
-     *
-     * @return array<int, array{label:string, icon:string, tone:string, cnt:int, total:float, total_text:string, pct:int}>
-     */
-    public function forms(): array
+    /** Ringkasan donasi bahan pangan terverifikasi dari donatur yang disetujui. */
+    public function goods(): array
     {
-        $rows = DB::select(
-            "SELECT COALESCE(pd.channel, 'other') AS ch, COUNT(*) AS cnt, COALESCE(SUM(dn.amount), 0) AS total
-             FROM donations dn
-             LEFT JOIN payment_destinations pd ON pd.id = dn.payment_destination_id
-             WHERE dn.status = 'confirmed'
-               AND dn.donor_id IN (SELECT da.user_id FROM donor_applications da WHERE da.status = 'approved')
-             GROUP BY 1 ORDER BY total DESC"
+        $scope = "dn.status = 'confirmed' AND dn.donor_id IN (SELECT da.user_id FROM donor_applications da WHERE da.status = 'approved')";
+
+        $cnt = (int) DB::selectOne("SELECT COUNT(*) AS c FROM donations dn WHERE {$scope} AND dn.type = 'goods'")->c;
+
+        $items = array_map(
+            fn ($r) => $this->qty($r->qty) . ' ' . $r->unit . ' ' . $r->item,
+            DB::select("SELECT di.item, di.unit, SUM(di.quantity) AS qty FROM donation_items di JOIN donations dn ON dn.id = di.donation_id WHERE {$scope} GROUP BY di.item, di.unit ORDER BY di.item")
         );
 
-        $sum = array_sum(array_map(fn ($r) => (float) $r->total, $rows));
-
-        return array_map(function ($r) use ($sum) {
-            [$label, $icon, $tone] = $this->channelMeta($r->ch);
-
-            return [
-                'label'      => $label, 'icon' => $icon, 'tone' => $tone,
-                'cnt'        => (int) $r->cnt,
-                'total'      => (float) $r->total,
-                'total_text' => $this->rpShort($r->total),
-                'pct'        => $sum > 0 ? (int) round((float) $r->total / $sum * 100) : 0,
-            ];
-        }, $rows);
-    }
-
-    /** Ada tujuan pembayaran bermode sandbox (nama penyedia memuat kata "Sandbox"). */
-    public function sandbox(): bool
-    {
-        return (bool) DB::selectOne("SELECT 1 AS x FROM payment_destinations WHERE provider_name ILIKE '%sandbox%' LIMIT 1");
+        return ['cnt' => $cnt, 'items' => $items];
     }
 
     public function rpShort($v): string
@@ -386,12 +384,23 @@ SQL;
 
         $limit = $this->showAll ? 50 : 5;
         $rows = DB::select(
-            "SELECT dn.id, dn.amount, dn.status, dn.created_at, pd.channel, pd.provider_name
-             FROM donations dn LEFT JOIN payment_destinations pd ON pd.id = dn.payment_destination_id
+            "SELECT dn.id, dn.type, dn.amount, dn.status, dn.payment_method, dn.created_at,
+                    dn.order_id, dn.gateway_transaction_id, dn.invoice_url, dn.paid_at
+             FROM donations dn
              WHERE dn.donor_id = ? ORDER BY dn.created_at DESC, dn.id DESC LIMIT {$limit}",
             [$r->id]
         );
         $count = (int) DB::selectOne('SELECT COUNT(*) AS c FROM donations WHERE donor_id = ?', [$r->id])->c;
+
+        // Rincian barang untuk donasi bahan pangan yang tampil
+        $items = [];
+        if ($rows) {
+            $ids = array_map(fn ($q) => (int) $q->id, $rows);
+            $in = implode(',', array_fill(0, count($ids), '?'));
+            foreach (DB::select("SELECT donation_id, item, quantity, unit FROM donation_items WHERE donation_id IN ({$in}) ORDER BY id", $ids) as $i) {
+                $items[(int) $i->donation_id][] = $this->qty($i->quantity) . ' ' . $i->unit . ' ' . $i->item;
+            }
+        }
 
         return $this->present($r) + [
             'missing'  => false,
@@ -400,17 +409,26 @@ SQL;
             'account'  => ManageUsers::getUrl(['user' => (int) $r->id]),
             'tx_count' => $count,
             'tx_shown' => count($rows),
-            'rows'     => array_map(function ($q) {
+            'rows'     => array_map(function ($q) use ($items) {
                 [$label, $tone] = self::DONATION_STATUS[$q->status] ?? [$q->status, 'gray'];
-                [$form, $icon, $formTone] = $this->channelMeta($q->channel);
+                [$form, $icon, $formTone] = $this->typeMeta($q->type);
+                $money = $q->type === 'money';
 
                 return [
+                    'id'        => (int) $q->id,
                     'date'      => OA::fmt($q->created_at, 'd M Y'),
                     'form'      => $form, 'icon' => $icon, 'form_tone' => $formTone,
-                    'provider'  => $q->provider_name ?: null,
-                    'sandbox'   => $q->provider_name && stripos($q->provider_name, 'sandbox') !== false,
-                    'amount'    => $this->rp($q->amount),
+                    'provider'  => $money ? ($q->payment_method ?: null) : null,
+                    'amount'    => $money ? $this->rp($q->amount) : (implode(', ', $items[(int) $q->id] ?? []) ?: '—'),
                     'status'    => $label, 'tone' => $tone,
+                    'proof'     => ($money && $q->status === 'confirmed') ? [
+                        'order_id' => $q->order_id,
+                        'trx_id'   => $q->gateway_transaction_id,
+                        'method'   => $q->payment_method,
+                        'paid_at'  => $q->paid_at ? OA::fmt($q->paid_at, 'd M Y, H:i') . ' WIB' : null,
+                        'amount'   => $this->rp($q->amount),
+                        'url'      => $q->invoice_url,
+                    ] : null,
                 ];
             }, $rows),
         ];

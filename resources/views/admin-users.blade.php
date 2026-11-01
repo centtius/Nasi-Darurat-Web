@@ -7,7 +7,7 @@
         $n = fn ($v) => number_format((int) $v, 0, ',', '.');
 
         $cards = $isDetail ? [] : [
-            ['Total Penerima',  'heroicon-o-user-group',        'blue',   $n($s['total']),      '+' . $n($s['new_week']) . ' pekan ini',                          'green',  null],
+            ['Total Penerima',  'heroicon-o-user-group',        'blue',   $n($s['total']),      '+' . $n($s['new_week']) . ' pekan ini',                          'blue',  null],
             ['Penerima Aktif',  'heroicon-o-shield-check',      'green',  $n($s['active']),     number_format($s['active_pct'], 1, ',', '.') . '% dari total',     'green',  $s['active_pct']],
             ['Baru Pekan Ini',  'heroicon-o-user-plus',         'yellow', $n($s['new_week']),   '7 hari terakhir',                                                 'yellow', null],
             ['Ditangguhkan',    'heroicon-o-shield-exclamation','red',    $n($s['blocked']),    $s['blocked'] > 0 ? 'Akun diblokir' : 'Tidak ada',                 'red',    null],
@@ -55,6 +55,7 @@
         .us-card .v { font-size: 2.3rem; font-weight: 800; letter-spacing: -.02em; line-height: 1.1; }
         .us-note { align-self: flex-start; font-size: .85rem; font-weight: 600; border-radius: 999px; padding: .25rem .8rem; }
         .us-note.green { background: #d6f0dd; color: #0a7a3d; } .us-note.yellow { background: #fbf0b5; color: #4d4000; } .us-note.red { background: #fde4e4; color: #b42318; }
+        .us-note.blue { background: #cfe8fb; color: var(--blue-dk); }
         .us-prog { height: 6px; border-radius: 999px; background: #e9efe9; overflow: hidden; }
         .us-prog i { display: block; height: 100%; background: #0a7a3d; border-radius: inherit; }
 

@@ -12,50 +12,63 @@ class DonorSeeder extends Seeder
 {
     private const DOMAIN = 'donatur.test';
     private const PASSWORD = 'password';
-    private const GATEWAY = 'Midtrans';   // atau 'Xendit'
 
-    private ?int $adminId = null;
-    private array $dests = [];          // [['id' =>, 'channel' =>, 'provider' =>], ...]
-    private int $donationCount = 0;
-    private int $failed = 0;
-    private ?string $firstError = null;
-    private array $warned = [];
-    private array $filled = [];
-    private array $info = [];
+    private int $adminId = 0;
+    private int $seq = 0;
+    private int $nikSeq = 0;
+
+    /** Donasi uang (lewat Xendit sandbox). */
+    private static function m(int|string $when, int $amount, string $method, string $status = 'confirmed'): array
+    {
+        return ['money', $when, $amount, $method, $status];
+    }
+
+    /** Donasi bahan pangan: $items = [[item, jumlah, satuan], ...]. */
+    private static function g(int|string $when, array $items, string $status = 'confirmed'): array
+    {
+        return ['goods', $when, $items, $status];
+    }
 
     public function run(): void
     {
+        $this->adminId = (int) (DB::table('users')->where('staff_role', 'super_admin')->value('id')
+            ?? DB::table('users')->whereNotNull('staff_role')->value('id')
+            ?? 0);
+
+        if (! $this->adminId) {
+            throw new \RuntimeException('Belum ada akun staf/admin. Buat akun admin dulu sebelum menjalankan DonorSeeder.');
+        }
+
         $this->cleanup();
-
         $hash = Hash::make(self::PASSWORD);
-        $this->adminId = DB::table('users')->where('staff_role', 'super_admin')->value('id')
-            ?? DB::table('users')->whereNotNull('staff_role')->value('id');
-        $this->dests = $this->loadDestinations();
 
-        // [nama, email, telepon, status akun, hari sejak disetujui, donasi: [kapan, nominal, status?]]
+        $beras = fn (float $q) => ['beras', $q, 'kg'];
+        $telur = fn (float $q) => ['telur', $q, 'butir'];
+        $minyak = fn (float $q) => ['minyak', $q, 'liter'];
+
+        // [nama, email, telepon, status akun, hari sejak disetujui, donasi[]]
         $donors = [
-            ['Hendra Wijaya',                   'hendra.wijaya',   '+62 812-9876-5432', 'active',  200, [[150, 2500000], [120, 3000000], [95, 3500000], [35, 3500000]]],
-            ['Dr. Ratna Kusuma',                'ratna.kusuma',    '+62 811-2345-6789', 'active',  260, [[210, 1000000], [150, 1500000], ['m2', 2000000], ['m1', 2000000], ['m0', 2500000]]],
-            ['PT Berkah Pangan Nusantara',      'berkah.pangan',   '+62 21-5544-3322',  'active',  300, [['m2', 2500000], ['m1', 2500000], ['m0', 3000000]]],
-            ['Maya Indah',                      'maya.indah',      '+62 856-1122-3344', 'active',  12,  [[9, 100000], [3, 250000], [1, 150000, 'awaiting_payment']]],
-            ['Kevin Pratama',                   'kevin.pratama',   '+62 813-7788-9900', 'active',  180, [[100, 2000000], [45, 2500000], [1, 750000, 'pending_review']]],
-            ['Yayasan Peduli Sesama',           'peduli.sesama',   '+62 22-7201-9988',  'active',  320, [[220, 1500000], [190, 1500000], [160, 2000000], ['m2', 2500000], ['m1', 2500000], ['m0', 3000000]]],
-            ['Anita Wulandari',                 'anita.wulandari', '+62 818-3300-4411', 'active',  95,  [[20, 500000], [2, 500000, 'pending_review']]],
-            ['Budi Hartono',                    'budi.hartono',    '+62 821-7700-5522', 'active',  400, [[220, 1000000], [190, 1000000], [10, 1000000, 'rejected']]],
-            ['Clara Tan',                       'clara.tan',       '+62 877-5566-1133', 'active',  240, [['m2', 750000], ['m1', 750000], ['m0', 1000000], [1, 300000, 'pending_review']]],
-            ['Fajar Nugroho',                   'fajar.nugroho',   '+62 852-6677-2200', 'active',  5,   [[3, 200000]]],
-            ['Sri Wahyuni',                     'sri.wahyuni',     '+62 819-2200-7733', 'active',  210, []],
-            ['Komunitas Berbagi Kebon Jeruk',   'berbagi.kj',      '+62 21-8890-1122',  'active',  150, [[110, 1000000], [60, 1500000]]],
-            ['Indra Kurniawan',                 'indra.kurniawan', '+62 838-9900-1144', 'blocked', 170, [[160, 1500000], [70, 1500000]]],
-            ['UD Sembako Barokah',              'sembako.barokah', '+62 815-4433-6677', 'active',  280, [[200, 1000000], ['m2', 1500000], ['m1', 1500000], ['m0', 1500000]]],
+            ['Hendra Wijaya',                 'hendra.wijaya',   '+62 812-9876-5432', 'active',  200, [self::m(150, 2500000, 'BCA'), self::m(120, 3000000, 'BCA'), self::m(95, 3500000, 'QRIS'), self::m(35, 3500000, 'BCA')]],
+            ['Dr. Ratna Kusuma',              'ratna.kusuma',    '+62 811-2345-6789', 'active',  260, [self::m(210, 1000000, 'OVO'), self::g(150, [$beras(25), $minyak(10)]), self::m('m2', 2000000, 'OVO'), self::m('m1', 2000000, 'GOPAY'), self::m('m0', 2500000, 'GOPAY')]],
+            ['PT Berkah Pangan Nusantara',    'berkah.pangan',   '+62 21-5544-3322',  'active',  300, [self::g('m2', [$beras(200), $minyak(60), $telur(600)]), self::g('m1', [$beras(200), $telur(600)]), self::m('m0', 3000000, 'MANDIRI')]],
+            ['Maya Indah',                    'maya.indah',      '+62 856-1122-3344', 'active',  12,  [self::m(9, 100000, 'GOPAY'), self::m(3, 250000, 'QRIS'), self::m(1, 150000, 'DANA', 'awaiting_payment')]],
+            ['Kevin Pratama',                 'kevin.pratama',   '+62 813-7788-9900', 'active',  180, [self::m(100, 2000000, 'BNI'), self::m(45, 2500000, 'BNI'), self::g(1, [$telur(120)], 'pending_review')]],
+            ['Yayasan Peduli Sesama',         'peduli.sesama',   '+62 22-7201-9988',  'active',  320, [self::m(220, 1500000, 'BCA'), self::m(190, 1500000, 'BCA'), self::g(160, [$beras(100), $minyak(24)]), self::m('m2', 2500000, 'BCA'), self::m('m1', 2500000, 'BCA'), self::g('m0', [$telur(300), $beras(80)])]],
+            ['Anita Wulandari',               'anita.wulandari', '+62 818-3300-4411', 'active',  95,  [self::g(20, [$beras(10), $telur(30)]), self::g(2, [$minyak(4)], 'pending_review')]],
+            ['Budi Hartono',                  'budi.hartono',    '+62 821-7700-5522', 'active',  400, [self::m(220, 1000000, 'MANDIRI'), self::m(190, 1000000, 'MANDIRI'), self::m(10, 1000000, 'QRIS', 'expired'), self::g(14, [$beras(5)], 'rejected')]],
+            ['Clara Tan',                     'clara.tan',       '+62 877-5566-1133', 'active',  240, [self::m('m2', 750000, 'DANA'), self::m('m1', 750000, 'DANA'), self::m('m0', 1000000, 'DANA'), self::g(1, [$telur(60)], 'pending_review')]],
+            ['Fajar Nugroho',                 'fajar.nugroho',   '+62 852-6677-2200', 'active',  5,   [self::m(3, 200000, 'QRIS')]],
+            ['Sri Wahyuni',                   'sri.wahyuni',     '+62 819-2200-7733', 'active',  210, []],
+            ['Komunitas Berbagi Kebon Jeruk', 'berbagi.kj',      '+62 21-8890-1122',  'active',  150, [self::g(110, [$beras(50), $minyak(12), $telur(180)]), self::m(60, 1500000, 'BCA')]],
+            ['Indra Kurniawan',               'indra.kurniawan', '+62 838-9900-1144', 'blocked', 170, [self::m(160, 1500000, 'BNI'), self::m(70, 1500000, 'BNI')]],
+            ['UD Sembako Barokah',            'sembako.barokah', '+62 815-4433-6677', 'active',  280, [self::g(200, [$beras(150), $minyak(40)]), self::g('m2', [$telur(360)]), self::m('m1', 1500000, 'MANDIRI'), self::g('m0', [$beras(100), $minyak(30)])]],
         ];
 
-        $expected = 0;
-        foreach ($donors as $i => [$name, $local, $phone, $status, $approvedAgo, $donations]) {
+        foreach ($donors as [$name, $local, $phone, $status, $approvedAgo, $donations]) {
             $approvedAt = now()->subDays($approvedAgo)->setTime(10, 0);
             $uid = $this->createUser($hash, $local, $name, $phone, $status, $approvedAt->copy()->subDays(2));
 
-            $this->insertRow('donor_applications', [
+            DB::table('donor_applications')->insert([
                 'user_id'      => $uid,
                 'status'       => 'approved',
                 'submitted_at' => $approvedAt->copy()->subDay(),
@@ -65,125 +78,22 @@ class DonorSeeder extends Seeder
                 'updated_at'   => $approvedAt,
             ]);
 
-            foreach ($donations as $k => $row) {
-                $expected++;
-                $this->createDonation($uid, $name, $row[0], $row[1], $row[2] ?? 'confirmed', $this->destinationFor($i, $k, $name));
+            foreach ($donations as $d) {
+                $this->createDonation($uid, $d);
             }
         }
 
-        // Pendaftar donatur yang masih menunggu persetujuan (muncul di kartu "Menunggu Verifikasi")
+        // Pendaftar yang masih menunggu persetujuan
         foreach ([['Wahyu Setiawan', 'wahyu.setiawan', '+62 819-8800-6611'], ['Lia Permatasari', 'lia.permatasari', '+62 838-4411-9955']] as [$name, $local, $phone]) {
             $at = now()->subDays(2)->setTime(9, 0);
             $uid = $this->createUser($hash, $local, $name, $phone, 'active', $at->copy()->subDay());
-            $this->insertRow('donor_applications', [
-                'user_id'      => $uid,
-                'status'       => 'pending',
-                'submitted_at' => $at,
-                'created_at'   => $at,
-                'updated_at'   => $at,
+            DB::table('donor_applications')->insert([
+                'user_id' => $uid, 'status' => 'pending', 'submitted_at' => $at, 'created_at' => $at, 'updated_at' => $at,
             ]);
         }
 
-        foreach ($this->filled as $table => $cols) {
-            $this->command?->warn("Kolom wajib di {$table} diisi otomatis dengan nilai contoh: " . implode(', ', array_keys($cols)));
-        }
-
-        if ($expected > 0 && $this->donationCount === 0) {
-            throw new \RuntimeException(
-                "Tidak satu pun donasi berhasil dibuat.\nGalat database pertama: " . ($this->firstError ?? '-') . "\n" . $this->rulesSummary('donations')
-            );
-        }
-
-        $this->command?->info(
-            'Selesai: ' . count($donors) . ' donatur disetujui, 2 pendaftar menunggu, ' . $this->donationCount . ' donasi dibuat'
-            . ($this->failed ? " ({$this->failed} gagal)" : '') . '. Bentuk donasi: ' . $this->destinationSummary() . '. Kata sandi: ' . self::PASSWORD
-        );
+        $this->command?->info(count($donors) . ' donatur, 2 pendaftar, ' . $this->seq . ' donasi dibuat. Kata sandi: ' . self::PASSWORD);
     }
-
-    // ---------------------------------------------------------------- bentuk donasi (payment_destinations)
-
-    private function loadDestinations(): array
-    {
-        if (! Schema::hasTable('payment_destinations')) {
-            $this->command?->warn('Tabel payment_destinations tidak ada, donasi dibuat tanpa bentuk pembayaran.');
-
-            return [];
-        }
-
-        $this->ensureSandboxDestinations();
-
-        $all = array_map(
-            fn ($r) => ['id' => (int) $r->id, 'channel' => (string) $r->channel, 'provider' => (string) $r->provider_name],
-            DB::table('payment_destinations')->orderBy('id')->get(['id', 'channel', 'provider_name'])->all()
-        );
-
-        // Donasi seed hanya memakai tujuan sandbox; bila gagal dibuat, pakai tujuan apa pun yang ada.
-        $sandbox = array_values(array_filter($all, fn ($d) => stripos($d['provider'], 'sandbox') !== false));
-
-        return $sandbox ?: $all;
-    }
-
-    /** Pastikan ada tujuan pembayaran sandbox untuk tiap saluran (tidak menggandakan yang sudah ada). */
-    private function ensureSandboxDestinations(): void
-    {
-        $g = self::GATEWAY;
-        $have = array_map(
-            fn ($r) => (string) $r->channel,
-            DB::table('payment_destinations')->where('provider_name', 'ilike', '%sandbox%')->get(['channel'])->all()
-        );
-        $now = now();
-
-        foreach ([
-            ['bank_transfer', "{$g} Sandbox (Virtual Account BCA)", '8077000000000001'],
-            ['qris',          "{$g} Sandbox (QRIS)",                null],
-            ['e_wallet',      "{$g} Sandbox (GoPay)",               '081234567890'],
-        ] as [$channel, $provider, $accNo]) {
-            if (in_array($channel, $have, true)) {
-                continue;
-            }
-
-            try {
-                $this->insertRow('payment_destinations', [
-                    'channel' => $channel, 'provider_name' => $provider, 'account_name' => 'Dapur Darurat Nusantara',
-                    'account_number' => $accNo, 'is_active' => true, 'created_at' => $now, 'updated_at' => $now,
-                ]);
-            } catch (\Throwable $e) {
-                $this->command?->warn('Tujuan pembayaran sandbox gagal dibuat: ' . $e->getMessage());
-
-                return;
-            }
-        }
-    }
-
-    /** Lembaga condong transfer bank; perorangan bergantian antar semua saluran yang ada. */
-    private function destinationFor(int $donorIndex, int $k, string $name): ?array
-    {
-        if (! $this->dests) {
-            return null;
-        }
-
-        if (preg_match('/^(PT|UD|Yayasan|Komunitas)\b/u', $name)) {
-            $bank = array_values(array_filter($this->dests, fn ($d) => $d['channel'] === 'bank_transfer'));
-            if ($bank) {
-                return $bank[$k % count($bank)];
-            }
-        }
-
-        return $this->dests[($donorIndex + $k) % count($this->dests)];
-    }
-
-    private function destinationSummary(): string
-    {
-        if (! $this->dests) {
-            return 'tidak ada';
-        }
-
-        $labels = ['bank_transfer' => 'Transfer Bank', 'qris' => 'QRIS', 'e_wallet' => 'E-Wallet'];
-
-        return self::GATEWAY . ' Sandbox: ' . implode(', ', array_unique(array_map(fn ($d) => $labels[$d['channel']] ?? $d['channel'], $this->dests)));
-    }
-
-    // ---------------------------------------------------------------- akun dan donasi
 
     private function cleanup(): void
     {
@@ -192,7 +102,15 @@ class DonorSeeder extends Seeder
             return;
         }
 
-        foreach ([['donations', 'donor_id'], ['donor_applications', 'user_id'], ['admin_case_actions', 'user_id'], ['profiles', 'user_id']] as [$table, $col]) {
+        // donation_items ikut terhapus (cascade).
+        // identity_documents wajib dihapus sebelum users (foreign key restrictOnDelete).
+        foreach ([
+            ['donations', 'donor_id'],
+            ['donor_applications', 'user_id'],
+            ['admin_case_actions', 'user_id'],
+            ['identity_documents', 'user_id'],
+            ['profiles', 'user_id'],
+        ] as [$table, $col]) {
             if (Schema::hasTable($table)) {
                 DB::table($table)->whereIn($col, $ids)->delete();
             }
@@ -213,16 +131,25 @@ class DonorSeeder extends Seeder
         ]);
 
         DB::table('profiles')->insert([
-            'user_id'    => $id,
-            'full_name'  => $name,
-            'phone'      => $phone,
-            'created_at' => $at,
-            'updated_at' => $at,
+            'user_id' => $id, 'full_name' => $name, 'phone' => $phone, 'created_at' => $at, 'updated_at' => $at,
         ]);
+
+        // NIK palsu (16 digit, hanya untuk uji coba) + path KTP palsu
+        if (Schema::hasTable('identity_documents')) {
+            DB::table('identity_documents')->insert([
+                'user_id'     => $id,
+                'nik'         => '3374' . str_pad((string) (++$this->nikSeq), 12, '0', STR_PAD_LEFT),
+                'ktp_path'    => 'seed/ktp-' . $id . '.jpg',
+                'uploaded_at' => $at,
+                'created_at'  => $at,
+                'updated_at'  => $at,
+            ]);
+        }
 
         return $id;
     }
 
+    /** Angka = hari lalu; 'm0'/'m1'/'m2' = bulan ini / 1 / 2 bulan lalu (untuk status "Rutin"). */
     private function when(int|string $w): Carbon
     {
         if (is_int($w)) {
@@ -235,139 +162,62 @@ class DonorSeeder extends Seeder
         return $d->isFuture() ? now()->subHours(3 + $k) : $d;
     }
 
-    private function createDonation(int $donorId, string $donorName, int|string $when, int $amount, string $status, ?array $dest): void
+    private function createDonation(int $donorId, array $d): void
     {
-        $at = $this->when($when);
-        $reviewed = in_array($status, ['confirmed', 'rejected'], true);
-        $seq = $this->donationCount + $this->failed + 1;
+        $at = $this->when($d[1]);
+        $this->seq++;
+        $orderId = 'SEED-' . str_pad((string) $this->seq, 5, '0', STR_PAD_LEFT);
 
-        $row = [
-            'donor_id'               => $donorId,
-            'amount'                 => $amount,
-            'status'                 => $status,
-            'payment_destination_id' => $dest['id'] ?? null,
-            'reviewed_by'            => $reviewed ? $this->adminId : null,
-            'reviewed_at'            => $reviewed ? $at : null,
-            // dibayar lewat gateway sandbox: bukti manual hanya ada pada donasi yang masih/pernah diperiksa admin
-            'paid_at'                => $status === 'awaiting_payment' ? null : $at->copy()->subHours(20),
-            'proof_path'             => in_array($status, ['pending_review', 'rejected'], true) ? "bukti/seed/donasi-{$seq}.jpg" : null,
-            'rejection_reason'       => $status === 'rejected' ? 'Bukti pembayaran tidak sesuai nominal.' : null,
-            'created_at'             => $at->copy()->subDay(),
-            'updated_at'             => $at,
-        ];
+        if ($d[0] === 'money') {
+            [, , $amount, $method, $status] = $d;
 
-        try {
-            $this->insertRow('donations', $row, [
-                'at' => $at, 'amount' => $amount, 'name' => $donorName, 'channel' => $dest['channel'] ?? null, 'seq' => $seq,
+            DB::table('donations')->insert([
+                'donor_id'               => $donorId,
+                'type'                   => 'money',
+                'amount'                 => $amount,
+                'status'                 => $status,
+                'order_id'               => $orderId,
+                'gateway'                => 'xendit',
+                'gateway_transaction_id' => 'seed-inv-' . $this->seq,
+                'payment_method'         => $status === 'confirmed' ? $method : null,
+                'invoice_url'            => 'https://checkout-staging.xendit.co/web/seed-' . $this->seq,
+                'expires_at'             => match ($status) {
+                    'expired'          => $at,
+                    'awaiting_payment' => now()->addHours(12),
+                    default            => $at->copy()->addDay(),
+                },
+                'paid_at'                => $status === 'confirmed' ? $at : null,
+                'gateway_payload'        => $status === 'confirmed'
+                    ? json_encode(['seed' => true, 'status' => 'PAID', 'payment_channel' => $method])
+                    : null,
+                'created_at'             => $at->copy()->subHour(),
+                'updated_at'             => $at,
             ]);
-            $this->donationCount++;
-        } catch (\Throwable $e) {
-            $this->failed++;
-            if ($this->firstError === null) {
-                $this->firstError = $e->getMessage();
-                $this->command?->warn('Donasi gagal dibuat: ' . $e->getMessage());
-            }
-        }
-    }
 
-    // ---------------------------------------------------------------- penyisipan sadar-skema
-
-    /** Hanya mengisi kolom yang ada di tabel; kolom wajib yang belum diisi dilengkapi nilai contoh. */
-    private function insertRow(string $table, array $row, array $ctx = []): void
-    {
-        $info = $this->info($table);
-        $row = array_intersect_key($row, $info);
-
-        foreach ($info as $col => $meta) {
-            if (! $meta['required'] || ($row[$col] ?? null) !== null) {
-                continue;
-            }
-            $guess = $this->guessValue($col, $meta['type'], $ctx);
-            if ($guess !== null) {
-                $row[$col] = $guess;
-                $this->filled[$table][$col] = true;
-            }
+            return;
         }
 
-        DB::table($table)->insert($row);
-    }
+        [, , $items, $status] = $d;
+        $reviewed = in_array($status, ['confirmed', 'rejected'], true);
 
-    /** @return array<string, array{type:string, required:bool}> */
-    private function info(string $table): array
-    {
-        if (isset($this->info[$table])) {
-            return $this->info[$table];
-        }
+        $id = DB::table('donations')->insertGetId([
+            'donor_id'    => $donorId,
+            'type'        => 'goods',
+            'amount'      => null,
+            'status'      => $status,
+            'order_id'    => $orderId,
+            'reviewed_by' => $reviewed ? $this->adminId : null,
+            'reviewed_at' => $reviewed ? $at : null,
+            'review_note' => $status === 'rejected' ? 'Barang tidak sesuai dengan yang didaftarkan.' : null,
+            'created_at'  => $at->copy()->subDay(),
+            'updated_at'  => $at,
+        ]);
 
-        $out = [];
-        foreach (DB::select(
-            'SELECT column_name, data_type, is_nullable, column_default, is_identity
-             FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = ?',
-            [$table]
-        ) as $c) {
-            $out[$c->column_name] = [
-                'type'     => (string) $c->data_type,
-                'required' => $c->is_nullable === 'NO' && $c->column_default === null && $c->is_identity !== 'YES',
-            ];
+        foreach ($items as [$item, $qty, $unit]) {
+            DB::table('donation_items')->insert([
+                'donation_id' => $id, 'item' => $item, 'quantity' => $qty, 'unit' => $unit,
+                'created_at' => $at, 'updated_at' => $at,
+            ]);
         }
-
-        return $this->info[$table] = $out;
-    }
-
-    private function guessValue(string $col, string $type, array $ctx): mixed
-    {
-        $c = strtolower($col);
-
-        if (str_ends_with($c, '_id')) {
-            return null;                                   // kunci asing tidak bisa ditebak
-        }
-        if (preg_match('/proof|path|file|receipt|photo|image|url/', $c)) {
-            return 'bukti/seed/donasi-' . ($ctx['seq'] ?? 0) . '.jpg';
-        }
-        if (str_contains($c, 'amount') || str_contains($c, 'total')) {
-            return $ctx['amount'] ?? 0;
-        }
-        if (str_contains($c, 'name')) {
-            return $ctx['name'] ?? 'Contoh';
-        }
-        if (str_contains($c, 'account')) {
-            return '1234567890';
-        }
-        if (str_contains($c, 'bank') || str_contains($c, 'provider')) {
-            return 'BCA';
-        }
-        if (str_contains($c, 'method') || str_contains($c, 'channel')) {
-            return $ctx['channel'] ?? 'bank_transfer';
-        }
-        if (str_contains($c, 'note') || str_contains($c, 'reason')) {
-            return 'Data contoh.';
-        }
-
-        return match (true) {
-            str_contains($type, 'timestamp')                                                   => $ctx['at'] ?? now(),
-            $type === 'date'                                                                   => ($ctx['at'] ?? now())->toDateString(),
-            $type === 'boolean'                                                                => false,
-            in_array($type, ['integer', 'bigint', 'smallint', 'numeric', 'double precision', 'real'], true) => 0,
-            in_array($type, ['json', 'jsonb'], true)                                           => '{}',
-            default                                                                            => '',
-        };
-    }
-
-    private function rulesSummary(string $table): string
-    {
-        $lines = ["--- Aturan tabel {$table} (kirim ke Claude bila masih gagal) ---"];
-
-        try {
-            foreach (DB::select("SELECT pg_get_constraintdef(oid) AS d FROM pg_constraint WHERE conrelid = CAST(? AS regclass) AND contype IN ('c', 'f')", [$table]) as $r) {
-                $lines[] = $r->d;
-            }
-        } catch (\Throwable) {
-            // abaikan
-        }
-
-        $required = array_keys(array_filter($this->info($table), fn ($m) => $m['required']));
-        $lines[] = 'Kolom wajib tanpa nilai bawaan: ' . implode(', ', $required);
-
-        return implode("\n", $lines);
     }
 }

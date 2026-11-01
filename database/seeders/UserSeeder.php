@@ -28,20 +28,20 @@ class UserSeeder extends Seeder
 
     /** [nama, perempuan?, tanggal lahir, telepon, alamat, latitude, longitude, status akun, umur akun (hari)] */
     private const PEOPLE = [
-        'siti'    => ['Siti Aminah',       true,  '1991-03-14', '+62 812-3456-7890', 'Jl. Cipinang Melayu Raya No. 12, RT 05/RW 03, Makasar, Jakarta Timur',        -6.2686, 106.8932, 'active',  44],
-        'ahmad'   => ['Ahmad Fauzi',       false, '1988-07-02', '+62 813-8901-2345', 'Jl. Kampung Melayu Besar No. 8, RT 02/RW 01, Jatinegara, Jakarta Timur',      -6.2250, 106.8630, 'active',  41],
-        'ratna'   => ['Ratna Sari',        true,  '1985-11-21', '+62 856-7890-1234', 'Jl. Bidara Cina Raya No. 21, RT 07/RW 04, Jatinegara, Jakarta Timur',        -6.2300, 106.8650, 'active',  39],
-        'bambang' => ['Bambang Wijaya',    false, '1979-05-09', '+62 821-2233-4455', 'Jl. Kebon Baru Utara No. 5, RT 04/RW 04, Tebet, Jakarta Selatan',            -6.2330, 106.8560, 'blocked', 36],
-        'dewi'    => ['Dewi Sartika',      true,  '1994-01-30', '+62 878-9900-1122', 'Jl. Pengadegan Selatan No. 17, RT 03/RW 02, Pancoran, Jakarta Selatan',      -6.2480, 106.8480, 'active',  33],
-        'hendra'  => ['Hendra Gunawan',    false, '1982-09-17', '+62 811-9876-5432', 'Jl. Bidara Cina Gang Melati No. 3, RT 01/RW 05, Jatinegara, Jakarta Timur',  -6.2290, 106.8670, 'active',  30],
-        'lestari' => ['Lestari Handayani', true,  '1990-12-05', '+62 819-4455-6677', 'Jl. Rawajati Timur No. 9, RT 06/RW 02, Pancoran, Jakarta Selatan',            -6.2570, 106.8520, 'active',  27],
-        'yusuf'   => ['Yusuf Maulana',     false, '1996-04-23', '+62 822-1100-3344', 'Jl. Kalibata Tengah No. 14, RT 08/RW 03, Pancoran, Jakarta Selatan',         -6.2560, 106.8500, 'active',  24],
-        'nurul'   => ['Nurul Hidayati',    true,  '1987-08-11', '+62 857-6677-8899', 'Jl. Cawang Baru No. 30, RT 07/RW 07, Kramat Jati, Jakarta Timur',            -6.2530, 106.8700, 'active',  21],
-        'agus'    => ['Agus Prasetyo',     false, '1975-02-28', '+62 815-2200-9911', 'Jl. Manggarai Selatan Gang Mawar No. 6, RT 09/RW 05, Tebet, Jakarta Selatan', -6.2120, 106.8500, 'active',  18],
-        'fitri'   => ['Fitri Rahmawati',   true,  '1999-06-19', '+62 877-3344-5566', 'Jl. Pejaten Timur No. 22, RT 02/RW 06, Pasar Minggu, Jakarta Selatan',       -6.2820, 106.8460, 'active',  15],
-        'rizky'   => ['Rizky Ramadhan',    false, '2001-10-03', '+62 896-5544-3322', 'Jl. Kuningan Barat No. 11, RT 05/RW 02, Setiabudi, Jakarta Selatan',         -6.2380, 106.8200, 'active',  12],
-        'marlina' => ['Marlina Siregar',   true,  '1983-03-27', '+62 838-7766-1100', 'Rusun Pulogadung Blok C Lt. 3 No. 305, Pulogadung, Jakarta Timur',           -6.1830, 106.9000, 'active',  9],
-        'joko'    => ['Joko Santoso',      false, '1970-12-12', '+62 852-4433-2211', 'Jl. Cililitan Besar No. 27, RT 03/RW 08, Kramat Jati, Jakarta Timur',        -6.2620, 106.8660, 'blocked', 7],
+        'siti'    => ['Siti Aminah',       true,  '1991-03-14', '+62 812-3456-7890', 'Jl. Tambaklorok Raya No. 12, RT 05/RW 03, Tanjung Mas, Semarang Utara',            -6.9530, 110.4370, 'active',  44],
+        'ahmad'   => ['Ahmad Fauzi',       false, '1988-07-02', '+62 813-8901-2345', 'Jl. Kemijen Raya No. 8, RT 02/RW 01, Kemijen, Semarang Timur',                   -6.9745, 110.4410, 'active',  41],
+        'ratna'   => ['Ratna Sari',        true,  '1985-11-21', '+62 856-7890-1234', 'Jl. Genuk Krajan Raya No. 21, RT 07/RW 04, Genuksari, Genuk',                    -6.9600, 110.4700, 'active',  39],
+        'bambang' => ['Bambang Wijaya',    false, '1979-05-09', '+62 821-2233-4455', 'Jl. Kaligawe Gang Mawar No. 5, RT 04/RW 04, Kaligawe, Gayamsari',                -6.9790, 110.4560, 'blocked', 36],
+        'dewi'    => ['Dewi Sartika',      true,  '1994-01-30', '+62 878-9900-1122', 'Jl. Tlogosari Raya No. 17, RT 03/RW 02, Tlogosari Kulon, Pedurungan',            -7.0000, 110.4650, 'active',  33],
+        'hendra'  => ['Hendra Gunawan',    false, '1982-09-17', '+62 811-9876-5432', 'Jl. Bandarharjo Baru Gang Melati No. 3, RT 01/RW 05, Bandarharjo, Semarang Utara', -6.9630, 110.4250, 'active',  30],
+        'lestari' => ['Lestari Handayani', true,  '1990-12-05', '+62 819-4455-6677', 'Jl. Pedurungan Tengah No. 9, RT 06/RW 02, Pedurungan Tengah, Pedurungan',          -7.0020, 110.4800, 'active',  27],
+        'yusuf'   => ['Yusuf Maulana',     false, '1996-04-23', '+62 822-1100-3344', 'Jl. Ngesrep Timur V No. 14, RT 08/RW 03, Sumurboto, Banyumanik',                 -7.0600, 110.4350, 'active',  24],
+        'nurul'   => ['Nurul Hidayati',    true,  '1987-08-11', '+62 857-6677-8899', 'Jl. Mrican Tengah No. 30, RT 07/RW 07, Mugassari, Semarang Selatan',             -6.9930, 110.4200, 'active',  21],
+        'agus'    => ['Agus Prasetyo',     false, '1975-02-28', '+62 815-2200-9911', 'Jl. Pandean Lamper Gang Mawar No. 6, RT 09/RW 05, Pandean Lamper, Gayamsari',    -6.9900, 110.4500, 'active',  18],
+        'fitri'   => ['Fitri Rahmawati',   true,  '1999-06-19', '+62 877-3344-5566', 'Jl. Sendangmulyo Raya No. 22, RT 02/RW 06, Sendangmulyo, Tembalang',             -7.0530, 110.4750, 'active',  15],
+        'rizky'   => ['Rizky Ramadhan',    false, '2001-10-03', '+62 896-5544-3322', 'Jl. Sampangan Raya No. 11, RT 05/RW 02, Bendan Ngisor, Gajahmungkur',            -7.0100, 110.3980, 'active',  12],
+        'marlina' => ['Marlina Siregar',   true,  '1983-03-27', '+62 838-7766-1100', 'Rusunawa Kudu Blok C Lt. 3 No. 305, Kudu, Genuk',                                -6.9620, 110.4600, 'active',  9],
+        'joko'    => ['Joko Santoso',      false, '1970-12-12', '+62 852-4433-2211', 'Jl. Karangayu Raya No. 27, RT 03/RW 08, Karangayu, Semarang Barat',              -6.9780, 110.3900, 'blocked', 7],
     ];
 
     /** Rencana riwayat: [bulan lalu, bulan ini]. F makanan, S bahan pokok, M uang; C selesai, D dikirim, P diproses, W menunggu, R ditolak, X batal. */
