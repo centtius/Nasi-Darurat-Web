@@ -7,6 +7,7 @@ use App\Filament\Pages\ManageDistributions;
 use App\Filament\Pages\ManageDonors;
 use App\Filament\Pages\ManageMessages;
 use App\Filament\Pages\ManageUsers;
+use App\Filament\Pages\Reports;
 use App\Filament\Resources\Auth\Login;
 use App\Filament\Resources\DonorApplicationResource;
 use Filament\Http\Middleware\Authenticate;
@@ -109,10 +110,10 @@ class AdminPanelProvider extends PanelProvider
 
                 return $builder->items([
                     ...$items,
-                    // Laporan: belum dibuat (placeholder).
                     NavigationItem::make('Laporan')
                         ->icon('heroicon-o-chart-bar')
-                        ->url('#'),
+                        ->url(fn () => Reports::getUrl())
+                        ->isActiveWhen(fn () => request()->routeIs(Reports::getRouteName() . '*')),
                     NavigationItem::make('Pesan')
                         ->icon('heroicon-o-chat-bubble-left-right')
                         ->url(fn () => ManageMessages::getUrl())
