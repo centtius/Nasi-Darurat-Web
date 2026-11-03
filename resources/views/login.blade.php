@@ -519,7 +519,7 @@
             </p>
 
             <div class="nd-quote">
-                “Seporsi nasi, seporsi kepedulian.”
+                “Kebaikan yang Mengenyangkan.”
             </div>
 
             <div class="nd-stats">

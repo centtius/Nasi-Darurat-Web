@@ -7,16 +7,20 @@ use Filament\Pages\Page;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Url;
+use Livewire\WithFileUploads;
 
 /**
- * Pusat Pesan & Koordinasi (sesuai Figma).
+ * Pusat Pesan & Koordinasi.
  *
  * Tabel chat_messages terikat ke permintaan bantuan (request_id), jadi satu "kanal" = satu permintaan bantuan.
- * Pengirim dibedakan dari users.staff_role: terisi = petugas (gelembung biru, kanan), kosong = penerima (abu-abu, kiri).
- * Tabel belum punya kolom lampiran, label, atau status dibaca, jadi bagian itu tidak ditampilkan.
+ * Pengirim dibedakan dari users.staff_role: terisi = petugas (gelembung biru, kanan), kosong = penerima (putih, kiri).
+ * Lampiran: foto (attachment_path) dan lokasi (latitude/longitude). Keduanya tetap mengisi body
+ * supaya pratinjau kanal dan constraint "body tidak boleh kosong" tetap terpenuhi.
  */
 class ManageMessages extends Page
 {
+    use WithFileUploads;
+
     protected static ?string $navigationIcon = 'heroicon-o-chat-bubble-left-right';
     protected static ?string $slug = 'pesan';
     protected static string $view = 'admin-messages';
@@ -35,6 +39,9 @@ class ManageMessages extends Page
 
     public string $draft = '';
 
+    /** Foto sementara dari kamera/galeri (Livewire temporary upload). */
+    public $photo = null;
+
     public function getHeading(): string
     {
         return 'Pusat Pesan & Koordinasi';
@@ -49,6 +56,8 @@ class ManageMessages extends Page
     {
         $this->thread = $id;
         $this->draft = '';
+        $this->photo = null;
+        $this->resetValidation();
     }
 
     public function quick(string $text): void
@@ -67,7 +76,7 @@ class ManageMessages extends Page
 
             return;
         }
-        if (! DB::table('assistance_requests')->where('id', $this->thread)->exists()) {
+        if (! $this->threadExists()) {
             return;
         }
 
@@ -82,6 +91,62 @@ class ManageMessages extends Page
         $this->draft = '';
     }
 
+    /** Kirim foto (dari kamera atau galeri). Teks di kolom ketik dipakai sebagai keterangan. */
+    public function sendPhoto(): void
+    {
+        if (! $this->photo || ! $this->thread) {
+            return;
+        }
+
+        $this->validate(
+            ['photo' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:5120']],
+            [
+                'photo.image' => 'File harus berupa gambar.',
+                'photo.mimes' => 'Format gambar harus JPG, PNG, atau WEBP.',
+                'photo.max'   => 'Ukuran foto maksimal 5 MB.',
+            ]
+        );
+
+        if (! $this->threadExists()) {
+            return;
+        }
+
+        $path = $this->photo->store('chat', 'public');
+
+        DB::table('chat_messages')->insert([
+            'request_id'      => $this->thread,
+            'sender_id'       => auth()->id(),
+            'body'            => mb_substr(trim($this->draft), 0, 2000) ?: 'Foto',
+            'attachment_path' => $path,
+            'created_at'      => now(),
+            'updated_at'      => now(),
+        ]);
+
+        $this->photo = null;
+        $this->draft = '';
+    }
+
+    /** Kirim lokasi GPS petugas. */
+    public function sendLocation(float $lat, float $lng): void
+    {
+        if (! $this->thread || abs($lat) > 90 || abs($lng) > 180) {
+            return;
+        }
+        if (! $this->threadExists()) {
+            return;
+        }
+
+        DB::table('chat_messages')->insert([
+            'request_id' => $this->thread,
+            'sender_id'  => auth()->id(),
+            'body'       => 'Lokasi dibagikan',
+            'latitude'   => round($lat, 7),
+            'longitude'  => round($lng, 7),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+
     protected function getViewData(): array
     {
         $threads = $this->threads();
@@ -93,6 +158,9 @@ class ManageMessages extends Page
             $active = $exists ? $active : ($threads[0]->id ?? null);
         }
 
+        // Kanal yang tampil aktif harus sama dengan kanal tujuan kirim (sebelumnya null sebelum diklik).
+        $this->thread = $active;
+
         return [
             'threads' => $threads,
             'active' => $active,
@@ -102,6 +170,11 @@ class ManageMessages extends Page
     }
 
     // ------------------------------------------------------------------ data
+
+    private function threadExists(): bool
+    {
+        return DB::table('assistance_requests')->where('id', $this->thread)->exists();
+    }
 
     private function threads(): array
     {
@@ -147,7 +220,8 @@ class ManageMessages extends Page
     private function messages(int $id): array
     {
         return DB::select(
-            "SELECT m.id, m.body, m.created_at, m.sender_id, (u.staff_role IS NOT NULL) AS staff,
+            "SELECT m.id, m.body, m.created_at, m.sender_id, m.attachment_path, m.latitude, m.longitude,
+                    (u.staff_role IS NOT NULL) AS staff,
                     COALESCE(NULLIF(p.full_name, ''), split_part(u.email, '@', 1)) AS sender_name
              FROM chat_messages m
              JOIN users u ON u.id = m.sender_id

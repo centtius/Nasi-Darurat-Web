@@ -5,7 +5,10 @@ namespace App\Filament\Pages;
 use App\Support\ReportData;
 use App\Support\ReviewPageHelpers;
 use Carbon\CarbonImmutable;
+use Filament\Actions\Action;
+use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Url;
 
@@ -19,7 +22,7 @@ class Reports extends Page
 
     protected static bool $shouldRegisterNavigation = false;
 
-    protected static ?string $title = 'Laporan';
+    protected static ?string $title = 'Rincian Laporan';
 
     #[Url]
     public string $from = '';
@@ -59,6 +62,27 @@ class Reports extends Page
         return 'Lihat hasil donasi dan penyaluran berdasarkan data yang tercatat.';
     }
 
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('export')
+                ->label('Kirim ke Donatur')
+                ->icon('heroicon-o-paper-airplane')
+                ->color('primary')
+                ->requiresConfirmation()
+                ->modalHeading('Kirim laporan ke donatur?')
+                ->modalDescription('Ringkasan, penyaluran, perjalanan pengajuan, dan grafik bulanan untuk periode yang sedang tampil akan bisa dilihat di aplikasi donatur. Rincian transaksi tidak ikut terkirim.')
+                ->modalSubmitActionLabel('Kirim')
+                ->action(fn () => $this->publishToDonors()),
+
+            Action::make('exportCsv')
+                ->label('Ekspor Data')
+                ->icon('heroicon-o-arrow-down-tray')
+                ->color('gray')
+                ->action(fn () => $this->exportCsv()),
+        ];
+    }
+
     private function validatePeriod(string $from, string $until): void
     {
         validator(['draftFrom' => $from, 'draftUntil' => $until], [
@@ -88,6 +112,7 @@ class Reports extends Page
         $now = CarbonImmutable::now(ReportData::TZ);
         [$start, $end] = match ($period) {
             'previous' => [$now->subMonthNoOverflow()->startOfMonth(), $now->subMonthNoOverflow()->endOfMonth()],
+            'quarter' => [$now->subMonthsNoOverflow(2)->startOfMonth(), $now],
             'year' => [$now->startOfYear(), $now],
             default => [$now->startOfMonth(), $now],
         };
@@ -131,6 +156,34 @@ class Reports extends Page
             'total' => $total, 'page' => $page, 'last' => $last,
             'period' => $report->start->locale('id')->translatedFormat('d M Y').' – '.$report->end->locale('id')->translatedFormat('d M Y'),
         ];
+    }
+
+    /**
+     * Kirim laporan ke aplikasi donatur.
+     * Hanya data agregat yang disimpan: rincian transaksi (donationRows / distributionRows),
+     * nama donatur, dan nama penerima sengaja tidak disertakan demi privasi.
+     */
+    public function publishToDonors(): void
+    {
+        $report = $this->report();
+
+        $payload = [
+            'period' => ['from' => $this->from, 'until' => $this->until],
+            'summary' => $report->summary(),
+            'needs' => $report->needs(),
+            'statuses' => $report->requestStatuses(),
+            'trend' => $report->trend(),
+        ];
+        DB::table('published_reports')->insert([
+            'period_from' => $this->from,
+            'period_until' => $this->until,
+            'payload' => json_encode($payload, JSON_UNESCAPED_UNICODE),
+            'published_by' => auth()->id(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        Notification::make()->title('Laporan terkirim ke aplikasi donatur')->success()->send();
     }
 
     public function exportCsv()
