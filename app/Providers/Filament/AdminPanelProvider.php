@@ -8,6 +8,7 @@ use App\Filament\Pages\ManageDonors;
 use App\Filament\Pages\ManageMessages;
 use App\Filament\Pages\ManageUsers;
 use App\Filament\Pages\Reports;
+use App\Filament\Pages\Settings;
 use App\Filament\Resources\Auth\Login;
 use App\Filament\Resources\DonorApplicationResource;
 use Filament\Http\Middleware\Authenticate;
@@ -86,7 +87,7 @@ class AdminPanelProvider extends PanelProvider
                     ->icon('heroicon-o-users')
                     ->url(fn () => ManageUsers::getUrl())
                     ->isActiveWhen(fn () => request()->routeIs(
-                        ManageUsers::getRouteName() . '*',
+                        ManageUsers::getRouteName().'*',
                         'filament.admin.resources.users.*',
                     ));
 
@@ -95,8 +96,8 @@ class AdminPanelProvider extends PanelProvider
                     ->icon('heroicon-o-heart')
                     ->url(fn () => ManageDonors::getUrl())
                     ->isActiveWhen(fn () => request()->routeIs(
-                        ManageDonors::getRouteName() . '*',
-                        DonorApplicationResource::getRouteBaseName() . '.*',
+                        ManageDonors::getRouteName().'*',
+                        DonorApplicationResource::getRouteBaseName().'.*',
                     ));
 
                 // Tetap menyala juga saat membuka form Buat/Ubah resource penyaluran.
@@ -104,7 +105,7 @@ class AdminPanelProvider extends PanelProvider
                     ->icon('heroicon-o-truck')
                     ->url(fn () => ManageDistributions::getUrl())
                     ->isActiveWhen(fn () => request()->routeIs(
-                        ManageDistributions::getRouteName() . '*',
+                        ManageDistributions::getRouteName().'*',
                         'filament.admin.resources.distributions.*',
                     ));
 
@@ -113,14 +114,15 @@ class AdminPanelProvider extends PanelProvider
                     NavigationItem::make('Laporan')
                         ->icon('heroicon-o-chart-bar')
                         ->url(fn () => Reports::getUrl())
-                        ->isActiveWhen(fn () => request()->routeIs(Reports::getRouteName() . '*')),
+                        ->isActiveWhen(fn () => request()->routeIs(Reports::getRouteName().'*')),
                     NavigationItem::make('Pesan')
                         ->icon('heroicon-o-chat-bubble-left-right')
                         ->url(fn () => ManageMessages::getUrl())
-                        ->isActiveWhen(fn () => request()->routeIs(ManageMessages::getRouteName() . '*')),
+                        ->isActiveWhen(fn () => request()->routeIs(ManageMessages::getRouteName().'*')),
                     NavigationItem::make('Pengaturan')
                         ->icon('heroicon-o-cog-6-tooth')
-                        ->url('#'),
+                        ->url(fn () => Settings::getUrl())
+                        ->isActiveWhen(fn () => request()->routeIs(Settings::getRouteName().'*')),
                 ]);
             });
     }
