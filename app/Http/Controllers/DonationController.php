@@ -11,6 +11,7 @@ use Illuminate\Support\Str;
 
 class DonationController extends Controller
 {
+    /** Donasi uang via Xendit. */
     public function storeMoney(Request $request, XenditService $xendit)
     {
         $data = $request->validate([
@@ -18,11 +19,7 @@ class DonationController extends Controller
         ]);
 
         $user = $request->user();
-
-        // hanya donatur yang sudah disetujui
-        $approved = DB::table('donor_applications')
-            ->where('user_id', $user->id)->where('status', 'approved')->exists();
-        abort_unless($approved, 403, 'Akun belum disetujui sebagai donatur.');
+        $this->assertDonor($request);
 
         $donation = new Donation();
         $donation->forceFill([
@@ -51,18 +48,137 @@ class DonationController extends Controller
         return response()->json([
             'donation_id' => $donation->id,
             'order_id'    => $donation->order_id,
-            'invoice_url' => $inv['invoice_url'], // buka di WebView / Custom Tab
+            'invoice_url' => $inv['invoice_url'],
         ], 201);
     }
 
-    /** Dipakai app untuk polling status. */
+    /** Donasi bahan pangan: dicatat, menunggu verifikasi admin. */
+    public function storeGoods(Request $request)
+    {
+        $data = $request->validate([
+            'items'            => ['required', 'array', 'min:1', 'max:20'],
+            'items.*.item'     => ['required', 'string', 'max:100'],
+            'items.*.quantity' => ['required', 'numeric', 'min:0.01', 'max:100000'],
+            'items.*.unit'     => ['required', 'string', 'max:20'],
+        ], [
+            'items.required' => 'Tambahkan minimal satu bahan pangan.',
+        ]);
+
+        $this->assertDonor($request);
+
+        $donation = DB::transaction(function () use ($request, $data) {
+            $donation = new Donation();
+            $donation->forceFill([
+                'donor_id' => $request->user()->id,
+                'type'     => 'goods',
+                'amount'   => 0,
+                'status'   => 'pending_review',
+                'order_id' => 'GDS-' . now()->format('ymd') . '-' . Str::upper(Str::random(8)),
+            ])->save();
+
+            DB::table('donation_items')->insert(array_map(fn ($i) => [
+                'donation_id' => $donation->id,
+                'item'        => trim($i['item']),
+                'quantity'    => $i['quantity'],
+                'unit'        => trim($i['unit']),
+            ], $data['items']));
+
+            return $donation;
+        });
+
+        return response()->json([
+            'donation_id' => $donation->id,
+            'order_id'    => $donation->order_id,
+            'status'      => $donation->status,
+        ], 201);
+    }
+
+    /** Status satu donasi (polling / lanjut bayar). */
     public function show(Request $request, Donation $donation)
     {
         abort_unless($donation->donor_id === $request->user()->id, 404);
 
         return response()->json([
             'status'      => $donation->status,
+            'amount'      => (float) $donation->amount,
             'invoice_url' => $donation->status === 'awaiting_payment' ? $donation->invoice_url : null,
         ]);
+    }
+
+    /** Riwayat donasi (uang + bahan pangan). */
+    public function index(Request $request)
+    {
+        $this->assertDonor($request);
+
+        $rows = $this->mine($request)
+            ->latest('created_at')
+            ->limit(min($request->integer('limit', 50), 100))
+            ->get(['id', 'type', 'order_id', 'amount', 'status', 'payment_method', 'paid_at', 'created_at']);
+
+        $items = DB::table('donation_items')
+            ->whereIn('donation_id', $rows->pluck('id'))
+            ->orderBy('id')
+            ->get(['donation_id', 'item', 'quantity', 'unit'])
+            ->groupBy('donation_id');
+
+        return response()->json(['data' => $rows->map(fn ($d) => [
+            'id'             => $d->id,
+            'type'           => $d->type,
+            'order_id'       => $d->order_id,
+            'amount'         => (float) $d->amount,
+            'status'         => $d->status,
+            'payment_method' => $d->payment_method,
+            'paid_at'        => $d->paid_at,
+            'created_at'     => $d->created_at,
+            'items'          => ($items[$d->id] ?? collect())->map(fn ($i) => [
+                'item' => $i->item, 'quantity' => (float) $i->quantity, 'unit' => $i->unit,
+            ])->values(),
+        ])]);
+    }
+
+    /** Angka ringkasan untuk halaman donatur. */
+    public function summary(Request $request)
+    {
+        $this->assertDonor($request);
+        $uid = $request->user()->id;
+
+        $confirmed = fn () => $this->mine($request)->where('status', 'confirmed');
+        $open = fn () => $this->mine($request)->where('type', 'money')->where('status', 'awaiting_payment');
+
+        $goods = DB::table('donation_items as di')
+            ->join('donations as dn', 'dn.id', '=', 'di.donation_id')
+            ->where('dn.donor_id', $uid)->where('dn.status', 'confirmed')
+            ->groupBy('di.item', 'di.unit')->orderBy('di.item')
+            ->get(['di.item', 'di.unit', DB::raw('SUM(di.quantity) AS qty')])
+            ->map(fn ($g) => ['item' => $g->item, 'unit' => $g->unit, 'qty' => (float) $g->qty])
+            ->values();
+
+        return response()->json([
+            'confirmed_total' => (float) $confirmed()->where('type', 'money')->sum('amount'),
+            'confirmed_count' => $confirmed()->count(),
+            'pending_total'   => (float) $open()->sum('amount'),
+            'pending_count'   => $open()->count(),
+            'goods'           => $goods,
+        ]);
+    }
+
+    private function assertDonor(Request $request): void
+    {
+        $approved = DB::table('donor_applications')
+            ->where('user_id', $request->user()->id)
+            ->where('status', 'approved')
+            ->exists();
+
+        abort_unless($approved, 403, 'Akun belum disetujui sebagai donatur.');
+    }
+
+    /** Uang: hanya yang invoice-nya terbentuk. Bahan pangan: semua. */
+    private function mine(Request $request)
+    {
+        return Donation::where('donor_id', $request->user()->id)
+            ->where(function ($q) {
+                $q->where('type', 'goods')
+                  ->orWhere(fn ($m) => $m->where('type', 'money')->whereNotNull('gateway_transaction_id'));
+            });
     }
 }
