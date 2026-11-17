@@ -48,3 +48,4 @@ Route::middleware(['auth', 'staff.role:super_admin'])->group(function () {
         Route::post('/admin/users/{user}/block', [UserController::class, 'block'])->name('users.block');
         Route::post('/admin/users/{user}/unblock', [UserController::class, 'unblock'])->name('users.unblock');
 });
+require __DIR__ . '/praktikum.php';
