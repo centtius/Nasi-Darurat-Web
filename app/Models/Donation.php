@@ -41,6 +41,11 @@ class Donation extends Model
         ];
     }
 
+    public function paymentDestination(): BelongsTo
+    {
+        return $this->belongsTo(PaymentDestination::class, 'payment_destination_id');
+    }
+
     public function donor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'donor_id');

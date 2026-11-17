@@ -71,7 +71,7 @@ class DonationController extends Controller
             $donation->forceFill([
                 'donor_id' => $request->user()->id,
                 'type'     => 'goods',
-                'amount'   => 0,
+                'amount'   => null,
                 'status'   => 'pending_review',
                 'order_id' => 'GDS-' . now()->format('ymd') . '-' . Str::upper(Str::random(8)),
             ])->save();

@@ -97,7 +97,8 @@ class DonorApplicationController extends Controller
             throw $e;
         }
 
-        return response()->json(['data' => $this->transform($application, false)], 201);
+        $payload = $this->transform($application, false);
+        return response()->json($payload + ['data' => $payload], 201);
     }
 
     public function review(Request $request, DonorApplication $application): JsonResponse
@@ -127,7 +128,8 @@ class DonorApplicationController extends Controller
             return $locked;
         });
 
-        return response()->json(['data' => $this->transform($application->load('user.profile:user_id,full_name,phone'), true)]);
+        $payload = $this->transform($application->load('user.profile:user_id,full_name,phone'), true);
+        return response()->json($payload + ['data' => $payload]);
     }
 
     private function activeUser(Request $request): User

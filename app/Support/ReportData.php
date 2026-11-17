@@ -3,20 +3,24 @@
 namespace App\Support;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Database\Query\Expression;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /** Read-only reporting. Financial history remains visible even if an account/request is archived. */
 class ReportData
 {
     public const TZ = 'Asia/Jakarta';
 
+    private ?bool $gatewayColumns = null;
+
     public function __construct(public readonly CarbonImmutable $start, public readonly CarbonImmutable $end)
     {
         // Dates are immutable and represent the selected calendar days in WIB.
     }
 
-    private function between(Builder $query, string $column): Builder
+    private function between(Builder $query, string|Expression $column): Builder
     {
         $start = $this->start->startOfDay()->utc();
         $end = $this->end->addDay()->startOfDay()->utc();
@@ -28,7 +32,22 @@ class ReportData
 
     public function donations(): Builder
     {
-        return $this->between(DB::table('donations as d')->where('d.status', 'confirmed'), 'd.reviewed_at');
+        $query = DB::table('donations as d')->where('d.status', 'confirmed');
+        if ($this->hasGatewayColumns()) {
+            $query->where('d.type', 'money');
+        }
+
+        return $this->between($query, DB::raw($this->donationTime()));
+    }
+
+    private function hasGatewayColumns(): bool
+    {
+        return $this->gatewayColumns ??= Schema::hasColumns('donations', ['paid_at', 'type']);
+    }
+
+    private function donationTime(): string
+    {
+        return $this->hasGatewayColumns() ? 'COALESCE(d.paid_at, d.reviewed_at)' : 'd.reviewed_at';
     }
 
     public function distributions(): Builder
@@ -93,10 +112,10 @@ class ReportData
     public function trend(): array
     {
         $month = DB::getDriverName() === 'pgsql'
-            ? "to_char(d.%s AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM')"
-            : "strftime('%%Y-%%m', d.%s, '+7 hours')";
-        $income = $this->donations()->selectRaw(sprintf($month, 'reviewed_at').' AS month, SUM(d.amount) AS amount')->groupBy('month')->pluck('amount', 'month');
-        $expense = $this->distributions()->selectRaw(sprintf($month, 'disbursed_at').' AS month, SUM(d.assistance_amount + d.shipping_fee + d.transfer_fee) AS amount')->groupBy('month')->pluck('amount', 'month');
+            ? "to_char(%s AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM')"
+            : "strftime('%%Y-%%m', %s, '+7 hours')";
+        $income = $this->donations()->selectRaw(sprintf($month, $this->donationTime()).' AS month, SUM(d.amount) AS amount')->groupBy('month')->pluck('amount', 'month');
+        $expense = $this->distributions()->selectRaw(sprintf($month, 'd.disbursed_at').' AS month, SUM(d.assistance_amount + d.shipping_fee + d.transfer_fee) AS amount')->groupBy('month')->pluck('amount', 'month');
         $rows = [];
         for ($date = $this->start->startOfMonth(); $date <= $this->end; $date = $date->addMonth()) {
             $key = $date->format('Y-m');
@@ -108,10 +127,16 @@ class ReportData
 
     public function donationRows(): Builder
     {
+        $time = $this->donationTime();
+        $provider = $this->hasGatewayColumns()
+            ? "COALESCE(pd.provider_name, CASE WHEN d.gateway = 'xendit' THEN 'Xendit' END)"
+            : 'pd.provider_name';
+        $channel = $this->hasGatewayColumns() ? 'COALESCE(pd.channel, d.payment_method)' : 'pd.channel';
+
         return $this->donations()->leftJoin('profiles as p', 'p.user_id', '=', 'd.donor_id')
             ->leftJoin('payment_destinations as pd', 'pd.id', '=', 'd.payment_destination_id')
-            ->selectRaw("d.id, d.reviewed_at AS event_at, COALESCE(NULLIF(p.full_name, ''), 'Akun #' || d.donor_id) AS person, d.amount, pd.channel, pd.provider_name")
-            ->orderByDesc('d.reviewed_at')->orderByDesc('d.id');
+            ->selectRaw("d.id, {$time} AS event_at, COALESCE(NULLIF(p.full_name, ''), 'Akun #' || d.donor_id) AS person, d.amount, {$channel} AS channel, {$provider} AS provider_name")
+            ->orderByDesc(DB::raw($time))->orderByDesc('d.id');
     }
 
     public function distributionRows(): Builder
@@ -155,7 +180,7 @@ class ReportData
         $write = fn (array $row) => fputcsv($stream, array_map([self::class, 'csvCell'], $row), ';', '"', '');
         $write(['LAPORAN NASI DARURAT']);
         $write(['Periode (WIB)', $this->start->format('Y-m-d'), $this->end->format('Y-m-d')]);
-        $write(['Dasar', 'Donasi: tanggal verifikasi; penyaluran: tanggal pencairan; status pengajuan: tanggal dibuat, status saat laporan diunduh.']);
+        $write(['Dasar', 'Donasi uang: tanggal pembayaran gateway atau verifikasi manual; penyaluran: tanggal pencairan; status pengajuan: tanggal dibuat, status saat laporan diunduh. Donasi barang tidak dihitung sebagai dana masuk.']);
         $write(['Catatan', 'Data sandbox dapat termasuk. Bukan saldo rekening; belum memperhitungkan saldo awal, refund, dan biaya di luar pencatatan aplikasi.']);
         $write([]);
         $s = $this->summary();
@@ -180,7 +205,7 @@ class ReportData
         }
         $write([]);
         $write(['DONASI TERVERIFIKASI']);
-        $write(['ID', 'Diverifikasi (WIB)', 'Donatur', 'Saluran', 'Penyedia', 'Nominal (Rp)']);
+        $write(['ID', 'Pembayaran / verifikasi (WIB)', 'Donatur', 'Saluran', 'Penyedia', 'Nominal (Rp)']);
         foreach ($this->donationRows()->cursor() as $row) {
             $write(['ND-DON-'.$row->id, self::date($row->event_at), $row->person, self::label($row->channel), $row->provider_name, $row->amount]);
         }

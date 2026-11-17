@@ -124,9 +124,7 @@
             </div>
         </section>
 
-        <div class="nr-note"><strong>Cara membaca:</strong> donasi dihitung saat <strong>diverifikasi</strong>; penyaluran saat <strong>dicairkan</strong>. Pengajuan dikelompokkan berdasarkan tanggal dibuat, dengan status saat laporan dibuka. Semua tanggal memakai WIB. Data uji/sandbox yang tersimpan dapat termasuk; angka ini bukan saldo rekening.</div>
-
-        <div class="nr-cards">
+        <div class="dn-cards">
             @foreach ($cards as [$title, $value, $hint, $icon, $tone])
                 <div class="dn-card">
                     <div class="top"><span class="lbl">{{ $title }}</span><span class="ico {{ $tone }}"><x-filament::icon :icon="$icon" /></span></div>
@@ -210,15 +208,36 @@
             @if ($rows->isEmpty())
                 <div class="rp-empty"><strong>{{ $this->detail === 'donations' ? 'Belum ada donasi terverifikasi' : 'Belum ada penyaluran yang dicairkan' }}</strong>Tidak ada transaksi yang memenuhi periode terpilih.</div>
             @else
-                <div class="nr-scroll"><table class="nr-table"><thead><tr><th scope="col">Referensi</th><th scope="col">Tanggal (WIB)</th><th scope="col">{{ $this->detail === 'donations' ? 'Donatur' : 'Penerima' }}</th><th scope="col">{{ $this->detail === 'donations' ? 'Saluran' : 'Jenis / status' }}</th>
-                    @if ($this->detail === 'distributions')<th scope="col" class="numeric">Bantuan</th><th scope="col" class="numeric">Ongkir + transfer</th>@endif
-                    <th scope="col" class="numeric">{{ $this->detail === 'donations' ? 'Nominal' : 'Total biaya' }}</th></tr></thead><tbody>
-                    @foreach ($rows as $row)
-                        <tr wire:key="report-{{ $this->detail }}-{{ $row->id }}"><td><strong>{{ $this->detail === 'donations' ? 'ND-DON-' : 'ND-DEL-' }}{{ $row->id }}</strong>@if ($this->detail === 'distributions')<small>ND-REQ-{{ $row->request_id }}</small>@endif</td><td>{{ $date($row->event_at) }}<small>{{ $this->detail === 'donations' ? 'Diverifikasi' : 'Dicairkan' }}</small></td><td>{{ $row->person }}</td>
-                        @if ($this->detail === 'donations')<td>{{ $label($row->channel) }}<small>{{ $row->provider_name }}</small></td><td class="numeric">{{ $money($row->amount) }}</td>
-                        @else<td>{{ $label($row->assistance_type) }}<small>{{ $label($row->status) }}</small></td><td class="numeric">{{ $money($row->assistance_amount) }}</td><td class="numeric">{{ $money($row->shipping_fee + $row->transfer_fee) }}</td><td class="numeric"><strong>{{ $money($row->assistance_amount + $row->shipping_fee + $row->transfer_fee) }}</strong></td>@endif</tr>
-                    @endforeach
-                </tbody></table></div>
+                <div class="us-wrap">
+                    <table class="us-table">
+                        <thead><tr>
+                            <th scope="col">Referensi</th>
+                            <th scope="col">Tanggal (WIB)</th>
+                            <th scope="col">{{ $this->detail === 'donations' ? 'Donatur' : 'Penerima' }}</th>
+                            <th scope="col">{{ $this->detail === 'donations' ? 'Saluran' : 'Jenis / status' }}</th>
+                            @if ($this->detail === 'distributions')<th scope="col" class="num">Bantuan</th><th scope="col" class="num">Ongkir + transfer</th>@endif
+                            <th scope="col" class="num">{{ $this->detail === 'donations' ? 'Nominal' : 'Total biaya' }}</th>
+                        </tr></thead>
+                        <tbody>
+                        @foreach ($rows as $row)
+                            <tr wire:key="report-{{ $this->detail }}-{{ $row->id }}">
+                                <td><div class="us-name">{{ $this->detail === 'donations' ? 'ND-DON-' : 'ND-DEL-' }}{{ $row->id }}</div>@if ($this->detail === 'distributions')<div class="us-sub">ND-REQ-{{ $row->request_id }}</div>@endif</td>
+                                <td>{{ $date($row->event_at) }}<div class="us-sub">{{ $this->detail === 'donations' ? 'Pembayaran / verifikasi' : 'Dicairkan' }}</div></td>
+                                <td>{{ $row->person }}</td>
+                                @if ($this->detail === 'donations')
+                                    <td>{{ $label($row->channel) }}<div class="us-sub">{{ $row->provider_name }}</div></td>
+                                    <td class="num"><span class="us-amt">{{ $money($row->amount) }}</span></td>
+                                @else
+                                    <td>{{ $label($row->assistance_type) }}<div class="us-sub">{{ $statusText($row->status) }}</div></td>
+                                    <td class="num">{{ $money($row->assistance_amount) }}</td>
+                                    <td class="num">{{ $money($row->shipping_fee + $row->transfer_fee) }}</td>
+                                    <td class="num"><span class="us-amt">{{ $money($row->assistance_amount + $row->shipping_fee + $row->transfer_fee) }}</span></td>
+                                @endif
+                            </tr>
+                        @endforeach
+                        </tbody>
+                    </table>
+                </div>
             @endif
 
             <div class="us-foot">

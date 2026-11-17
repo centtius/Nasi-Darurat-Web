@@ -1,11 +1,12 @@
 <?php
 namespace App\Http\Controllers\Api;
 
+use App\Http\Controllers\Controller;
+
 use App\Models\IdentityDocument;
 use App\Models\DonorApplication;
 use App\Models\Profile;
 use App\Models\User;
-use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -23,12 +24,16 @@ class AuthController extends Controller
             'email'=>['required','email','max:255','unique:users,email'],
             'password'=>['required','confirmed',Password::min(8)],
             'full_name'=>['required','string','max:150'], 'phone'=>['required','string','max:30'],
+            'address'=>['required','string','min:10','max:500'],
             'ktp'=>['required','file','mimes:jpg,jpeg,png,webp','max:5120'],
             'nik'=>['required','regex:/^[0-9]{16}$/'],
             'terms_accepted'=>['required','accepted'],
             'staff_role'=>['prohibited'], 'account_status'=>['prohibited'], 'role'=>['prohibited'],
             'device_name'=>['nullable','string','max:100'],
         ], [
+            'address.required'=>'Alamat wajib diisi.',
+            'address.min'=>'Alamat minimal 10 karakter, sertakan jalan dan kota/kabupaten.',
+            'address.max'=>'Alamat maksimal 500 karakter.',
             'nik.required'=>'NIK wajib diisi.',
             'nik.regex'=>'NIK harus terdiri dari 16 digit.',
             'terms_accepted.required'=>'Setujui Syarat dan Ketentuan untuk membuat akun.',
@@ -38,7 +43,7 @@ class AuthController extends Controller
         try {
             $user = DB::transaction(function () use ($data, $path): User {
                 $user = User::create(['email'=>$data['email'], 'password'=>$data['password']]);
-                Profile::create(['user_id'=>$user->id, 'full_name'=>$data['full_name'], 'phone'=>$data['phone']]);
+                Profile::create(['user_id'=>$user->id, 'full_name'=>$data['full_name'], 'phone'=>$data['phone'], 'address'=>trim($data['address'])]);
                 IdentityDocument::create(['user_id'=>$user->id, 'nik'=>$data['nik'], 'ktp_path'=>$path, 'uploaded_at'=>now()]);
                 return $user->refresh();
             });

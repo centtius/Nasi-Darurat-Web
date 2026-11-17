@@ -1,10 +1,14 @@
 <?php
 
-use App\Http\Controllers\Web\AuthController;
+use App\Filament\Resources\DonationResource;
+use App\Filament\Resources\IdentityDocumentResource;
+use App\Filament\Resources\UserResource;
 use App\Http\Controllers\Web\AssistancePolicyController;
+use App\Http\Controllers\Web\AuthController;
 use App\Http\Controllers\Web\DonationController;
 use App\Http\Controllers\Web\IdentityDocumentController;
 use App\Http\Controllers\Web\UserController;
+use App\Models\AssistancePolicy;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', fn () => redirect('/admin'));
@@ -32,7 +36,6 @@ Route::middleware(['auth', 'staff.role:super_admin'])->group(function () {
         Route::get('/admin/assistance-policy', [AssistancePolicyController::class, 'edit'])->name('assistance-policy.edit');
         Route::put('/admin/assistance-policy', [AssistancePolicyController::class, 'update'])->name('assistance-policy.update');
 
-        // KTP (data sensitif, akses tercatat di log)
         Route::middleware('throttle:60,1')->group(function () {
             Route::get('/admin/identity-documents', [IdentityDocumentController::class, 'index'])->name('identity-documents.index');
             Route::get('/admin/identity-documents/{identityDocument}', [IdentityDocumentController::class, 'show'])->name('identity-documents.show');

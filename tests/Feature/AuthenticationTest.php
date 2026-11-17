@@ -27,8 +27,8 @@ class AuthenticationTest extends TestCase
     {
         Storage::fake('local');
         $file = UploadedFile::fake()->createWithContent('ktp.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jXioAAAAASUVORK5CYII='));
-        $response = $this->postJson('/api/register', ['email'=>'NEW@example.test', 'password'=>'test-password', 'password_confirmation'=>'test-password', 'full_name'=>'Test User', 'phone'=>'0800000', 'ktp'=>$file, 'nik'=>'0000000000000000', 'terms_accepted'=>true]);
-        $response->assertCreated()->assertJsonPath('user.identity_uploaded', true)->assertJsonPath('user.donor_application', null)->assertJsonPath('user.email', 'new@example.test')->assertJsonPath('user.donor_enabled', false)->assertJsonPath('user.staff_role', null);
+        $response = $this->postJson('/api/register', ['email'=>'NEW@example.test', 'password'=>'test-password', 'password_confirmation'=>'test-password', 'full_name'=>'Test User', 'phone'=>'0800000', 'address'=>'Jl. Contoh Uji No. 1, Semarang', 'ktp'=>$file, 'nik'=>'0000000000000000', 'terms_accepted'=>true]);
+        $response->assertCreated()->assertJsonPath('user.profile.address', 'Jl. Contoh Uji No. 1, Semarang')->assertJsonPath('user.identity_uploaded', true)->assertJsonPath('user.donor_application', null)->assertJsonPath('user.email', 'new@example.test')->assertJsonPath('user.donor_enabled', false)->assertJsonPath('user.staff_role', null);
         $user = User::where('email', 'new@example.test')->sole();
         $this->assertSame('0800000', $user->profile->phone);
         Storage::disk('local')->assertExists($user->identityDocument->ktp_path);
@@ -80,7 +80,9 @@ class AuthenticationTest extends TestCase
         Storage::fake('local');
         $file = UploadedFile::fake()->createWithContent('ktp.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jXioAAAAASUVORK5CYII='));
         $data = ['email'=>'missing-fields@example.test', 'password'=>'test-password', 'password_confirmation'=>'test-password', 'full_name'=>'Test User', 'phone'=>'0800000', 'ktp'=>$file];
-        $this->postJson('/api/register', $data)->assertUnprocessable()->assertJsonValidationErrors(['nik','terms_accepted']);
+        $this->postJson('/api/register', $data)->assertUnprocessable()->assertJsonValidationErrors(['address','nik','terms_accepted']);
+        $this->postJson('/api/register', $data + ['address'=>'Pendek'])->assertUnprocessable()->assertJsonValidationErrors('address');
+        $data['address'] = 'Jl. Contoh Uji No. 1, Semarang';
         $this->postJson('/api/register', $data + ['nik'=>'123', 'terms_accepted'=>false])->assertUnprocessable()->assertJsonValidationErrors(['nik','terms_accepted']);
         $this->postJson('/api/register', $data + ['nik'=>'0000000000000000', 'terms_accepted'=>false])->assertUnprocessable()->assertJsonValidationErrors('terms_accepted');
         $this->assertDatabaseMissing('users', ['email'=>'missing-fields@example.test']);

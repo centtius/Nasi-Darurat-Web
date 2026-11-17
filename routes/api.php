@@ -9,20 +9,43 @@ use App\Http\Controllers\Api\PaymentDestinationController;
 use App\Http\Controllers\Api\ProfileController;
 use App\Http\Controllers\Api\ChatMessageController;
 use App\Http\Controllers\Api\XenditWebhookController;
+use App\Http\Controllers\Api\DonationController;
 use Illuminate\Support\Facades\Route;
+
+Route::get('health', fn () => ['application' => 'Nasi Darurat', 'status' => 'ok']);
 
 // Publik: dibatasi agar tidak bisa di-brute-force
 Route::middleware('throttle:10,1')->group(function () {
+    Route::post('register', [AuthController::class, 'register']);
+    Route::post('login', [AuthController::class, 'login']);
     Route::post('auth/register', [AuthController::class, 'register']);
     Route::post('auth/login', [AuthController::class, 'login']);
 });
 
 // Dipanggil Xendit, tanpa auth:sanctum (diverifikasi lewat callback token di controller)
+Route::post('webhook/xendit', [XenditWebhookController::class, 'handle']);
 Route::post('webhooks/xendit', [XenditWebhookController::class, 'handle']);
 
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', 'active'])->group(function () {
+    Route::get('notifications', [\App\Http\Controllers\Api\SupportChatController::class, 'notifications']);
+    Route::get('support-chat/{channel}', [\App\Http\Controllers\Api\SupportChatController::class, 'index']);
+    Route::post('support-chat/{channel}', [\App\Http\Controllers\Api\SupportChatController::class, 'store'])->middleware('throttle:30,1');
+    Route::post('support-chat/{channel}/read', [\App\Http\Controllers\Api\SupportChatController::class, 'markRead']);
+    Route::get('support-inbox', [\App\Http\Controllers\Api\SupportChatController::class, 'threads']);
+    Route::get('support-inbox/{owner}/{channel}', [\App\Http\Controllers\Api\SupportChatController::class, 'staffIndex'])->whereNumber('owner');
+    Route::post('support-inbox/{owner}/{channel}', [\App\Http\Controllers\Api\SupportChatController::class, 'staffStore'])->whereNumber('owner')->middleware('throttle:30,1');
+    Route::post('support-inbox/{owner}/{channel}/read', [\App\Http\Controllers\Api\SupportChatController::class, 'staffRead'])->whereNumber('owner');
+    Route::get('me', [AuthController::class, 'me']);
+    Route::post('logout', [AuthController::class, 'logout']);
     Route::get('auth/me', [AuthController::class, 'me']);
     Route::post('auth/logout', [AuthController::class, 'logout']);
+
+    Route::post('operator/donor-applications/{application}/review', [DonorApplicationController::class, 'review'])->whereNumber('application')->middleware('throttle:6,1');
+    Route::get('donations', [DonationController::class, 'index']);
+    Route::get('donations/summary', [DonationController::class, 'summary']);
+    Route::post('donations/money', [DonationController::class, 'storeMoney']);
+    Route::post('donations/goods', [DonationController::class, 'storeGoods']);
+    Route::get('donations/{donation}', [DonationController::class, 'show'])->whereNumber('donation');
 
     // Profil
     Route::get('profile', [ProfileController::class, 'show']);

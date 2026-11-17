@@ -24,8 +24,8 @@ return [
     ],
 
     'xendit' => [
-        'secret_key'    => env('xnd_development_ioUref9HelJjFwbO4OX2FDsOSMvOo9ImvNXYLaKXbPAhycWwZ8dI8djDyrhgs'),
-        'webhook_token' => env('nxyZ7xSCuC7WL8cACEjvg764sdlMov6puHDe5Q7O7XVWwGIn'),
+        'secret_key'    => env('XENDIT_SECRET_KEY'),
+        'webhook_token' => env('XENDIT_WEBHOOK_TOKEN'),
         'base_url'      => env('XENDIT_BASE_URL', 'https://api.xendit.co'),
     ],
 

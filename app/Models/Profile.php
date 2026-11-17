@@ -8,6 +8,6 @@ class Profile extends Model
 {
     protected $primaryKey = 'user_id';
     public $incrementing = false;
-    protected $fillable = ['user_id', 'full_name', 'phone'];
+    protected $fillable = ['user_id', 'full_name', 'phone', 'address'];
     public function user(): BelongsTo { return $this->belongsTo(User::class); }
 }
