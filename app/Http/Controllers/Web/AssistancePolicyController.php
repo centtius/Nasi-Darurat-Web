@@ -35,7 +35,7 @@ class AssistancePolicyController extends Controller
         ]);
 
         DB::transaction(function () use ($data, $request): void {
-    
+
             $this->policy();
             $policy = AssistancePolicy::query()->lockForUpdate()->findOrFail(self::POLICY_ID);
 

@@ -3,10 +3,14 @@
 namespace Tests\Feature;
 
 use App\Filament\Pages\Reports;
+use App\Http\Controllers\Api\DonationController;
+use App\Http\Controllers\Api\XenditWebhookController;
+use App\Models\Donation;
 use App\Models\User;
 use App\Support\ReportData;
 use Carbon\CarbonImmutable;
 use Filament\Facades\Filament;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -198,9 +202,9 @@ class ReportsTest extends TestCase
         }
         $this->actingAs($this->admin());
         Livewire::test(Reports::class, ['from' => '2026-10-01', 'until' => '2026-10-31'])
-            ->assertSee('ND-DON-22')->assertDontSee('ND-DON-1</strong>', false)
-            ->assertSee('Halaman 1 dari 2')
-            ->call('goTo', 2)->assertSee('ND-DON-1</strong>', false)->assertSee('Halaman 2 dari 2')
+            ->assertSee('ND-DON-22')->assertDontSee('ND-DON-1</div>', false)
+            ->assertSee('Halaman <strong>1</strong> dari <strong>2</strong>', false)
+            ->call('goTo', 2)->assertSee('ND-DON-1</div>', false)->assertSee('Halaman <strong>2</strong> dari <strong>2</strong>', false)
             ->call('exportCsv')->assertFileDownloaded('laporan-nasi-darurat-2026-10-01_2026-10-31.csv');
         $stream = fopen('php://temp', 'w+');
         $this->report()->writeCsv($stream);
@@ -215,5 +219,33 @@ class ReportsTest extends TestCase
     public function test_guest_is_redirected_to_login(): void
     {
         $this->get('/admin/laporan')->assertRedirect('/admin/login');
+    }
+
+    public function test_gateway_payments_use_paid_at_and_goods_do_not_inflate_cash_reports(): void
+    {
+        $this->fixtures();
+        Schema::table('donations', function (Blueprint $table) {
+            $table->string('type')->default('money');
+            $table->timestamp('paid_at')->nullable();
+            $table->string('gateway')->nullable();
+            $table->string('payment_method')->nullable();
+        });
+        $gateway = DB::table('donations')->insertGetId([
+            'donor_id' => 1, 'payment_destination_id' => 1, 'amount' => 12000,
+            'type' => 'money', 'status' => 'confirmed', 'gateway' => 'xendit', 'payment_method' => 'QRIS',
+            'paid_at' => '2026-09-30 17:00:00', 'reviewed_at' => null, 'created_at' => '2026-09-30 16:00:00',
+        ]);
+        DB::table('donations')->insert([
+            'donor_id' => 1, 'payment_destination_id' => 1, 'amount' => 99999,
+            'type' => 'goods', 'status' => 'confirmed', 'reviewed_at' => '2026-10-15 00:00:00', 'created_at' => '2026-10-15 00:00:00',
+        ]);
+        $report = $this->report();
+        $this->assertSame(42000.75, $report->summary()['income']);
+        $this->assertSame(3, $report->summary()['donations']);
+        $this->assertSame(42000.75, $report->trend()[0]['income']);
+        $this->assertTrue($report->donationRows()->get()->contains('id', $gateway));
+        $this->assertTrue(class_exists(DonationController::class));
+        $this->assertTrue(class_exists(XenditWebhookController::class));
+        $this->assertInstanceOf(HasMany::class, (new Donation)->items());
     }
 }

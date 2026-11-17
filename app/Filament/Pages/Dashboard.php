@@ -57,10 +57,6 @@ class Dashboard extends BaseDashboard
             ->whereNull('ar.deleted_at');
 
         $in = (float) $this->inRange(
-            DB::table('donations')->where('status', 'confirmed'), 'reviewed_at', $from, $to
-        )->sum('amount');
-
-        $in = (float) $this->inRange(
             DB::table('donations')->where('status', 'confirmed')->where('type', 'money'),
             self::PAID_AT, $from, $to
         )->sum('amount');

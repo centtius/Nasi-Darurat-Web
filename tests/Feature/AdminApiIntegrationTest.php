@@ -26,7 +26,7 @@ class AdminApiIntegrationTest extends TestCase
     public function test_web_dashboard_and_existing_management_pages_remain_available(): void
     {
         $this->actingAs($this->admin(), 'web');
-        foreach (['/admin', '/admin/manajemen-pengguna', '/admin/manajemen-donatur', '/admin/manajemen-penyaluran', '/admin/pesan'] as $path) {
+        foreach (['/admin', '/admin/manajemen-pengguna', '/admin/manajemen-donatur', '/admin/manajemen-penyaluran', '/admin/pesan', '/admin/laporan'] as $path) {
             $this->get($path)->assertOk();
         }
         $this->assertTrue(DB::getSchemaBuilder()->hasTable('admin_case_actions'));
@@ -54,7 +54,7 @@ class AdminApiIntegrationTest extends TestCase
         $oldHash = $old->password;
         $response = $this->postJson('/api/register', [
             'email' => 'new.integration@example.test', 'password' => 'test-password', 'password_confirmation' => 'test-password',
-            'full_name' => 'Akun Baru Integrasi', 'phone' => '0800000002', 'nik' => '0000000000000000', 'terms_accepted' => true,
+            'full_name' => 'Akun Baru Integrasi', 'phone' => '0800000002', 'address' => 'Jl. Contoh Integrasi No. 2, Semarang', 'nik' => '0000000000000000', 'terms_accepted' => true,
             'ktp' => UploadedFile::fake()->createWithContent('ktp.png', $bytes),
         ])->assertCreated()->assertJsonPath('user.identity_uploaded', true)->assertJsonPath('user.donor_application', null);
         $this->assertNotSame($old->id, $response->json('user.id'));

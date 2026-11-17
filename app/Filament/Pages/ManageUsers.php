@@ -111,9 +111,9 @@ class ManageUsers extends Page
          ORDER BY i.uploaded_at DESC NULLS LAST LIMIT 1) AS nik,
        (SELECT i.uploaded_at FROM identity_documents i WHERE i.user_id = u.id
          ORDER BY i.uploaded_at DESC NULLS LAST LIMIT 1) AS ktp_at,
-       (SELECT ar.delivery_address FROM assistance_requests ar
+       COALESCE(NULLIF(p.address, ''), (SELECT ar.delivery_address FROM assistance_requests ar
          WHERE ar.user_id = u.id AND ar.deleted_at IS NULL AND ar.delivery_address IS NOT NULL
-         ORDER BY ar.created_at DESC, ar.id DESC LIMIT 1) AS address,
+         ORDER BY ar.created_at DESC, ar.id DESC LIMIT 1)) AS address,
        CASE WHEN u.account_status = 'blocked' THEN 'ditangguhkan'
             ELSE 'aktif' END AS state
 FROM users u

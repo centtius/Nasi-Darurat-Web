@@ -50,7 +50,8 @@ class DistributionSeeder extends Seeder
 
         // pola status supaya semua jenis muncul
         $pattern = ['selesai', 'jalan', 'selesai', 'siap', 'selesai', 'gagal', 'jalan', 'selesai', 'selesai', 'siap'];
-        $amounts = [0, 0, 150000, 250000, 350000, 500000];
+        // assistance_amount wajib > 0 (distributions_costs_check)
+        $amounts = [75000, 100000, 150000, 250000, 350000, 500000];
         $ships = [0, 12000, 18000, 25000];
         $trans = [0, 0, 2500, 6500];
 
@@ -62,7 +63,8 @@ class DistributionSeeder extends Seeder
             $state = $pattern[$i % count($pattern)];
             $t = $this->times($state);
 
-            $reviewId = $this->reviewFor((int) $req->id);
+            $amount = $amounts[$i % count($amounts)];
+            $reviewId = $this->reviewFor((int) $req->id, $amount);
             if ($reviewId === null && $this->failed) {
                 break;
             }
@@ -71,10 +73,11 @@ class DistributionSeeder extends Seeder
                 'request_id'          => $req->id,
                 'review_id'           => $reviewId ?? 1,
                 'operator_id'         => $this->adminId,
-                'assistance_amount'   => $amounts[$i % count($amounts)],
+                'assistance_amount'   => $amount,
                 'shipping_fee'        => $ships[$i % count($ships)],
                 'transfer_fee'        => $trans[$i % count($trans)],
-                'operator_proof_path' => $state === 'selesai' ? 'bukti/seed/' . ($i + 1) . '.jpg' : null,
+                // bukti wajib ada begitu dana dicairkan (distributions_disbursement_proof_check)
+                'operator_proof_path' => $t['disbursed'] ? 'bukti/seed/' . ($i + 1) . '.jpg' : null,
                 'disbursed_at'        => $t['disbursed'],
                 'completed_at'        => $t['completed'],
                 'stopped_at'          => $t['stopped'],
@@ -165,7 +168,7 @@ class DistributionSeeder extends Seeder
     }
 
     /** Ambil review yang sudah ada untuk permintaan ini, atau buat baru. */
-    private function reviewFor(int $requestId): ?int
+    private function reviewFor(int $requestId, int $budget): ?int
     {
         $t = $this->reviewTable;
         if (! $t) {
@@ -194,7 +197,10 @@ class DistributionSeeder extends Seeder
                 'review_type' => $this->fit($t, 'review_type', 'request', '/request|initial|approval|verif|eligib|permintaan/i'),
                 'status'      => $this->fit($t, 'status', 'approved', $ok),
                 'decision'    => $this->fit($t, 'decision', 'approved', $ok),
+                // review approved wajib punya anggaran > 0 (assistance_reviews_budget_decision_check)
+                'approved_budget' => $budget,
                 'note'        => 'Data diverifikasi dan layak disalurkan.',
+                'review_note' => 'Data diverifikasi dan layak disalurkan.',
                 'reviewed_at' => $at,
                 'created_at'  => $at,
                 'updated_at'  => $at,

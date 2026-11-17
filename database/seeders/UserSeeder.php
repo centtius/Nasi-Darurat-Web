@@ -468,21 +468,24 @@ class UserSeeder extends Seeder
             return;
         }
 
-        $requestIds = DB::table('assistance_requests')->whereIn('user_id', $ids)->pluck('id')->all();
-        if ($requestIds) {
-            foreach (['distributions', 'assistance_reviews'] as $table) {
-                if (Schema::hasTable($table) && Schema::hasColumn($table, 'request_id')) {
-                    DB::table($table)->whereIn('request_id', $requestIds)->delete();
+        // Satu transaksi: kalau ada FK yang masih menahan, tidak ada data yang terhapus setengah jalan.
+        DB::transaction(function () use ($ids) {
+            $requestIds = DB::table('assistance_requests')->whereIn('user_id', $ids)->pluck('id')->all();
+            if ($requestIds) {
+                foreach (['chat_messages', 'abuse_reports', 'distributions', 'assistance_reviews'] as $table) {
+                    if (Schema::hasTable($table) && Schema::hasColumn($table, 'request_id')) {
+                        DB::table($table)->whereIn('request_id', $requestIds)->delete();
+                    }
+                }
+                DB::table('assistance_requests')->whereIn('id', $requestIds)->delete();
+            }
+
+            foreach (['notifications', 'admin_case_actions', 'donor_applications', 'identity_documents', 'profiles'] as $table) {
+                if (Schema::hasTable($table) && Schema::hasColumn($table, 'user_id')) {
+                    DB::table($table)->whereIn('user_id', $ids)->delete();
                 }
             }
-            DB::table('assistance_requests')->whereIn('id', $requestIds)->delete();
-        }
-
-        foreach (['notifications', 'admin_case_actions', 'identity_documents', 'profiles'] as $table) {
-            if (Schema::hasTable($table) && Schema::hasColumn($table, 'user_id')) {
-                DB::table($table)->whereIn('user_id', $ids)->delete();
-            }
-        }
-        DB::table('users')->whereIn('id', $ids)->delete();
+            DB::table('users')->whereIn('id', $ids)->delete();
+        });
     }
 }
