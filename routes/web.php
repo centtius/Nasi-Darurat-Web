@@ -1,5 +1,7 @@
 <?php
 
+use App\Filament\Pages\ManageMessages;
+use Illuminate\Http\Request;
 use App\Filament\Resources\DonationResource;
 use App\Filament\Resources\IdentityDocumentResource;
 use App\Filament\Resources\UserResource;
@@ -13,39 +15,46 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', fn () => redirect('/admin'));
 
+// Alternate login URL uses the same Filament page and session.
 Route::prefix('web-admin')->name('web-admin.')->group(function () {
     Route::middleware('guest')->group(function () {
-        Route::get('login', [AuthController::class, 'show'])->name('login');
-        Route::post('login', [AuthController::class, 'login'])
-            ->middleware('throttle:5,1')->name('login.submit');
+        Route::get('login', fn () => redirect('/admin/login'))->name('login');
+        Route::post('login', [AuthController::class, 'login'])->middleware('throttle:5,1')->name('login.submit');
     });
-
-    Route::middleware(['auth', 'staff.role:super_admin'])->group(function () {
-        Route::post('logout', [AuthController::class, 'logout'])->name('logout');
-    });
+    Route::post('logout', [AuthController::class, 'logout'])->middleware(['auth', 'active', 'staff.role:super_admin'])->name('logout');
 });
 
-Route::middleware(['auth', 'staff.role:super_admin'])->group(function () {
-        // Donasi
-        Route::get('/admin/donations', [DonationController::class, 'index'])->name('donations.index');
-        Route::get('/admin/donations/{donation}', [DonationController::class, 'show'])->name('donations.show');
-        Route::get('/admin/donations/{donation}/proof', [DonationController::class, 'proof'])->name('donations.proof');
-        Route::post('/admin/donations/{donation}/review', [DonationController::class, 'review'])->name('donations.review');
+Route::prefix('admin')->name('admin.')->group(function () {
+    Route::post('login', [AuthController::class, 'login'])
+        ->middleware(['guest', 'throttle:5,1'])->name('login.submit');
 
-        // Aturan/kuota bantuan (satu baris tunggal)
-        Route::get('/admin/assistance-policy', [AssistancePolicyController::class, 'edit'])->name('assistance-policy.edit');
-        Route::put('/admin/assistance-policy', [AssistancePolicyController::class, 'update'])->name('assistance-policy.update');
+    Route::middleware(['auth', 'active', 'staff.role:super_admin'])->group(function () {
+        // Bookmarks for the former separate inbox open the single Pesan page.
+        Route::get('pesan-aplikasi', function (Request $request) {
+            $query = $request->validate(['owner' => ['nullable', 'integer', 'min:1'], 'channel' => ['nullable', 'in:recipient,donor']]);
+            return redirect(ManageMessages::getUrl(array_filter($query, fn ($value) => $value !== null)));
+        })->name('messages.legacy');
+
+        // Filament retains its login, logout and resource list routes. The new
+        // controllers did not include Blade views; reuse the existing admin UI.
+        Route::get('management/donations', fn () => redirect(DonationResource::getUrl('index')))->name('donations.index');
+        Route::get('donations/{donation}', fn (string $donation) => redirect(DonationResource::getUrl('edit', ['record' => $donation])))->whereNumber('donation')->name('donations.show');
+        Route::get('donations/{donation}/proof', [DonationController::class, 'proof'])->name('donations.proof');
+        Route::post('donations/{donation}/review', [DonationController::class, 'review'])->name('donations.review');
+
+        Route::get('assistance-policy', fn () => response()->json(['data' => AssistancePolicy::findOrFail(1)]))->name('assistance-policy.edit');
+        Route::put('assistance-policy', [AssistancePolicyController::class, 'update'])->name('assistance-policy.update');
 
         Route::middleware('throttle:60,1')->group(function () {
-            Route::get('/admin/identity-documents', [IdentityDocumentController::class, 'index'])->name('identity-documents.index');
-            Route::get('/admin/identity-documents/{identityDocument}', [IdentityDocumentController::class, 'show'])->name('identity-documents.show');
-            Route::get('/admin/identity-documents/{identityDocument}/file', [IdentityDocumentController::class, 'file'])->name('identity-documents.file');
+            Route::get('management/identity-documents', fn () => redirect(IdentityDocumentResource::getUrl('index')))->name('identity-documents.index');
+            Route::get('identity-documents/{identityDocument}', fn (string $identityDocument) => redirect(IdentityDocumentResource::getUrl('edit', ['record' => $identityDocument])))->whereNumber('identityDocument')->name('identity-documents.show');
+            Route::get('identity-documents/{identityDocument}/file', [IdentityDocumentController::class, 'file'])->name('identity-documents.file');
         });
 
-        // Akun
-        Route::get('/admin/users',[UserController::class, 'index'])->name('users.index');
-        Route::get('/admin/users/{user}', [UserController::class, 'show'])->name('users.show');
-        Route::post('/admin/users/{user}/block', [UserController::class, 'block'])->name('users.block');
-        Route::post('/admin/users/{user}/unblock', [UserController::class, 'unblock'])->name('users.unblock');
+        Route::get('management/users', fn () => redirect(UserResource::getUrl('index')))->name('users.index');
+        Route::get('users/{user}', fn (string $user) => redirect(UserResource::getUrl('edit', ['record' => $user])))->whereNumber('user')->name('users.show');
+        Route::post('users/{user}/block', [UserController::class, 'block'])->name('users.block');
+        Route::post('users/{user}/unblock', [UserController::class, 'unblock'])->name('users.unblock');
+    });
 });
 require __DIR__ . '/praktikum.php';

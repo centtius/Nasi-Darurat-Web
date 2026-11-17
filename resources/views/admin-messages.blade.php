@@ -1,8 +1,10 @@
 <x-filament-panels::page>
-    <a href="{{ \App\Filament\Pages\SupportMessages::getUrl() }}" style="color:#00668f;font-weight:700">Buka pesan aplikasi Penerima &amp; Donatur →</a>
     @php
         $md = \App\Filament\Pages\ManageMessages::class;
         $quick = ['Konfirmasi Titik Serah' => 'Mohon konfirmasi titik serah paket di lokasi Anda.', 'Hubungi Ranger' => 'Kami hubungkan Anda dengan ranger lapangan terdekat.', 'Permintaan Tambahan' => 'Apakah ada kebutuhan tambahan yang perlu kami siapkan?'];
+        if ($owner) $quick = $channel === 'donor'
+            ? ['Cek Donasi' => 'Mohon kirim nomor transaksi donasi yang ingin diperiksa.', 'Kendala Donasi' => 'Boleh ceritakan kendala donasi yang Anda alami?']
+            : ['Cek Pengajuan' => 'Mohon sebutkan nomor pengajuan yang ingin ditanyakan.', 'Kebutuhan Bantuan' => 'Boleh ceritakan kebutuhan bantuan Anda?'];
         $tone = ['warn' => '#f5e26b', 'info' => '#cfe8fb', 'ok' => '#c9f1d5', 'bad' => '#fde2e2', 'gray' => '#ece7dc'];
         $toneInk = ['warn' => '#5a4a00', 'info' => '#00506f', 'ok' => '#0a6b35', 'bad' => '#b42318', 'gray' => '#4a4f4c'];
     @endphp
@@ -140,10 +142,10 @@
         {{-- Daftar kanal --}}
         <div class="ms-list">
             <div class="ms-list-h">
-                <div class="ms-ttl"><b>Percakapan</b><span>{{ count($threads) }} kanal</span></div>
+                <div class="ms-ttl"><b>Percakapan</b><span>{{ count($threads) }}</span></div>
                 <div class="ms-search">
                     <x-filament::icon icon="heroicon-o-magnifying-glass" />
-                    <input type="text" placeholder="Cari penerima, alamat, atau pesan…" wire:model.live.debounce.400ms="search">
+                    <input type="text" aria-label="Cari percakapan" placeholder="Cari nama, email, atau pesan…" wire:model.live.debounce.400ms="search">
                 </div>
                 <div class="ms-tabs">
                     <button type="button" class="ms-tab {{ $tab === '' ? 'on' : '' }}" wire:click="$set('tab','')">Semua</button>
@@ -152,10 +154,10 @@
                 </div>
             </div>
 
-            <div class="ms-items" wire:poll.15s>
+            <div class="ms-items" wire:poll.5s>
                 @forelse ($threads as $t)
                     @php [$tl, $tc] = $md::statusTag($t->status); @endphp
-                    <button type="button" wire:key="th-{{ $t->id }}" wire:click="selectThread({{ $t->id }})" class="ms-item {{ $t->id === $active ? 'on' : '' }}">
+                    <button type="button" wire:key="th-{{ $t->key }}" wire:click="{{ $t->kind === 'account' ? 'selectConversation('.$t->user_id.', \''.$t->channel.'\')' : 'selectThread('.$t->id.')' }}" class="ms-item {{ $t->key === $active ? 'on' : '' }}" aria-pressed="{{ $t->key === $active ? 'true' : 'false' }}">
                         <span class="ms-av">{{ $md::initial($t->name) }}</span>
                         <span class="ms-body">
                             <span class="ms-row">
@@ -167,6 +169,7 @@
                                 @if ($t->waiting > 0)<span class="ms-badge">{{ $t->waiting }}</span>@endif
                             </span>
                             <span><span class="ms-tag" style="background:{{ $tone[$tc] }};color:{{ $toneInk[$tc] }}">{{ $tl }}</span></span>
+                            @if ($t->kind === 'request')<small>{{ $t->label }}</small>@endif
                         </span>
                     </button>
                 @empty
@@ -183,12 +186,12 @@
                     <span class="ms-av">{{ $md::initial($head->name) }}</span>
                     <div style="min-width:0">
                         <b>{{ $head->name }}</b>
-                        <small>{{ $md::code($head->id) }} · {{ \Illuminate\Support\Str::limit($head->delivery_address ?: 'Alamat belum diisi', 60) }}</small>
+                        <small>{{ $head->label }} · {{ $owner ? 'Percakapan pribadi' : \Illuminate\Support\Str::limit($head->delivery_address ?: 'Alamat belum diisi', 60) }}</small>
                     </div>
                     <span class="ms-tag" style="background:{{ $tone[$hc] }};color:{{ $toneInk[$hc] }}">{{ $hl }}</span>
                 </div>
 
-                <div class="ms-msgs" wire:key="msgs-{{ $active }}-{{ count($messages) }}" wire:poll.10s
+                <div class="ms-msgs" wire:key="msgs-{{ $active }}-{{ count($messages) }}" wire:poll.5s
                      x-data x-init="$nextTick(() => $el.scrollTop = $el.scrollHeight)">
                     @php $lastDay = null; @endphp
                     @foreach ($messages as $m)
@@ -300,15 +303,16 @@
 
                     <div class="ms-err" x-show="err" x-text="err" x-cloak></div>
                     @error('photo')<div class="ms-err">{{ $message }}</div>@enderror
+                    @error('draft')<div class="ms-err">{{ $message }}</div>@enderror
 
                     <form class="ms-comp" wire:submit="send">
-                        <div class="ms-tools">
+                        @if (! $owner)<div class="ms-tools">
                             <button type="button" class="ms-tool" title="Ambil foto dengan kamera" aria-label="Kamera" x-on:click="openCam()"><x-filament::icon icon="heroicon-o-camera" /></button>
                             <button type="button" class="ms-tool" title="Pilih foto dari galeri" aria-label="Galeri" x-on:click="$refs.gal.click()"><x-filament::icon icon="heroicon-o-photo" /></button>
                             <button type="button" class="ms-tool" title="Kirim lokasi saya" aria-label="Kirim lokasi" x-on:click="sendLoc()" x-bind:disabled="locBusy"><x-filament::icon icon="heroicon-o-map-pin" /></button>
                             <input type="file" accept="image/*" hidden x-ref="gal" x-on:change="pick($event)">
-                        </div>
-                        <textarea rows="1" wire:model="draft" placeholder="Tulis instruksi taktis atau respons darurat untuk {{ $head->name }}…"
+                        </div>@endif
+                        <textarea rows="1" wire:model="draft" aria-label="Balasan Operator" maxlength="2000" placeholder="Tulis balasan untuk {{ $head->name }}…"
                                   x-on:keydown.enter="if (!$event.shiftKey) { $event.preventDefault(); $wire.send(); }"></textarea>
                         <button type="submit" class="ms-send" wire:loading.attr="disabled" wire:target="send">
                             Kirim <x-filament::icon icon="heroicon-o-paper-airplane" />
@@ -336,7 +340,7 @@
                     </template>
                 </div>
             @else
-                <div class="ms-empty">Belum ada percakapan. Pesan akan muncul di sini setelah penerima atau petugas mengirim pesan.</div>
+                <div class="ms-empty">Belum ada percakapan. Pesan dari Penerima, Donatur, dan petugas akan muncul di sini.</div>
             @endif
         </div>
 
@@ -345,11 +349,11 @@
             <aside class="ms-info">
                 <span class="big">{{ $md::initial($head->name) }}</span>
                 <h3>{{ $head->name }}</h3>
-                <span class="ms-code">{{ $md::code($head->id) }}</span>
+                <span class="ms-code">{{ $head->label }}</span>
                 <div class="ms-kv">
-                    <div><small>Status Permintaan</small><p>{{ $hl }}</p></div>
+                    <div><small>{{ $owner ? 'Ruang akun' : 'Status Permintaan' }}</small><p>{{ $hl }}</p></div>
                     <div><small>Nomor Telepon</small><p>{{ $head->contact_phone ?: '—' }}</p></div>
-                    <div><small>Alamat Pengantaran</small><p>{{ $head->delivery_address ?: 'Belum diisi' }}</p></div>
+                    <div><small>{{ $owner ? 'Alamat domisili' : 'Alamat Pengantaran' }}</small><p>{{ $head->delivery_address ?: 'Belum diisi' }}</p></div>
                     <div><small>Total Pesan</small><p>{{ count($messages) }} pesan</p></div>
                 </div>
             </aside>

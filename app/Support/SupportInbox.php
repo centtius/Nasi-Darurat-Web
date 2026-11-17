@@ -80,12 +80,13 @@ class SupportInbox
         $latest = DB::table('support_messages')->selectRaw('MAX(id) as id')->groupBy('user_id', 'channel');
         return DB::table('support_messages as m')->joinSub($latest, 'latest', 'm.id', '=', 'latest.id')
             ->join('users as u', 'u.id', '=', 'm.user_id')->leftJoin('profiles as p', 'p.user_id', '=', 'u.id')
-            ->select('m.id', 'm.user_id', 'm.channel', 'm.body', 'm.created_at')
+            ->select('m.id', 'm.user_id', 'm.channel', 'm.body', 'm.created_at', 'm.sender_id')
             ->selectRaw("COALESCE(NULLIF(p.full_name, ''), u.email) as name")
             ->selectRaw('(SELECT COUNT(*) FROM support_messages unread WHERE unread.user_id = m.user_id AND unread.channel = m.channel AND unread.sender_id = m.user_id AND unread.read_at IS NULL) as unread')
             ->when(trim($search) !== '', function ($q) use ($search): void {
                 $q->where(function ($q) use ($search): void {
-                    $q->where('p.full_name', 'ilike', '%'.trim($search).'%')->orWhere('u.email', 'ilike', '%'.trim($search).'%');
+                    $q->where('p.full_name', 'ilike', '%'.trim($search).'%')->orWhere('u.email', 'ilike', '%'.trim($search).'%')
+                        ->orWhere('m.body', 'ilike', '%'.trim($search).'%');
                 });
             })->orderByDesc('m.id')->limit(100)->get();
     }

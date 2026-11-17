@@ -37,7 +37,7 @@ class AdminPanelProvider extends PanelProvider
             ->default()
             ->id('admin')
             ->path('admin')
-            ->login()
+            ->login(Login::class)
             ->passwordReset()
             ->brandName('Nasi Darurat')
             ->brandLogo(fn () => new HtmlString('
@@ -119,10 +119,6 @@ class AdminPanelProvider extends PanelProvider
                         ->icon('heroicon-o-chat-bubble-left-right')
                         ->url(fn () => ManageMessages::getUrl())
                         ->isActiveWhen(fn () => request()->routeIs(ManageMessages::getRouteName())),
-                    NavigationItem::make('Pesan Aplikasi')
-                        ->icon('heroicon-o-device-phone-mobile')
-                        ->url(fn () => \App\Filament\Pages\SupportMessages::getUrl())
-                        ->isActiveWhen(fn () => request()->routeIs(\App\Filament\Pages\SupportMessages::getRouteName().'*')),
                     NavigationItem::make('Pengaturan')
                         ->icon('heroicon-o-cog-6-tooth')
                         ->url(fn () => Settings::getUrl())

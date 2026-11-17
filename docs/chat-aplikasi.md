@@ -1,6 +1,6 @@
 # Chat aplikasi dan notifikasi
 
-Halaman **Pesan Aplikasi** (`/admin/pesan-aplikasi`) menampung chat umum akun Penerima dan Donatur. Menu **Pesan** lama tetap untuk percakapan per pengajuan. Chat Donatur tidak membuat pengajuan bantuan palsu.
+Halaman **Pesan** (`/admin/pesan`) adalah satu kotak masuk untuk chat akun Penerima/Donatur dan riwayat percakapan terkait pengajuan. Semua tampil dalam satu daftar, bisa dicari dan dibalas dari halaman yang sama. Label Penerima, Donatur, dan nomor pengajuan memberi konteks tujuan balasan. Tidak ada lagi menu Pesan Aplikasi terpisah. Alamat lama `/admin/pesan-aplikasi` mengarah ke Pesan dan mempertahankan akun/ruang yang dipilih. Chat Donatur tidak membuat pengajuan bantuan palsu.
 
 Jalankan migrasi tambahan pada database yang digunakan server:
 

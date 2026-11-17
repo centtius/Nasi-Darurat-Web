@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Filament\Pages\SupportMessages;
+use App\Filament\Pages\ManageMessages;
 use App\Models\SupportMessage;
 use App\Models\User;
 use App\Support\SupportInbox;
@@ -32,7 +32,7 @@ class SupportChatTest extends TestCase
             ->assertCreated()->assertJsonPath('data.sender_role', 'user')->json('data.id');
         $admin = User::factory()->create(['staff_role' => 'super_admin']);
         $this->actingAs($admin);
-        Livewire::test(SupportMessages::class)->call('selectConversation', $owner->id, 'recipient')
+        Livewire::test(ManageMessages::class)->call('selectConversation', $owner->id, 'recipient')
             ->assertSee('Pertanyaan pemilik')->set('draft', 'Balasan web untuk pemilik')
             ->call('send')->assertHasNoErrors()->assertSee('Balasan web untuk pemilik');
         $this->assertNotNull(SupportMessage::findOrFail($id)->read_at);
@@ -102,6 +102,6 @@ class SupportChatTest extends TestCase
         $this->getJson('/api/support-chat/recipient')->assertForbidden();
         $this->getJson('/api/notifications?channel=recipient')->assertForbidden();
         $this->actingAs(User::factory()->create());
-        Livewire::test(SupportMessages::class)->assertForbidden();
+        Livewire::test(ManageMessages::class)->assertForbidden();
     }
 }

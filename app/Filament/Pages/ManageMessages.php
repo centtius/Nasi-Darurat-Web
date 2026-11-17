@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Support\SupportInbox;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Illuminate\Support\Carbon;
@@ -12,7 +13,7 @@ use Livewire\WithFileUploads;
 /**
  * Pusat Pesan & Koordinasi.
  *
- * Tabel chat_messages terikat ke permintaan bantuan (request_id), jadi satu "kanal" = satu permintaan bantuan.
+ * Satu kotak masuk untuk chat akun aplikasi dan percakapan terkait pengajuan.
  * Pengirim dibedakan dari users.staff_role: terisi = petugas (gelembung biru, kanan), kosong = penerima (putih, kiri).
  * Lampiran: foto (attachment_path) dan lokasi (latitude/longitude). Keduanya tetap mengisi body
  * supaya pratinjau kanal dan constraint "body tidak boleh kosong" tetap terpenuhi.
@@ -25,7 +26,7 @@ class ManageMessages extends Page
     protected static ?string $slug = 'pesan';
     protected static string $view = 'admin-messages';
     protected static bool $shouldRegisterNavigation = false;
-    protected static ?string $title = 'Pusat Pesan & Koordinasi';
+    protected static ?string $title = 'Pesan';
 
     #[Url(as: 'q')]
     public string $search = '';
@@ -37,6 +38,12 @@ class ManageMessages extends Page
     #[Url(as: 'kanal')]
     public ?int $thread = null;
 
+    #[Url]
+    public ?int $owner = null;
+
+    #[Url]
+    public string $channel = 'recipient';
+
     public string $draft = '';
 
     /** Foto sementara dari kamera/galeri (Livewire temporary upload). */
@@ -44,7 +51,7 @@ class ManageMessages extends Page
 
     public function getHeading(): string
     {
-        return 'Pusat Pesan & Koordinasi';
+        return 'Pesan';
     }
 
     public function getBreadcrumbs(): array
@@ -54,7 +61,23 @@ class ManageMessages extends Page
 
     public function selectThread(int $id): void
     {
+        app(SupportInbox::class)->staff(auth()->user());
+        $this->owner = null;
         $this->thread = $id;
+        $this->draft = '';
+        $this->photo = null;
+        $this->resetValidation();
+    }
+
+    public function selectConversation(int $owner, string $channel): void
+    {
+        $inbox = app(SupportInbox::class);
+        $inbox->staff(auth()->user());
+        $inbox->channel($channel);
+        abort_unless($inbox->query($owner, $channel)->exists(), 404);
+        $this->owner = $owner;
+        $this->channel = $channel;
+        $this->thread = null;
         $this->draft = '';
         $this->photo = null;
         $this->resetValidation();
@@ -67,13 +90,20 @@ class ManageMessages extends Page
 
     public function send(): void
     {
+        $inbox = app(SupportInbox::class);
+        $inbox->staff(auth()->user());
         $body = trim($this->draft);
-        if ($body === '' || ! $this->thread) {
+        if ($body === '' || (! $this->thread && ! $this->owner)) {
             return;
         }
         if (mb_strlen($body) > 2000) {
             Notification::make()->title('Pesan terlalu panjang (maksimal 2000 karakter).')->danger()->send();
 
+            return;
+        }
+        if ($this->owner) {
+            $inbox->send(auth()->user(), $this->owner, $this->channel, $body);
+            $this->draft = '';
             return;
         }
         if (! $this->threadExists()) {
@@ -94,6 +124,8 @@ class ManageMessages extends Page
     /** Kirim foto (dari kamera atau galeri). Teks di kolom ketik dipakai sebagai keterangan. */
     public function sendPhoto(): void
     {
+        app(SupportInbox::class)->staff(auth()->user());
+        abort_if($this->owner !== null, 422, 'Lampiran belum tersedia untuk chat akun.');
         if (! $this->photo || ! $this->thread) {
             return;
         }
@@ -129,6 +161,8 @@ class ManageMessages extends Page
     /** Kirim lokasi GPS petugas. */
     public function sendLocation(float $lat, float $lng): void
     {
+        app(SupportInbox::class)->staff(auth()->user());
+        abort_if($this->owner !== null, 422, 'Lokasi belum tersedia untuk chat akun.');
         if (! $this->thread || abs($lat) > 90 || abs($lng) > 180) {
             return;
         }
@@ -149,24 +183,31 @@ class ManageMessages extends Page
 
     protected function getViewData(): array
     {
+        $inbox = app(SupportInbox::class);
+        $inbox->staff(auth()->user());
+        $inbox->channel($this->channel);
         $threads = $this->threads();
-
-        $active = $this->thread;
-        if (! $active || ! collect($threads)->contains('id', $active)) {
-            // kanal yang dipilih mungkin tersaring; tetap tampilkan bila masih ada pesannya
-            $exists = $active && DB::table('chat_messages')->where('request_id', $active)->exists();
-            $active = $exists ? $active : ($threads[0]->id ?? null);
+        if (! $this->owner && ! $this->thread && $threads !== []) {
+            $first = $threads[0];
+            if ($first->kind === 'account') {
+                $this->owner = $first->user_id;
+                $this->channel = $first->channel;
+            } else {
+                $this->thread = $first->id;
+            }
         }
-
-        // Kanal yang tampil aktif harus sama dengan kanal tujuan kirim (sebelumnya null sebelum diklik).
-        $this->thread = $active;
-
-        return [
-            'threads' => $threads,
-            'active' => $active,
-            'head' => $active ? $this->head($active) : null,
-            'messages' => $active ? $this->messages($active) : [],
-        ];
+        if ($this->owner) {
+            $head = $this->accountHead();
+            $messages = $head ? $this->accountMessages() : [];
+            $inbox->read(auth()->user(), $this->owner, $this->channel, array_column($messages, 'id'));
+            $active = 'account:'.$this->owner.':'.$this->channel;
+        } else {
+            $head = $this->thread ? $this->head($this->thread) : null;
+            $messages = $head ? $this->messages($this->thread) : [];
+            $active = $this->thread ? 'request:'.$this->thread : null;
+            if ($head) $head->label = self::code($head->id);
+        }
+        return compact('threads', 'active', 'head', 'messages');
     }
 
     // ------------------------------------------------------------------ data
@@ -203,7 +244,52 @@ class ManageMessages extends Page
             $sql .= ' AND lm.sender_id <> r.user_id';
         }
 
-        return DB::select($sql . ' ORDER BY lm.created_at DESC, r.id DESC LIMIT 40', $b);
+        $threads = DB::select($sql . ' ORDER BY lm.created_at DESC, r.id DESC LIMIT 100', $b);
+        foreach ($threads as $thread) {
+            $thread->kind = 'request';
+            $thread->key = 'request:'.$thread->id;
+            $thread->label = self::code($thread->id);
+        }
+        foreach (app(SupportInbox::class)->threads(auth()->user(), $this->search) as $thread) {
+            if ($this->tab === 'perlu' && $thread->sender_id != $thread->user_id) continue;
+            if ($this->tab === 'dibalas' && $thread->sender_id == $thread->user_id) continue;
+            $threads[] = (object) [
+                'id' => $thread->user_id, 'user_id' => $thread->user_id,
+                'kind' => 'account', 'key' => 'account:'.$thread->user_id.':'.$thread->channel,
+                'channel' => $thread->channel, 'label' => $thread->channel === 'donor' ? 'Donatur' : 'Penerima',
+                'status' => $thread->channel, 'name' => $thread->name, 'body' => $thread->body,
+                'last_at' => $thread->created_at, 'last_sender' => $thread->sender_id, 'waiting' => $thread->unread,
+            ];
+        }
+        usort($threads, fn ($a, $b) => strcmp($b->last_at, $a->last_at) ?: strcmp($a->key, $b->key));
+        return $threads;
+    }
+
+    private function accountHead(): ?object
+    {
+        if (! app(SupportInbox::class)->query($this->owner, $this->channel)->exists()) return null;
+        $head = DB::table('users as u')->leftJoin('profiles as p', 'p.user_id', '=', 'u.id')
+            ->where('u.id', $this->owner)->select('u.id', 'p.phone as contact_phone', 'p.address as delivery_address')
+            ->selectRaw("COALESCE(NULLIF(p.full_name, ''), u.email) as name")->first();
+        if ($head) {
+            $head->status = $this->channel;
+            $head->label = $this->channel === 'donor' ? 'Donatur' : 'Penerima';
+        }
+        return $head;
+    }
+
+    private function accountMessages(): array
+    {
+        $messages = app(SupportInbox::class)->messages($this->owner, $this->channel);
+        $names = DB::table('users as u')->leftJoin('profiles as p', 'p.user_id', '=', 'u.id')
+            ->whereIn('u.id', $messages->pluck('sender_id'))->select('u.id')
+            ->selectRaw("COALESCE(NULLIF(p.full_name, ''), u.email) as name")->pluck('name', 'id');
+        return $messages->map(fn ($message) => (object) [
+            'id' => $message->id, 'body' => $message->body, 'created_at' => $message->created_at->toIso8601String(),
+            'sender_id' => $message->sender_id, 'staff' => $message->sender_id !== $this->owner,
+            'sender_name' => $names[$message->sender_id] ?? 'Pengguna',
+            'attachment_path' => null, 'latitude' => null, 'longitude' => null,
+        ])->all();
     }
 
     private function head(int $id): ?object
@@ -243,6 +329,8 @@ class ManageMessages extends Page
     public static function statusTag(?string $s): array
     {
         return match ($s) {
+            'donor' => ['Donatur', 'info'],
+            'recipient' => ['Penerima', 'info'],
             'pending' => ['Menunggu', 'warn'],
             'processing' => ['Diproses', 'info'],
             'completed' => ['Selesai', 'ok'],
