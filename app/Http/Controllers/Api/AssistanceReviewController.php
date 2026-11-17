@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\AssistancePolicy;
 use App\Models\AssistanceRequest;
 use App\Models\AssistanceReview;
 use Carbon\Carbon;
@@ -14,9 +15,13 @@ use Illuminate\Validation\ValidationException;
 
 class AssistanceReviewController extends Controller
 {
+    /** Nilai default sama dengan migration assistance_policy, dipakai bila baris kebijakan belum ada. */
+    private const DEFAULT_MAX_REQUEST_COST = 30000;
+
     public function store(Request $request, AssistanceRequest $assistanceRequest): JsonResponse
     {
         abort_unless($request->user()->staff_role === 'operator', 403, 'Hanya Operator dapat memeriksa pengajuan bantuan.');
+        abort_if($request->user()->account_status !== 'active', 403, 'Akun tidak aktif.');
 
         $data = $request->validate([
             'review_type' => ['nullable', Rule::in(['normal', 'quota_exception'])],
@@ -31,8 +36,17 @@ class AssistanceReviewController extends Controller
 
         $type = $data['review_type'] ?? 'normal';
 
-        if ($type === 'quota_exception' && Carbon::createFromFormat('Y-m-d', $data['exception_month'])->day !== 1) {
-            throw ValidationException::withMessages(['exception_month' => 'Bulan pengecualian harus tanggal 1 (contoh 2026-11-01).']);
+        if ($type === 'quota_exception') {
+            $month = Carbon::createFromFormat('Y-m-d', $data['exception_month'], 'Asia/Jakarta')->startOfDay();
+
+            if ($month->day !== 1) {
+                throw ValidationException::withMessages(['exception_month' => 'Bulan pengecualian harus tanggal 1 (contoh 2026-11-01).']);
+            }
+
+            // Pengecualian untuk bulan yang sudah lewat tidak ada gunanya (kuota dihitung per bulan berjalan, zona Asia/Jakarta).
+            if ($month->lt(Carbon::now('Asia/Jakarta')->startOfMonth())) {
+                throw ValidationException::withMessages(['exception_month' => 'Bulan pengecualian tidak boleh bulan yang sudah lewat.']);
+            }
         }
 
         $review = DB::transaction(function () use ($request, $assistanceRequest, $data, $type): AssistanceReview {
@@ -45,6 +59,10 @@ class AssistanceReviewController extends Controller
             } else {
                 // Asumsi: pengecualian kuota boleh selama belum diproses/dibatalkan.
                 abort_unless(in_array($locked->status, ['pending', 'approved', 'rejected'], true), 409, 'Status pengajuan tidak memungkinkan pengecualian kuota.');
+            }
+
+            if ($data['decision'] === 'approved') {
+                $this->guardBudget($locked, (float) $data['approved_budget']);
             }
 
             // Hanya boleh ada satu review aktif per pengajuan (unique index request_one_current_review).
@@ -77,5 +95,26 @@ class AssistanceReviewController extends Controller
         return response()->json(
             $assistanceRequest->reviews()->with('reviewer.profile')->orderByDesc('reviewed_at')->get()
         );
+    }
+
+    /**
+     * Anggaran yang disetujui tidak boleh melewati batas kebijakan,
+     * dan untuk bantuan uang tidak boleh melebihi nominal yang diminta.
+     */
+    private function guardBudget(AssistanceRequest $request, float $budget): void
+    {
+        $maxCost = (float) (AssistancePolicy::query()->whereKey(1)->value('max_request_cost') ?? self::DEFAULT_MAX_REQUEST_COST);
+
+        if (round($budget, 2) > round($maxCost, 2)) {
+            throw ValidationException::withMessages([
+                'approved_budget' => 'Anggaran melebihi batas maksimal per pengajuan (Rp '.number_format($maxCost, 0, ',', '.').').',
+            ]);
+        }
+
+        if ($request->assistance_type === 'money' && round($budget, 2) > round((float) $request->requested_amount, 2)) {
+            throw ValidationException::withMessages([
+                'approved_budget' => 'Anggaran tidak boleh melebihi nominal yang diminta (Rp '.number_format((float) $request->requested_amount, 0, ',', '.').').',
+            ]);
+        }
     }
 }

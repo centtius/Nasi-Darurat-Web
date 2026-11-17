@@ -4,8 +4,10 @@ use App\Http\Controllers\Api\AssistanceRequestController;
 use App\Http\Controllers\Api\AssistanceReviewController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\DonorApplicationController;
+use App\Http\Controllers\Api\IdentityDocumentController;
 use App\Http\Controllers\Api\PaymentDestinationController;
 use App\Http\Controllers\Api\ProfileController;
+use App\Http\Controllers\Api\ChatMessageController;
 use App\Http\Controllers\Api\XenditWebhookController;
 use Illuminate\Support\Facades\Route;
 
@@ -24,7 +26,11 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Profil
     Route::get('profile', [ProfileController::class, 'show']);
-    Route::post('profile', [ProfileController::class, 'update']); // POST karena ada upload avatar (multipart)
+    Route::post('profile', [ProfileController::class, 'update']); // POST karena ada upload avatar
+
+    // KTP milik sendiri (upload multipart, berkas disimpan privat)
+    Route::get('identity-document', [IdentityDocumentController::class, 'show']);
+    Route::post('identity-document', [IdentityDocumentController::class, 'store'])->middleware('throttle:6,1');
 
     // Tujuan pembayaran (rekening/QRIS/e-wallet) untuk donatur
     Route::get('payment-destinations', [PaymentDestinationController::class, 'index']);
@@ -41,12 +47,15 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Permintaan bantuan
     Route::get('assistance-requests', [AssistanceRequestController::class, 'index']);
-    Route::post('assistance-requests', [AssistanceRequestController::class, 'store']);
+    Route::post('assistance-requests', [AssistanceRequestController::class, 'store'])->middleware('throttle:10,1');
     Route::get('assistance-requests/{assistanceRequest}', [AssistanceRequestController::class, 'show']);
-    Route::post('assistance-requests/{assistanceRequest}/cancel', [AssistanceRequestController::class, 'cancel']);
+    Route::post('assistance-requests/{assistanceRequest}/cancel', [AssistanceRequestController::class, 'cancel'])->middleware('throttle:10,1');
 
     Route::get('assistance-requests/{assistanceRequest}/reviews', [AssistanceReviewController::class, 'index']);
-    Route::post('assistance-requests/{assistanceRequest}/reviews', [AssistanceReviewController::class, 'store']);
+    Route::post('assistance-requests/{assistanceRequest}/reviews', [AssistanceReviewController::class, 'store'])->middleware('throttle:30,1');
 
-    // TODO: tambahkan route DonationController (Api) sesuai method yang sudah kamu buat.
+     // Chat per pengajuan
+    Route::get('assistance-requests/{assistanceRequest}/messages', [ChatMessageController::class, 'index']);
+    Route::post('assistance-requests/{assistanceRequest}/messages', [ChatMessageController::class, 'store'])->middleware('throttle:30,1');
+
 });

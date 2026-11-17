@@ -32,6 +32,8 @@ class AssistanceRequestController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        abort_if($request->user()->account_status !== 'active', 403, 'Akun tidak aktif.');
+
         $isMoney = $request->input('assistance_type') === 'money';
 
         $data = $request->validate([
@@ -94,6 +96,7 @@ class AssistanceRequestController extends Controller
 
     public function cancel(Request $request, AssistanceRequest $assistanceRequest): JsonResponse
     {
+        abort_if($request->user()->account_status !== 'active', 403, 'Akun tidak aktif.');
         abort_unless($assistanceRequest->user_id === $request->user()->id, 403, 'Hanya pemilik pengajuan yang dapat membatalkan.');
 
         $data = $request->validate(['cancellation_reason' => ['required', 'string', 'max:1000']]);
