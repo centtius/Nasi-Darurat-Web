@@ -28,7 +28,10 @@ class AuthController extends Controller
 
         $user = User::where('email', $credentials['email'])->first();
 
-        if (! $user || $user->staff_role !== 'super_admin' || $user->account_status !== 'active') {
+        if (! $user
+            || $user->staff_role !== 'super_admin'
+            || $user->account_status !== 'active'
+            || $user->deleted_at !== null) {
             throw ValidationException::withMessages(['email' => 'Email atau password salah.']);
         }
 

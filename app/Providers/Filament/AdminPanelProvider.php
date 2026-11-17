@@ -37,7 +37,7 @@ class AdminPanelProvider extends PanelProvider
             ->default()
             ->id('admin')
             ->path('admin')
-            ->login(Login::class)
+            ->login()
             ->passwordReset()
             ->brandName('Nasi Darurat')
             ->brandLogo(fn () => new HtmlString('
