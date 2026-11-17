@@ -1,4 +1,5 @@
 <x-filament-panels::page>
+    <a href="{{ \App\Filament\Pages\SupportMessages::getUrl() }}" style="color:#00668f;font-weight:700">Buka pesan aplikasi Penerima &amp; Donatur →</a>
     @php
         $md = \App\Filament\Pages\ManageMessages::class;
         $quick = ['Konfirmasi Titik Serah' => 'Mohon konfirmasi titik serah paket di lokasi Anda.', 'Hubungi Ranger' => 'Kami hubungkan Anda dengan ranger lapangan terdekat.', 'Permintaan Tambahan' => 'Apakah ada kebutuhan tambahan yang perlu kami siapkan?'];

@@ -27,6 +27,14 @@ Route::post('webhook/xendit', [XenditWebhookController::class, 'handle']);
 Route::post('webhooks/xendit', [XenditWebhookController::class, 'handle']);
 
 Route::middleware(['auth:sanctum', 'active'])->group(function () {
+    Route::get('notifications', [\App\Http\Controllers\Api\SupportChatController::class, 'notifications']);
+    Route::get('support-chat/{channel}', [\App\Http\Controllers\Api\SupportChatController::class, 'index']);
+    Route::post('support-chat/{channel}', [\App\Http\Controllers\Api\SupportChatController::class, 'store'])->middleware('throttle:30,1');
+    Route::post('support-chat/{channel}/read', [\App\Http\Controllers\Api\SupportChatController::class, 'markRead']);
+    Route::get('support-inbox', [\App\Http\Controllers\Api\SupportChatController::class, 'threads']);
+    Route::get('support-inbox/{owner}/{channel}', [\App\Http\Controllers\Api\SupportChatController::class, 'staffIndex'])->whereNumber('owner');
+    Route::post('support-inbox/{owner}/{channel}', [\App\Http\Controllers\Api\SupportChatController::class, 'staffStore'])->whereNumber('owner')->middleware('throttle:30,1');
+    Route::post('support-inbox/{owner}/{channel}/read', [\App\Http\Controllers\Api\SupportChatController::class, 'staffRead'])->whereNumber('owner');
     Route::get('me', [AuthController::class, 'me']);
     Route::post('logout', [AuthController::class, 'logout']);
     Route::get('auth/me', [AuthController::class, 'me']);

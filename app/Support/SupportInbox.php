@@ -1,0 +1,92 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\SupportMessage;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+class SupportInbox
+{
+    public function staff(User $user): void
+    {
+        abort_unless(in_array($user->staff_role, ['operator', 'super_admin'], true)
+            && $user->account_status === 'active' && ! $user->trashed(), 403);
+    }
+
+    public function channel(string $channel): void
+    {
+        abort_unless(in_array($channel, ['recipient', 'donor'], true), 404);
+    }
+
+    public function query(int $owner, string $channel): Builder
+    {
+        $this->channel($channel);
+        return SupportMessage::where('user_id', $owner)->where('channel', $channel);
+    }
+
+    public function messages(int $owner, string $channel, ?int $before = null): Collection
+    {
+        return $this->query($owner, $channel)->when($before, fn ($q) => $q->where('id', '<', $before))
+            ->orderByDesc('id')->limit(100)->get()->reverse()->values();
+    }
+
+    public function send(User $sender, int $owner, string $channel, string $body, ?string $clientId = null): SupportMessage
+    {
+        $this->channel($channel);
+        if ($sender->id !== $owner) {
+            $this->staff($sender);
+            abort_unless($this->query($owner, $channel)->exists(), 404);
+        } elseif ($channel === 'donor') {
+            abort_unless($sender->isDonor(), 403, 'Akses Donatur belum disetujui.');
+        }
+        $body = trim($body);
+        if ($body === '' || mb_strlen($body) > 2000) {
+            throw ValidationException::withMessages(['body' => 'Isi pesan wajib diisi, maksimal 2000 karakter.']);
+        }
+        if ($clientId) {
+            $existing = SupportMessage::where('sender_id', $sender->id)->where('client_id', $clientId)->first();
+            if ($existing) {
+                abort_unless($existing->user_id === $owner && $existing->channel === $channel && $existing->body === $body, 409);
+                return $existing;
+            }
+        }
+        $attributes = [
+            'user_id' => $owner, 'channel' => $channel, 'sender_id' => $sender->id,
+            'body' => $body, 'client_id' => $clientId,
+        ];
+        $message = $clientId
+            ? SupportMessage::firstOrCreate(['sender_id' => $sender->id, 'client_id' => $clientId], $attributes)
+            : SupportMessage::create($attributes);
+        abort_unless($message->user_id === $owner && $message->channel === $channel && $message->body === $body, 409);
+        return $message;
+    }
+
+    public function read(User $reader, int $owner, string $channel, array $ids): void
+    {
+        if ($reader->id !== $owner) $this->staff($reader);
+        $this->query($owner, $channel)->whereIn('id', $ids)->whereNull('read_at')
+            ->when($reader->id === $owner, fn ($q) => $q->where('sender_id', '<>', $owner),
+                fn ($q) => $q->where('sender_id', $owner))
+            ->update(['read_at' => now()]);
+    }
+
+    public function threads(User $staff, string $search = ''): Collection
+    {
+        $this->staff($staff);
+        $latest = DB::table('support_messages')->selectRaw('MAX(id) as id')->groupBy('user_id', 'channel');
+        return DB::table('support_messages as m')->joinSub($latest, 'latest', 'm.id', '=', 'latest.id')
+            ->join('users as u', 'u.id', '=', 'm.user_id')->leftJoin('profiles as p', 'p.user_id', '=', 'u.id')
+            ->select('m.id', 'm.user_id', 'm.channel', 'm.body', 'm.created_at')
+            ->selectRaw("COALESCE(NULLIF(p.full_name, ''), u.email) as name")
+            ->selectRaw('(SELECT COUNT(*) FROM support_messages unread WHERE unread.user_id = m.user_id AND unread.channel = m.channel AND unread.sender_id = m.user_id AND unread.read_at IS NULL) as unread')
+            ->when(trim($search) !== '', function ($q) use ($search): void {
+                $q->where(function ($q) use ($search): void {
+                    $q->where('p.full_name', 'ilike', '%'.trim($search).'%')->orWhere('u.email', 'ilike', '%'.trim($search).'%');
+                });
+            })->orderByDesc('m.id')->limit(100)->get();
+    }
+}
