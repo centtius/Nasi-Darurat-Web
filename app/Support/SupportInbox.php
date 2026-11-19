@@ -58,20 +58,26 @@ class SupportInbox
             'user_id' => $owner, 'channel' => $channel, 'sender_id' => $sender->id,
             'body' => $body, 'client_id' => $clientId,
         ];
+        return DB::transaction(function () use ($clientId, $sender, $attributes, $owner, $channel, $body) {
         $message = $clientId
             ? SupportMessage::firstOrCreate(['sender_id' => $sender->id, 'client_id' => $clientId], $attributes)
             : SupportMessage::create($attributes);
         abort_unless($message->user_id === $owner && $message->channel === $channel && $message->body === $body, 409);
+        if ($message->wasRecentlyCreated) app(FirebaseRelay::class)->record($owner, $sender->id, $channel, 'support:'.$message->id);
         return $message;
+        });
     }
 
     public function read(User $reader, int $owner, string $channel, array $ids): void
     {
         if ($reader->id !== $owner) $this->staff($reader);
-        $this->query($owner, $channel)->whereIn('id', $ids)->whereNull('read_at')
+        DB::transaction(function () use ($reader, $owner, $channel, $ids) {
+        $changed = $this->query($owner, $channel)->whereIn('id', $ids)->whereNull('read_at')
             ->when($reader->id === $owner, fn ($q) => $q->where('sender_id', '<>', $owner),
                 fn ($q) => $q->where('sender_id', $owner))
             ->update(['read_at' => now()]);
+        if ($changed) app(FirebaseRelay::class)->record($owner, $reader->id, $channel, 'read:'.\Illuminate\Support\Str::uuid(), false);
+        });
     }
 
     public function threads(User $staff, string $search = ''): Collection

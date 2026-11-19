@@ -38,6 +38,7 @@ class AssistanceRequestController extends Controller
 
         $data = $request->validate([
             'assistance_type' => ['required', Rule::in(['money', 'food', 'staples'])],
+            'aid_category' => ['nullable', Rule::in(['food_funds', 'staples', 'medicine'])],
             'need_description' => ['required', 'string', 'max:2000'],
             'reason' => ['required', 'string', 'max:2000'],
             'recipient_name' => ['required', 'string', 'max:150'],
@@ -67,6 +68,7 @@ class AssistanceRequestController extends Controller
         $assistance = AssistanceRequest::forceCreate([
             'user_id' => $request->user()->id,
             'assistance_type' => $data['assistance_type'],
+            'aid_category' => $data['aid_category'] ?? null,
             'need_description' => $data['need_description'],
             'reason' => $data['reason'],
             'recipient_name' => $data['recipient_name'],

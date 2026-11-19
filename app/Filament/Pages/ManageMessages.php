@@ -28,6 +28,12 @@ class ManageMessages extends Page
     protected static bool $shouldRegisterNavigation = false;
     protected static ?string $title = 'Pesan';
 
+    #[\Livewire\Attributes\On('chat-updated')]
+    public function realtimeRefresh(): void
+    {
+        app(SupportInbox::class)->staff(auth()->user());
+    }
+
     #[Url(as: 'q')]
     public string $search = '';
 
@@ -110,7 +116,7 @@ class ManageMessages extends Page
             return;
         }
 
-        DB::table('chat_messages')->insert([
+        $this->insertChatMessage([
             'request_id' => $this->thread,
             'sender_id'  => auth()->id(),
             'body'       => $body,
@@ -145,7 +151,7 @@ class ManageMessages extends Page
 
         $path = $this->photo->store('chat', 'public');
 
-        DB::table('chat_messages')->insert([
+        $this->insertChatMessage([
             'request_id'      => $this->thread,
             'sender_id'       => auth()->id(),
             'body'            => mb_substr(trim($this->draft), 0, 2000) ?: 'Foto',
@@ -170,7 +176,7 @@ class ManageMessages extends Page
             return;
         }
 
-        DB::table('chat_messages')->insert([
+        $this->insertChatMessage([
             'request_id' => $this->thread,
             'sender_id'  => auth()->id(),
             'body'       => 'Lokasi dibagikan',
@@ -179,6 +185,15 @@ class ManageMessages extends Page
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+    }
+
+    private function insertChatMessage(array $data): void
+    {
+        DB::transaction(function () use ($data) {
+            $id = DB::table('chat_messages')->insertGetId($data);
+            $owner = DB::table('assistance_requests')->where('id', $data['request_id'])->value('user_id');
+            app(\App\Support\FirebaseRelay::class)->record($owner, $data['sender_id'], 'recipient', 'request-chat:'.$id);
+        });
     }
 
     protected function getViewData(): array

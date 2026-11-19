@@ -29,6 +29,7 @@ class ProfileController extends Controller
         $data = $request->validate([
             'full_name' => ['required', 'string', 'max:150'],
             'phone' => ['required', 'string', 'max:30', 'regex:/^[0-9+\-\s()]+$/'],
+            'address' => ['sometimes', 'string', 'min:10', 'max:1000'],
             'avatar' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
         ]);
 
@@ -36,6 +37,7 @@ class ProfileController extends Controller
         $attributes = [
             'full_name' => $data['full_name'],
             'phone' => $data['phone'],
+            ...(array_key_exists('address', $data) ? ['address' => $data['address']] : []),
         ];
 
         if ($request->hasFile('avatar')) {
@@ -60,6 +62,7 @@ class ProfileController extends Controller
             'email' => $user->email,
             'full_name' => $profile?->full_name,
             'phone' => $profile?->phone,
+            'address' => $profile?->address,
             'avatar_url' => $profile?->avatar_path
                 ? Storage::disk('public')->url($profile->avatar_path)
                 : null,

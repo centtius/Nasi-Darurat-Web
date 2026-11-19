@@ -27,6 +27,9 @@ Route::post('webhook/xendit', [XenditWebhookController::class, 'handle']);
 Route::post('webhooks/xendit', [XenditWebhookController::class, 'handle']);
 
 Route::middleware(['auth:sanctum', 'active'])->group(function () {
+    Route::post('firebase/session', [\App\Http\Controllers\Api\FirebaseController::class, 'session'])->middleware('throttle:30,1');
+    Route::post('firebase/device', [\App\Http\Controllers\Api\FirebaseController::class, 'device'])->middleware('throttle:30,1');
+    Route::get('assistance-policy', fn () => ['data' => \App\Models\AssistancePolicy::findOrFail(1)->only(['monthly_request_limit', 'max_request_cost'])]);
     Route::get('notifications', [\App\Http\Controllers\Api\SupportChatController::class, 'notifications']);
     Route::get('support-chat/{channel}', [\App\Http\Controllers\Api\SupportChatController::class, 'index']);
     Route::post('support-chat/{channel}', [\App\Http\Controllers\Api\SupportChatController::class, 'store'])->middleware('throttle:30,1');

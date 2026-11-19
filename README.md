@@ -1,5 +1,7 @@
 # Nasi Darurat
 
+Pembaruan tim: [langkah setelah pull, migrasi, database bersama, dan Firebase](SETELAH-PULL.md).
+
 Platform koordinasi donasi dan logistik bantuan darurat, dibangun dengan **Laravel** dan **PostgreSQL**.
 
 ## Status

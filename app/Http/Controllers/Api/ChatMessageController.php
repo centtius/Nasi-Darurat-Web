@@ -74,11 +74,15 @@ class ChatMessageController extends Controller
         $body = trim($data['body']);
         abort_if($body === '', 422, 'Pesan tidak boleh kosong.');
 
+        $message = \Illuminate\Support\Facades\DB::transaction(function () use ($assistanceRequest, $user, $body) {
         $message = ChatMessage::forceCreate([
             'request_id' => $assistanceRequest->id,
             'sender_id' => $user->id,
             'body' => $body,
         ]);
+        app(\App\Support\FirebaseRelay::class)->record($assistanceRequest->user_id, $user->id, 'recipient', 'request-chat:'.$message->id);
+        return $message;
+        });
 
         $message->load(['sender:id,staff_role', 'sender.profile:user_id,full_name']);
 

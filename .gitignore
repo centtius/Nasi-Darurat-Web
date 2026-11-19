@@ -34,3 +34,5 @@ Thumbs.db
 !/bootstrap/cache/.gitignore
 /storage/framework/testing/
 /public/vendor/livewire/
+*service-account*.json
+/firebase/private/

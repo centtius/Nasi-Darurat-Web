@@ -29,6 +29,11 @@ Route::prefix('admin')->name('admin.')->group(function () {
         ->middleware(['guest', 'throttle:5,1'])->name('login.submit');
 
     Route::middleware(['auth', 'active', 'staff.role:super_admin'])->group(function () {
+        Route::post('firebase/session', [\App\Http\Controllers\Api\FirebaseController::class, 'session']);
+        Route::post('firebase/device', [\App\Http\Controllers\Api\FirebaseController::class, 'device']);
+        Route::get('firebase/inbox', function (Request $request, \App\Support\SupportInbox $inbox) {
+            return ['unread' => $inbox->threads($request->user())->sum('unread')];
+        });
         // Bookmarks for the former separate inbox open the single Pesan page.
         Route::get('pesan-aplikasi', function (Request $request) {
             $query = $request->validate(['owner' => ['nullable', 'integer', 'min:1'], 'channel' => ['nullable', 'in:recipient,donor']]);
