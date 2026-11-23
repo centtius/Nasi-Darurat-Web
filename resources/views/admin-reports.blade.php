@@ -107,7 +107,7 @@
 
     </style>
 
-    <div class="us rp" wire:loading.attr="aria-busy">
+    <div class="us rp" wire:poll.5s.visible wire:loading.attr="aria-busy">
         <section class="us-sec" aria-label="Filter periode laporan">
             <form wire:submit="applyFilters" class="rp-filters">
                 <div class="rp-field"><label for="report-from">Tanggal mulai</label><input class="us-in" type="date" id="report-from" wire:model="draftFrom" min="2000-01-01" max="2100-12-31" required>@error('draftFrom')<span class="rp-error" role="alert">{{ $message }}</span>@enderror</div>

@@ -56,7 +56,7 @@
         .us-modal .foot { display: flex; gap: .5rem; margin-top: 1.25rem; justify-content: flex-end; flex-wrap: wrap; }
     </style>
 
-    <div class="us">
+    <div class="us" wire:poll.5s.visible>
     @if (! $isDetail)
         {{-- ============================ DAFTAR ============================ --}}
         <div class="dn-cards">

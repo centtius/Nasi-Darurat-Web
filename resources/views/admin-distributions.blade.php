@@ -95,7 +95,7 @@
         @media (max-width:560px) { .ds-cards { grid-template-columns:1fr; } }
     </style>
 
-    <div class="ds ds-stack">
+    <div class="ds ds-stack" wire:poll.5s.visible>
         {{-- Kartu ringkasan --}}
         <div class="ds-cards">
             <div class="ds-card">

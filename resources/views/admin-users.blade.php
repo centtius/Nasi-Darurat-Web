@@ -133,7 +133,7 @@
         @media (prefers-reduced-motion: reduce) { .us-card { transition: none; } .us-card:hover { transform: none; } }
     </style>
 
-    <div class="us">
+    <div class="us" wire:poll.5s.visible>
     @if (! $isDetail)
         {{-- ============================ DAFTAR ============================ --}}
         <div class="us-cards">

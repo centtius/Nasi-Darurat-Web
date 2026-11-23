@@ -141,7 +141,7 @@
         @media (prefers-reduced-motion: reduce) { .ndd-card { transition: none; } .ndd-card:hover { transform: none; } }
     </style>
 
-    <div class="ndd" wire:poll.60s>
+    <div class="ndd" wire:poll.5s.visible>
         <div class="ndd-bar">
             <h2 class="ndd-sec">Ringkasan</h2>
             <div class="ndd-sync">Sinkron {{ now('Asia/Jakarta')->format('H:i') }} WIB</div>
