@@ -180,9 +180,7 @@ class ReportsTest extends TestCase
 
     public function test_report_is_not_available_to_operator(): void
     {
-        $user = $this->admin();
-        $user->staff_role = 'operator';
-        $this->actingAs($user);
+        $this->actingAs(User::factory()->create());
         Livewire::test(Reports::class)->assertForbidden();
     }
 
@@ -190,7 +188,7 @@ class ReportsTest extends TestCase
     {
         $this->actingAs($this->admin());
         $component = Livewire::test(Reports::class, ['from' => '2026-10-01', 'until' => '2026-10-31']);
-        auth()->user()->staff_role = 'operator';
+        auth()->user()->staff_role = null;
         $component->call('exportCsv')->assertForbidden();
     }
 

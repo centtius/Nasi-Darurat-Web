@@ -3,7 +3,9 @@
 namespace Tests\Feature;
 
 use App\Models\Profile;
+use App\Models\DonorApplication;
 use App\Models\User;
+use App\Services\DonorApplicationReviewService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -33,13 +35,11 @@ class AdminApiIntegrationTest extends TestCase
         $this->assertSame(3, DB::table('information_schema.table_constraints')->where('constraint_schema', 'public')->where('table_name', 'admin_case_actions')->where('constraint_type', 'FOREIGN KEY')->count());
     }
 
-    public function test_mobile_users_and_operators_cannot_enter_super_admin_panel(): void
+    public function test_mobile_users_cannot_enter_admin_web_and_super_admin_cannot_use_mobile_api(): void
     {
-        foreach ([null, 'operator'] as $role) {
-            $user = User::factory()->create();
-            $user->forceFill(['staff_role' => $role])->save();
-            $this->actingAs($user, 'web')->get('/admin')->assertForbidden();
-        }
+        $this->actingAs(User::factory()->create(), 'web')->get('/admin')->assertForbidden();
+        Sanctum::actingAs($this->admin());
+        $this->getJson('/api/me')->assertForbidden();
     }
 
     public function test_api_registration_appears_on_web_without_removing_existing_accounts_or_identity_files(): void
@@ -65,19 +65,22 @@ class AdminApiIntegrationTest extends TestCase
         $this->actingAs($this->admin(), 'web')->get('/admin/manajemen-pengguna')->assertOk()->assertSee('Akun Lama Uji')->assertSee('Akun Baru Integrasi');
     }
 
-    public function test_operator_approved_mobile_donor_is_visible_in_existing_web_donor_management(): void
+    public function test_web_super_admin_approval_switches_the_mobile_account_to_donor(): void
     {
         $donor = User::factory()->create();
         Profile::create(['user_id' => $donor->id, 'full_name' => 'Donatur Integrasi Uji', 'phone' => '0800000003']);
         Sanctum::actingAs($donor);
         $id = $this->postJson('/api/donor-applications', ['donor_terms_accepted' => true])->assertCreated()->assertJsonPath('status', 'pending')->json('id');
         $this->getJson('/api/me')->assertOk()->assertJsonPath('donor_enabled', false)->assertJsonPath('donor_application.status', 'pending');
-        $operator = User::factory()->create();
-        $operator->forceFill(['staff_role' => 'operator'])->save();
-        Sanctum::actingAs($operator);
-        $this->postJson('/api/operator/donor-applications/'.$id.'/review', ['decision' => 'approved'])->assertOk();
+        $admin = $this->admin();
+        app(DonorApplicationReviewService::class)->review(
+            DonorApplication::findOrFail($id),
+            $admin,
+            'approved',
+            null,
+        );
         Sanctum::actingAs($donor);
-        $this->getJson('/api/me')->assertOk()->assertJsonPath('donor_enabled', true)->assertJsonPath('donor_application.status', 'approved');
+        $this->getJson('/api/me')->assertOk()->assertJsonPath('app_role', 'donor')->assertJsonPath('donor_enabled', true)->assertJsonPath('donor_application.status', 'approved');
         $this->app['auth']->forgetGuards();
         $this->app['auth']->shouldUse('web');
         $this->actingAs($this->admin(), 'web')->get('/admin/manajemen-donatur')->assertOk()->assertSee('Donatur Integrasi Uji');

@@ -16,7 +16,7 @@ class SupportChatController extends Controller
 
     public function store(Request $request, SupportInbox $inbox, string $channel)
     {
-        abort_if(in_array($request->user()->staff_role, ['operator', 'super_admin'], true), 403);
+        abort_if($request->user()->staff_role !== null, 403);
         return $this->send($request, $inbox, $request->user()->id, $channel);
     }
 
@@ -75,7 +75,7 @@ class SupportChatController extends Controller
         return [
             'unread_count' => (clone $query)->whereNull('read_at')->count(),
             'data' => $query->orderByDesc('id')->limit(100)->get()->map(fn ($m) => [
-                'id' => (string) $m->id, 'title' => 'Pesan baru dari Operator', 'body' => $m->body,
+                'id' => (string) $m->id, 'title' => 'Pesan baru dari Super Admin', 'body' => $m->body,
                 'channel' => $m->channel, 'read' => $m->read_at !== null,
                 'created_at' => $m->created_at->toIso8601String(),
             ]),

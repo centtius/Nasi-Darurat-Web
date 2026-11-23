@@ -11,7 +11,7 @@ use Illuminate\Http\Request;
 class ChatMessageController extends Controller
 {
     /**
-     * Chat per pengajuan bantuan: hanya pemilik pengajuan dan Operator yang boleh ikut.
+     * Chat per pengajuan bantuan: hanya pemilik pengajuan dan Super Admin yang boleh ikut.
      *
      * Parameter query:
      *  - limit      : 1-100 (default 50)
@@ -33,7 +33,7 @@ class ChatMessageController extends Controller
 
         $query = ChatMessage::query()
             ->where('request_id', $assistanceRequest->id)
-            ->with(['sender:id,staff_role', 'sender.profile:user_id,full_name']);
+            ->with(['sender:id,app_role', 'sender.profile:user_id,full_name']);
 
         if (isset($params['after_id'])) {
             $messages = $query->where('id', '>', $params['after_id'])
@@ -84,7 +84,7 @@ class ChatMessageController extends Controller
         return $message;
         });
 
-        $message->load(['sender:id,staff_role', 'sender.profile:user_id,full_name']);
+        $message->load(['sender:id,app_role', 'sender.profile:user_id,full_name']);
 
         return response()->json(['data' => $this->transform($message, $user->id)], 201);
     }
@@ -98,22 +98,23 @@ class ChatMessageController extends Controller
 
         abort_if($assistanceRequest->deleted_at !== null, 404);
 
-        $isParticipant = $assistanceRequest->user_id === $user->id || $user->staff_role === 'operator';
-
-        abort_unless($isParticipant, 404);
+        abort_unless(
+            $assistanceRequest->user_id === $user->id
+                && $user->staff_role === null
+                && $user->app_role === 'recipient',
+            404
+        );
     }
 
     private function transform(ChatMessage $m, int $viewerId): array
     {
-        $isStaff = $m->sender?->staff_role === 'operator';
-
         return [
             'id' => $m->id,
             'body' => $m->body,
             'sent_at' => $m->created_at,
             'is_mine' => $m->sender_id === $viewerId,
-            'sender_role' => $isStaff ? 'operator' : 'user',
-            'sender_name' => $m->sender?->profile?->full_name ?? ($isStaff ? 'Operator' : 'Pengguna'),
+            'sender_role' => 'user',
+            'sender_name' => $m->sender?->profile?->full_name ?? 'Pengguna',
         ];
     }
 }

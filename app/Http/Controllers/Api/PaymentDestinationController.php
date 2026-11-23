@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\PaymentDestination;
+use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Storage;
 
@@ -13,8 +14,9 @@ class PaymentDestinationController extends Controller
      * Daftar tujuan pembayaran aktif untuk donatur.
      * Opsional: ?channel=bank_transfer|qris|e_wallet
      */
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
+        $this->assertDonor($request);
         $channel = request()->query('channel');
 
         $destinations = PaymentDestination::query()
@@ -31,13 +33,19 @@ class PaymentDestinationController extends Controller
         return response()->json(['data' => $destinations]);
     }
 
-    public function show(int $id): JsonResponse
+    public function show(Request $request, int $id): JsonResponse
     {
+        $this->assertDonor($request);
         $destination = PaymentDestination::query()
             ->where('is_active', true)
             ->findOrFail($id);
 
         return response()->json(['data' => $this->transform($destination)]);
+    }
+
+    private function assertDonor(Request $request): void
+    {
+        abort_unless($request->user()->isDonor(), 403, 'Fitur ini hanya tersedia untuk role Donatur yang disetujui.');
     }
 
     private function transform(PaymentDestination $d): array

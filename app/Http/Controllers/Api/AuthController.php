@@ -28,7 +28,7 @@ class AuthController extends Controller
             'ktp'=>['required','file','mimes:jpg,jpeg,png,webp','max:5120'],
             'nik'=>['required','regex:/^[0-9]{16}$/'],
             'terms_accepted'=>['required','accepted'],
-            'staff_role'=>['prohibited'], 'account_status'=>['prohibited'], 'role'=>['prohibited'],
+            'staff_role'=>['prohibited'], 'account_status'=>['prohibited'], 'role'=>['prohibited'], 'app_role'=>['prohibited'],
             'device_name'=>['nullable','string','max:100'],
         ], [
             'address.required'=>'Alamat wajib diisi.',
@@ -61,7 +61,7 @@ class AuthController extends Controller
             throw ValidationException::withMessages(['email'=>'Email atau password salah.']);
         }
         abort_unless($user->account_status === 'active', 403, 'Akun sedang dinonaktifkan.');
-        abort_if($user->staff_role === 'super_admin', 403, 'Super Admin menggunakan login web.');
+        abort_if($user->staff_role !== null, 403, 'Akun admin menggunakan login web.');
         return response()->json(['user'=>$this->userData($user), 'token'=>$user->createToken($data['device_name'] ?? 'mobile', ['mobile'], now()->addDays(30))->plainTextToken]);
     }
     public function me(Request $request): JsonResponse { return response()->json($this->userData($request->user())); }
@@ -76,7 +76,7 @@ class AuthController extends Controller
             ->orderByDesc('submitted_at')->first();
         return [
             'id'=>$user->id, 'email'=>$user->email, 'profile'=>$user->profile,
-            'staff_role'=>$user->staff_role, 'donor_enabled'=>$user->isDonor(),
+            'staff_role'=>$user->staff_role, 'app_role'=>$user->app_role, 'donor_enabled'=>$user->isDonor(),
             'identity_uploaded'=>$user->identityDocument()->exists(),
             'donor_application'=>$application?->only(['id','status','submitted_at','reviewed_at','review_note']),
         ];

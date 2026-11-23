@@ -54,21 +54,21 @@ class MergedApiCompatibilityTest extends TestCase
         $this->getJson('/api/assistance-requests/'.$foreign)->assertForbidden();
         $this->getJson('/api/assistance-requests/'.$foreign.'/messages')->assertNotFound();
         $this->postJson('/api/assistance-requests/'.$foreign.'/messages', ['body' => 'Tidak boleh'])->assertNotFound();
-        $this->postJson('/api/assistance-requests/'.$own.'/reviews', ['decision' => 'approved', 'approved_budget' => 30000])->assertForbidden();
+        $this->postJson('/api/assistance-requests/'.$own.'/reviews', ['decision' => 'approved', 'approved_budget' => 30000])->assertNotFound();
     }
 
-    public function test_owner_and_operator_can_exchange_chat_for_one_request(): void
+    public function test_only_the_recipient_can_exchange_chat_for_a_request(): void
     {
         $owner = User::factory()->create();
         $id = $this->requestFor($owner, 'Permintaan untuk uji percakapan');
         $this->postJson('/api/assistance-requests/'.$id.'/messages', ['body' => 'Pesan pemilik'])
             ->assertCreated()->assertJsonPath('data.is_mine', true);
-        $operator = User::factory()->create(['staff_role' => 'operator']);
-        Sanctum::actingAs($operator);
-        $this->postJson('/api/assistance-requests/'.$id.'/messages', ['body' => 'Balasan Operator'])
-            ->assertCreated()->assertJsonPath('data.sender_role', 'operator');
+        $otherRecipient = User::factory()->create();
+        Sanctum::actingAs($otherRecipient);
+        $this->postJson('/api/assistance-requests/'.$id.'/messages', ['body' => 'Pesan bukan milik'])
+            ->assertNotFound();
         Sanctum::actingAs($owner);
-        $this->getJson('/api/assistance-requests/'.$id.'/messages')->assertOk()->assertJsonCount(2, 'data');
+        $this->getJson('/api/assistance-requests/'.$id.'/messages')->assertOk()->assertJsonCount(1, 'data');
     }
 
     public function test_private_new_endpoints_require_authentication(): void
@@ -80,7 +80,22 @@ class MergedApiCompatibilityTest extends TestCase
 
     public function test_payment_destinations_endpoint_has_its_required_model(): void
     {
-        Sanctum::actingAs(User::factory()->create());
+        $recipient = User::factory()->create();
+        Sanctum::actingAs($recipient);
+        $this->getJson('/api/payment-destinations')->assertForbidden();
+
+        $admin = User::factory()->create(['staff_role' => 'super_admin']);
+        DB::table('donor_applications')->insert([
+            'user_id' => $recipient->id,
+            'status' => 'approved',
+            'submitted_at' => now(),
+            'reviewed_by' => $admin->id,
+            'reviewed_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $recipient->forceFill(['app_role' => 'donor'])->save();
+        Sanctum::actingAs($recipient);
         $this->getJson('/api/payment-destinations')->assertOk()->assertJsonStructure(['data']);
     }
 }

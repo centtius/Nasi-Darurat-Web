@@ -17,9 +17,8 @@ API berikut menggunakan token Sanctum dan akun aktif:
 | `GET/POST /api/support-chat/{channel}` | Chat akun sendiri; channel `recipient` atau `donor` |
 | `POST /api/support-chat/{channel}/read` | Tandai ID pesan masuk milik sendiri sebagai dibaca |
 | `GET /api/notifications?channel=recipient` | Balasan petugas dan jumlah belum dibaca; donor memakai `channel=donor` |
-| `GET /api/support-inbox` | Daftar percakapan untuk Operator/Super Admin |
-| `GET/POST /api/support-inbox/{owner}/{channel}` | Baca/balas akun tujuan, khusus petugas |
-| `POST /api/support-inbox/{owner}/{channel}/read` | Petugas menandai pesan pengguna sebagai dibaca |
+
+Semua pengelolaan kotak masuk dan balasan petugas dilakukan di halaman web **Pesan** oleh Super Admin. Akun staf ditolak middleware dari seluruh API APK.
 
 Kirim JSON `{"body":"Pesan","client_id":"UUID-opsional"}`. Identitas pengirim selalu ditentukan dari sesi, bukan parameter klien. `client_id` mencegah pesan ganda ketika respons hilang dan klien mengulang. ID yang sama dengan isi/kanal berbeda ditolak. Ruang Donatur baru bisa dikirimi pesan oleh akun Donatur yang disetujui.
 

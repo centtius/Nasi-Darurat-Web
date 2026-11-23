@@ -1,6 +1,7 @@
 <?php
 
 use App\Filament\Pages\ManageMessages;
+use App\Filament\Pages\Settings;
 use Illuminate\Http\Request;
 use App\Filament\Resources\DonationResource;
 use App\Filament\Resources\IdentityDocumentResource;
@@ -10,7 +11,6 @@ use App\Http\Controllers\Web\AuthController;
 use App\Http\Controllers\Web\DonationController;
 use App\Http\Controllers\Web\IdentityDocumentController;
 use App\Http\Controllers\Web\UserController;
-use App\Models\AssistancePolicy;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', fn () => redirect('/admin'));
@@ -47,7 +47,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('donations/{donation}/proof', [DonationController::class, 'proof'])->name('donations.proof');
         Route::post('donations/{donation}/review', [DonationController::class, 'review'])->name('donations.review');
 
-        Route::get('assistance-policy', fn () => response()->json(['data' => AssistancePolicy::findOrFail(1)]))->name('assistance-policy.edit');
+        Route::get('assistance-policy', fn () => redirect(Settings::getUrl()))->name('assistance-policy.edit');
         Route::put('assistance-policy', [AssistancePolicyController::class, 'update'])->name('assistance-policy.update');
 
         Route::middleware('throttle:60,1')->group(function () {

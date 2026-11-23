@@ -13,7 +13,7 @@ class SupportInbox
 {
     public function staff(User $user): void
     {
-        abort_unless(in_array($user->staff_role, ['operator', 'super_admin'], true)
+        abort_unless($user->staff_role === 'super_admin'
             && $user->account_status === 'active' && ! $user->trashed(), 403);
     }
 

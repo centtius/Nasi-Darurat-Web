@@ -72,6 +72,11 @@ class ReviewQuotaLimit extends Page
                WHERE r.request_id = w.id AND r.is_current
                  AND r.review_type = 'quota_exception' AND r.exception_month = ?
            )
+           AND NOT EXISTS (
+               SELECT 1 FROM assistance_reviews r
+               WHERE r.request_id = w.id AND r.is_current
+                 AND r.review_type = 'normal' AND r.decision = 'approved'
+           )
          ORDER BY w.created_at ASC, w.id ASC",
         [$userId, OA::now()->startOfMonth()->toDateString()]
     );
@@ -97,10 +102,7 @@ class ReviewQuotaLimit extends Page
 
         $month = OA::now()->startOfMonth();
         $limit = OA::monthlyLimit();
-        $used = (int) DB::selectOne(
-            'SELECT COUNT(*) AS c FROM assistance_requests WHERE user_id = ? AND deleted_at IS NULL AND quota_month = ?',
-            [$id, $month->toDateString()]
-        )->c;
+        $used = app(AssistanceQuota::class)->reserved($id, $month);
 
         $waiting = $this->waitingRequests($id);
         $target = $waiting[0] ?? null;
@@ -160,10 +162,10 @@ class ReviewQuotaLimit extends Page
             'cards'   => [
                 ['label' => 'Alamat Pengiriman', 'value' => $address, 'big' => false],
                 ['label' => 'Kontak', 'value' => $u->phone ?: '—', 'big' => true],
-                ['label' => 'Pemakaian Kuota Bulan Ini', 'value' => "{$used} dari {$limit}", 'big' => true, 'sub' => $used >= $limit ? 'Jatah reguler habis' : 'Sisa ' . ($limit - $used)],
+                ['label' => 'Kuota Terpakai/Terpesan Bulan Ini', 'value' => "{$used} dari {$limit}", 'big' => true, 'sub' => $used >= $limit ? 'Jatah reguler habis' : 'Sisa ' . ($limit - $used)],
                 ['label' => 'Pemeriksaan Terakhir', 'big' => true,
                     'value' => $review ? ($review->decision === 'approved' ? 'Disetujui' : 'Ditolak') : 'Belum diperiksa',
-                    'sub'   => $review ? (($review->review_type === 'quota_exception' ? 'Super Admin: ' : 'Operator: ') . ($review->full_name ?? '—')) : 'Menunggu keputusan'],
+                    'sub'   => $review ? ('Super Admin: ' . ($review->full_name ?? '—')) : 'Menunggu keputusan'],
             ],
             'rows'    => array_map(function ($r) use ($target) {
                 [$label, $tone] = OA::status($r->status);
@@ -226,58 +228,15 @@ class ReviewQuotaLimit extends Page
             return;
         }
 
-        $done = DB::transaction(function () use ($target, $decision, $note, $actor) {
-            $req = DB::selectOne(
-                "SELECT id, user_id, status FROM assistance_requests
-                 WHERE id = ? AND deleted_at IS NULL FOR UPDATE",
-                [$target->id]
-            );
-            if (! $req || ! in_array($req->status, ['pending', 'approved'], true)) {
-                return false;
-            }
-
-            $policy = DB::selectOne('SELECT max_request_cost FROM assistance_policy WHERE id = 1');
-            $cap = (float) ($policy->max_request_cost ?? 0);
-
-            $prev = DB::selectOne('SELECT decision, approved_budget FROM assistance_reviews WHERE request_id = ? AND is_current', [$req->id]);
-            DB::update('UPDATE assistance_reviews SET is_current = false, updated_at = now() WHERE request_id = ? AND is_current', [$req->id]);
-
-            $budget = null;
-            if ($decision === 'approved') {
-                $budget = ($prev && $prev->decision === 'approved' && $prev->approved_budget)
-                    ? min((float) $prev->approved_budget, $cap) : $cap;
-            }
-
-            DB::insert(
-                "INSERT INTO assistance_reviews
-                    (request_id, review_type, decision, exception_month, is_current, approved_budget, reviewed_by, review_note, reviewed_at, created_at, updated_at)
-                 VALUES (?, 'quota_exception', ?, ?, true, ?, ?, ?, now(), now(), now())",
-                [$req->id, $decision, OA::now()->startOfMonth()->toDateString(), $budget, $actor, $note]
-            );
-
-            DB::update('UPDATE assistance_requests SET status = ?, updated_at = now() WHERE id = ?', [$decision === 'approved' ? 'approved' : 'rejected', $req->id]);
-
-            DB::insert(
-                "INSERT INTO notifications (user_id, type, title, body, data, created_at, updated_at)
-                 VALUES (?, 'assistance.quota_exception', ?, ?, CAST(? AS jsonb), now(), now())",
-                [
-                    $req->user_id,
-                    $decision === 'approved' ? 'Pengajuan tambahan disetujui' : 'Pengajuan tambahan ditolak',
-                    $decision === 'approved'
-                        ? 'Pengajuan bantuan tambahanmu disetujui sebagai pengecualian kuota bulan ini.'
-                        : 'Pengajuan bantuan tambahanmu tidak dapat disetujui karena melebihi kuota bulanan.',
-                    json_encode(['request_id' => (int) $req->id]),
-                ]
-            );
-
-            return true;
-        });
-
-        if (! $done) {
-            $this->notify('Status pengajuan sudah berubah. Muat ulang halaman.', 'warning');
-
-            return;
-        }
+        $request = AssistanceRequest::active()->findOrFail($target->id);
+        app(AssistanceReviewService::class)->review(
+            $request,
+            auth()->user(),
+            'quota_exception',
+            $decision,
+            null,
+            $note,
+        );
 
         $this->note = '';
         $this->notify($decision === 'approved' ? 'Pengecualian kuota disetujui.' : 'Permintaan tambahan ditolak.');

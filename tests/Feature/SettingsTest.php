@@ -49,6 +49,20 @@ class SettingsTest extends TestCase
             $table->boolean('incoming_message')->default(true);
             $table->timestamps();
         });
+        Schema::create('assistance_policy', function (Blueprint $table): void {
+            $table->smallInteger('id')->primary()->default(1);
+            $table->integer('monthly_request_limit')->default(3);
+            $table->decimal('max_request_cost', 14, 2)->default(30000);
+            $table->unsignedBigInteger('updated_by')->nullable();
+            $table->timestamps();
+        });
+        DB::table('assistance_policy')->insert([
+            'id' => 1,
+            'monthly_request_limit' => 3,
+            'max_request_cost' => 30000,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
 
         Filament::setCurrentPanel(Filament::getPanel('admin'));
     }
@@ -137,11 +151,31 @@ class SettingsTest extends TestCase
             ->assertSet('incomingMessage', false);
     }
 
+    public function test_super_admin_can_update_the_shared_assistance_policy(): void
+    {
+        $admin = $this->admin();
+        $this->actingAs($admin);
+
+        Livewire::test(Settings::class)
+            ->assertSet('monthlyRequestLimit', 3)
+            ->set('monthlyRequestLimit', 4)
+            ->set('maxRequestCost', '45000.00')
+            ->call('saveAssistancePolicy')
+            ->assertHasNoErrors();
+
+        $this->assertDatabaseHas('assistance_policy', [
+            'id' => 1,
+            'monthly_request_limit' => 4,
+            'max_request_cost' => '45000.00',
+            'updated_by' => $admin->id,
+        ]);
+    }
+
     public function test_non_super_admin_cannot_access_settings(): void
     {
-        $operator = $this->admin();
-        $operator->forceFill(['staff_role' => 'operator'])->save();
-        $this->actingAs($operator);
+        $recipient = User::query()->create(['email' => 'recipient@example.test', 'password' => 'password-lama']);
+        $recipient->profile()->create(['full_name' => 'Penerima', 'phone' => '0800000000']);
+        $this->actingAs($recipient);
 
         Livewire::test(Settings::class)->assertForbidden();
     }

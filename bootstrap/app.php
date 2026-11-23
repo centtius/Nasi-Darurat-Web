@@ -15,6 +15,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
         $middleware->trustProxies(at: '*');
         $middleware->alias([
             'active' => \App\Http\Middleware\EnsureActiveAccount::class,
+            'mobile.account' => \App\Http\Middleware\EnsureMobileAccount::class,
             'super.admin' => \App\Http\Middleware\EnsureSuperAdmin::class,
             'staff.role' => \App\Http\Middleware\EnsureStaffRole::class,
         ]);

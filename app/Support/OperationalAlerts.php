@@ -61,12 +61,28 @@ class OperationalAlerts
     public static function quotaUsers(): array
     {
         $month = self::now()->startOfMonth()->toDateString();
+        $monthStart = self::now()->startOfMonth();
+        $nextMonth = $monthStart->copy()->addMonth();
 
         return DB::select(
             "SELECT u.user_id, u.used
              FROM (
-                 SELECT user_id, COUNT(*) AS used FROM assistance_requests
-                 WHERE deleted_at IS NULL AND quota_month = ?
+                 SELECT user_id, COUNT(*) AS used
+                 FROM (
+                     SELECT user_id, id FROM assistance_requests
+                     WHERE deleted_at IS NULL AND quota_month = ?
+                     UNION ALL
+                     SELECT ar.user_id, ar.id
+                     FROM assistance_requests ar
+                     WHERE ar.deleted_at IS NULL AND ar.quota_month IS NULL AND ar.status = 'approved'
+                       AND EXISTS (
+                           SELECT 1 FROM assistance_reviews r
+                           WHERE r.request_id = ar.id AND r.is_current
+                             AND r.review_type = 'normal' AND r.decision = 'approved'
+                             AND r.reviewed_at >= CAST(? AS timestamptz)
+                             AND r.reviewed_at < CAST(? AS timestamptz)
+                       )
+                 ) allocations
                  GROUP BY user_id HAVING COUNT(*) >= ?
              ) u
              WHERE EXISTS (
@@ -78,9 +94,14 @@ class OperationalAlerts
                        WHERE r.request_id = w.id AND r.is_current
                          AND r.review_type = 'quota_exception' AND r.exception_month = ?
                    )
+                   AND NOT EXISTS (
+                       SELECT 1 FROM assistance_reviews r
+                       WHERE r.request_id = w.id AND r.is_current
+                         AND r.review_type = 'normal' AND r.decision = 'approved'
+                   )
              )
              ORDER BY u.used DESC, u.user_id",
-            [$month, self::monthlyLimit(), $month]
+            [$month, $monthStart->toIso8601String(), $nextMonth->toIso8601String(), self::monthlyLimit(), $month]
         );
     }
 

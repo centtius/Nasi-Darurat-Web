@@ -166,6 +166,30 @@
                     </form>
                 </section>
 
+                <section class="nds-card" aria-labelledby="assistance-policy-title">
+                    <div class="nds-head">
+                        <div class="nds-title">
+                            <span class="nds-title-icon yellow"><x-filament::icon icon="heroicon-o-adjustments-horizontal" /></span>
+                            <div><h2 id="assistance-policy-title">Aturan Kuota Bantuan</h2><p class="nds-sub">Batas berlaku untuk pengajuan baru dari APK dan pemeriksaan admin.</p></div>
+                        </div>
+                    </div>
+                    <form wire:submit="saveAssistancePolicy">
+                        <div class="nds-fields">
+                            <div class="nds-field">
+                                <label for="monthly-request-limit">Maksimal permintaan per penerima per bulan</label>
+                                <input id="monthly-request-limit" type="number" min="1" max="100" step="1" wire:model="monthlyRequestLimit">
+                                @error('monthlyRequestLimit')<span class="nds-error">{{ $message }}</span>@enderror
+                            </div>
+                            <div class="nds-field">
+                                <label for="max-request-cost">Maksimal anggaran per permintaan (Rp)</label>
+                                <input id="max-request-cost" type="number" min="1" step="0.01" wire:model="maxRequestCost">
+                                @error('maxRequestCost')<span class="nds-error">{{ $message }}</span>@enderror
+                            </div>
+                        </div>
+                        <div class="nds-actions"><button type="submit" class="nds-btn primary" wire:loading.attr="disabled" wire:target="saveAssistancePolicy"><x-filament::icon icon="heroicon-o-check" /> Simpan Aturan</button></div>
+                    </form>
+                </section>
+
                 <section class="nds-card" aria-labelledby="system-title">
                     <div class="nds-head">
                         <div class="nds-title">

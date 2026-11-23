@@ -1,13 +1,13 @@
 <?php
 
 use App\Http\Controllers\Api\AssistanceRequestController;
-use App\Http\Controllers\Api\AssistanceReviewController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\DonorApplicationController;
 use App\Http\Controllers\Api\IdentityDocumentController;
 use App\Http\Controllers\Api\PaymentDestinationController;
 use App\Http\Controllers\Api\ProfileController;
 use App\Http\Controllers\Api\ChatMessageController;
+use App\Http\Controllers\Api\RoleController;
 use App\Http\Controllers\Api\XenditWebhookController;
 use App\Http\Controllers\Api\DonationController;
 use Illuminate\Support\Facades\Route;
@@ -26,7 +26,7 @@ Route::middleware('throttle:10,1')->group(function () {
 Route::post('webhook/xendit', [XenditWebhookController::class, 'handle']);
 Route::post('webhooks/xendit', [XenditWebhookController::class, 'handle']);
 
-Route::middleware(['auth:sanctum', 'active'])->group(function () {
+Route::middleware(['auth:sanctum', 'active', 'mobile.account'])->group(function () {
     Route::post('firebase/session', [\App\Http\Controllers\Api\FirebaseController::class, 'session'])->middleware('throttle:30,1');
     Route::post('firebase/device', [\App\Http\Controllers\Api\FirebaseController::class, 'device'])->middleware('throttle:30,1');
     Route::get('assistance-policy', fn () => ['data' => \App\Models\AssistancePolicy::findOrFail(1)->only(['monthly_request_limit', 'max_request_cost'])]);
@@ -42,8 +42,8 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::post('logout', [AuthController::class, 'logout']);
     Route::get('auth/me', [AuthController::class, 'me']);
     Route::post('auth/logout', [AuthController::class, 'logout']);
+    Route::post('role', [RoleController::class, 'update'])->middleware('throttle:10,1');
 
-    Route::post('operator/donor-applications/{application}/review', [DonorApplicationController::class, 'review'])->whereNumber('application')->middleware('throttle:6,1');
     Route::get('donations', [DonationController::class, 'index']);
     Route::get('donations/summary', [DonationController::class, 'summary']);
     Route::post('donations/money', [DonationController::class, 'storeMoney']);
@@ -67,8 +67,6 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::get('donor-applications/{id}', [DonorApplicationController::class, 'show'])->whereNumber('id');
     Route::middleware('throttle:6,1')->group(function () {
         Route::post('donor-applications', [DonorApplicationController::class, 'store']);
-        Route::post('donor-applications/{application}/review', [DonorApplicationController::class, 'review'])
-            ->whereNumber('application');
     });
 
     // Permintaan bantuan
@@ -76,9 +74,6 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::post('assistance-requests', [AssistanceRequestController::class, 'store'])->middleware('throttle:10,1');
     Route::get('assistance-requests/{assistanceRequest}', [AssistanceRequestController::class, 'show']);
     Route::post('assistance-requests/{assistanceRequest}/cancel', [AssistanceRequestController::class, 'cancel'])->middleware('throttle:10,1');
-
-    Route::get('assistance-requests/{assistanceRequest}/reviews', [AssistanceReviewController::class, 'index']);
-    Route::post('assistance-requests/{assistanceRequest}/reviews', [AssistanceReviewController::class, 'store'])->middleware('throttle:30,1');
 
      // Chat per pengajuan
     Route::get('assistance-requests/{assistanceRequest}/messages', [ChatMessageController::class, 'index']);

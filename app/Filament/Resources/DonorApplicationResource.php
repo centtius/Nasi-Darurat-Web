@@ -3,15 +3,15 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\DonorApplicationResource\Pages;
-use App\Filament\Resources\DonorApplicationResource\RelationManagers;
 use App\Models\DonorApplication;
 use Filament\Forms;
 use Filament\Forms\Form;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\SoftDeletingScope;
+use App\Services\DonorApplicationReviewService;
+use Illuminate\Database\Eloquent\Model;
 
 class DonorApplicationResource extends Resource
 {
@@ -22,6 +22,16 @@ class DonorApplicationResource extends Resource
     protected static ?int $navigationSort = 1;
     protected static ?string $modelLabel = 'Pendaftaran Donatur';
     protected static ?string $pluralModelLabel = 'Pendaftaran Donatur';
+
+    public static function canCreate(): bool
+    {
+        return false;
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return false;
+    }
 
     public static function form(Form $form): Form
     {
@@ -48,40 +58,65 @@ class DonorApplicationResource extends Resource
     {
         return $table
             ->columns([
-                Tables\Columns\TextColumn::make('user_id')
-                    ->numeric()
+                Tables\Columns\TextColumn::make('user.profile.full_name')
+                    ->label('Nama Pendaftar')
+                    ->searchable()
                     ->sortable(),
-                Tables\Columns\TextColumn::make('status')
+                Tables\Columns\TextColumn::make('user.email')
+                    ->label('Email')
                     ->searchable(),
+                Tables\Columns\TextColumn::make('status')
+                    ->label('Status')
+                    ->badge()
+                    ->color(fn (string $state): string => match ($state) {
+                        'pending' => 'warning',
+                        'approved' => 'success',
+                        'rejected' => 'danger',
+                        default => 'gray',
+                    }),
                 Tables\Columns\TextColumn::make('submitted_at')
+                    ->label('Diajukan')
                     ->dateTime()
-                    ->sortable(),
-                Tables\Columns\TextColumn::make('reviewed_by')
-                    ->numeric()
                     ->sortable(),
                 Tables\Columns\TextColumn::make('reviewed_at')
+                    ->label('Ditinjau')
                     ->dateTime()
                     ->sortable(),
-                Tables\Columns\TextColumn::make('created_at')
-                    ->dateTime()
-                    ->sortable()
-                    ->toggleable(isToggledHiddenByDefault: true),
-                Tables\Columns\TextColumn::make('updated_at')
-                    ->dateTime()
-                    ->sortable()
-                    ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
-                //
+                Tables\Filters\SelectFilter::make('status')
+                    ->label('Status')
+                    ->options(['pending' => 'Menunggu', 'approved' => 'Disetujui', 'rejected' => 'Ditolak']),
             ])
             ->actions([
-                Tables\Actions\EditAction::make(),
+                Tables\Actions\Action::make('review')
+                    ->label('Tinjau')
+                    ->icon('heroicon-o-check-circle')
+                    ->visible(fn (DonorApplication $record): bool => $record->status === 'pending')
+                    ->form([
+                        Forms\Components\Select::make('decision')
+                            ->label('Keputusan')
+                            ->options(['approved' => 'Setujui sebagai Donatur', 'rejected' => 'Tolak'])
+                            ->live()
+                            ->required(),
+                        Forms\Components\Textarea::make('review_note')
+                            ->label('Catatan')
+                            ->maxLength(2000)
+                            ->visible(fn (Forms\Get $get): bool => $get('decision') === 'rejected')
+                            ->required(fn (Forms\Get $get): bool => $get('decision') === 'rejected'),
+                    ])
+                    ->action(function (DonorApplication $record, array $data): void {
+                        app(DonorApplicationReviewService::class)->review(
+                            $record,
+                            auth()->user(),
+                            $data['decision'],
+                            $data['review_note'] ?? null,
+                        );
+
+                        Notification::make()->title('Pendaftaran Donatur telah ditinjau.')->success()->send();
+                    }),
             ])
-            ->bulkActions([
-                Tables\Actions\BulkActionGroup::make([
-                    Tables\Actions\DeleteBulkAction::make(),
-                ]),
-            ]);
+            ->bulkActions([]);
     }
 
     public static function getRelations(): array
@@ -95,8 +130,6 @@ class DonorApplicationResource extends Resource
     {
         return [
             'index' => Pages\ListDonorApplications::route('/'),
-            'create' => Pages\CreateDonorApplication::route('/create'),
-            'edit' => Pages\EditDonorApplication::route('/{record}/edit'),
         ];
     }
 }

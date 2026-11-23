@@ -30,12 +30,21 @@ Jika policy PowerShell komputer menolak script, tim bisa menjalankan PHP langsun
 | POST | /api/login | email dan password; device_name opsional |
 | GET | /api/me | Profil sendiri, donor_enabled, identity_uploaded dan ringkasan donor_application |
 | POST | /api/logout | Mencabut token perangkat |
+| GET | /api/assistance-policy | APK membaca batas kuota dan anggaran aktif |
+| POST | /api/assistance-requests | Penerima mengirim permintaan bantuan |
+| GET | /api/assistance-requests | Penerima melihat permintaannya sendiri |
 | POST | /api/donor-applications | Mengajukan Donatur pada akun yang sama, donor_terms_accepted=true |
-| POST | /api/operator/donor-applications/{id}/review | Operator mengirim decision approved/rejected dan review_note |
 
 Register menggunakan multipart/form-data agar file KTP ikut terkirim. Ukuran unggah awal maksimal 5 MiB, format JPEG/PNG/WebP; ini pilihan teknis implementasi awal. Endpoint berlogin menerima header `Authorization: Bearer TOKEN` dan `Accept: application/json`. Simpan token di penyimpanan aman aplikasi, jangan ditempel ke screenshot publik.
 
-Status Donatur pending menunggu pemeriksaan Operator, lalu approved membuka fitur Donatur. Penolakan harus disertai alasan dan dapat diajukan ulang. Register tidak menerima role, staff_role atau account_status. Super Admin akan memakai autentikasi session web pada tahap dashboard, bukan token APK.
+Semua akun APK mulai sebagai Penerima. Status Donatur pending menunggu pemeriksaan Super Admin melalui web, lalu approved membuka fitur Donatur pada akun yang sama. Penolakan harus disertai alasan dan dapat diajukan ulang. Endpoint `POST /api/role` digunakan untuk berpindah Penerima/Donatur jika pengajuan sudah disetujui. Register tidak menerima app_role, staff_role atau account_status. Super Admin hanya mengelola data melalui sesi web, bukan token APK. Web dan API memakai database yang sama; data dari APK dapat ditinjau dan dikelola melalui panel admin. Biteship merupakan layanan pengiriman eksternal, bukan role driver backend.
+
+## Kuota dan hak review permintaan bantuan
+
+- Super Admin mengatur batas permintaan per penerima dan maksimal anggaran pada **Admin → Pengaturan → Aturan Kuota Bantuan**. APK membaca nilai aktif melalui `GET /api/assistance-policy`.
+- Super Admin meninjau seluruh permintaan bantuan melalui web. Persetujuan reguler memesan slot kuota bulanan agar beberapa keputusan bersamaan tidak melewati batas.
+- Pengajuan tambahan setelah kuota habis ditampilkan pada kartu **Tinjau Kuota** di Dashboard dan detail Permintaan Bantuan. Super Admin dapat menyetujui atau menolak pengecualian; catatan keputusan tersimpan dan statusnya terlihat di detail pengajuan APK.
+- API APK tidak menyediakan endpoint review; seluruh keputusan bantuan dibuat melalui web Super Admin.
 
 ## Menyiapkan komputer teman
 

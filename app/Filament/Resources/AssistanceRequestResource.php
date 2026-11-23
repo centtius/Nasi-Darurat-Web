@@ -151,7 +151,13 @@ class AssistanceRequestResource extends Resource
                         ->whereIn('user_id', array_map(fn ($r) => (int) $r->user_id, OA::quotaUsers()))
                         ->whereIn('status', ['pending', 'approved'])
                         ->whereNull('quota_month')
-                        ->whereNull('cancelled_at')),
+                        ->whereNull('cancelled_at')
+                        ->whereNotExists(fn ($review) => $review->selectRaw('1')
+                            ->from('assistance_reviews as reserved_review')
+                            ->whereColumn('reserved_review.request_id', 'assistance_requests.id')
+                            ->where('reserved_review.is_current', true)
+                            ->where('reserved_review.review_type', 'normal')
+                            ->where('reserved_review.decision', 'approved'))),
             ])
             ->actions([
                 Tables\Actions\ViewAction::make()->label('Detail'),

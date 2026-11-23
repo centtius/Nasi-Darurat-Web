@@ -79,9 +79,9 @@ class DatabaseFoundationTest extends TestCase
     public function test_reviews_keep_history_but_only_one_current_decision(): void
     {
         $user = User::factory()->create();
-        $operator = User::factory()->create();
+        $admin = User::factory()->create(['staff_role' => 'super_admin']);
         $id = DB::table('assistance_requests')->insertGetId($this->cashRequest($user->id));
-        $data = ['request_id'=>$id, 'review_type'=>'normal', 'decision'=>'approved', 'approved_budget'=>30000, 'reviewed_by'=>$operator->id, 'reviewed_at'=>now(), 'created_at'=>now(), 'updated_at'=>now()];
+        $data = ['request_id'=>$id, 'review_type'=>'normal', 'decision'=>'approved', 'approved_budget'=>30000, 'reviewed_by'=>$admin->id, 'reviewed_at'=>now(), 'created_at'=>now(), 'updated_at'=>now()];
         DB::table('assistance_reviews')->insert($data + ['is_current'=>false]);
         DB::table('assistance_reviews')->insert($data);
         $this->assertSame(2, DB::table('assistance_reviews')->where('request_id', $id)->count());

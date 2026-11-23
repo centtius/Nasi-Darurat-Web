@@ -32,7 +32,7 @@ Tidak menggunakan migrate:fresh, migrate:refresh, DROP, TRUNCATE atau seeder pem
 
 ## Pengujian
 
-21 tes PHPUnit lulus, 154 assertions, pada PostgreSQL uji terpisah. Termasuk validasi register/KTP/persetujuan, token, blokir akun, persetujuan Donatur Operator, akses panel Super Admin, render dashboard/manajemen, akun API terlihat di Web dan pelestarian akun/berkas identitas uji lama. Tes menggunakan transaksi rollback dan storage palsu.
+21 tes PHPUnit lulus, 154 assertions, pada PostgreSQL uji terpisah. Hasil ini mencakup validasi register/KTP/persetujuan, token, blokir akun, persetujuan Donatur oleh Super Admin, akses panel Super Admin, render dashboard/manajemen, akun API terlihat di Web dan pelestarian akun/berkas identitas uji lama. Tes menggunakan transaksi rollback dan storage palsu; tes tersebut mendahului perubahan role terbaru.
 
 Login Super Admin juga diperiksa melalui browser pada salinan integrasi lokal. Statistik nol karena database uji baru. Database teman dan server produksi belum diuji atau diubah.
 
@@ -42,6 +42,6 @@ Integrasi ini menyatukan API akun dengan Web yang ada, bukan menyelesaikan selur
 
 Ketidakcocokan lama antara ReviewUserReport yang menulis case_type user_report dan CHECK admin_case_actions yang belum mengizinkannya masih perlu perbaikan terpisah. Integrasi ini tidak mengedit migration yang sudah pernah dipakai atau menghapus data untuk menyelesaikannya.
 
-Form CRUD generik Donatur/User masih perlu pemeriksaan lanjutan sesuai role dan aturan model. Persetujuan Donatur melalui API tetap hanya Operator. Jangan membuka mass assignment global untuk memperbaiki form.
+Form CRUD generik Donatur/User masih perlu pemeriksaan lanjutan sesuai role dan aturan model. Review admin hanya dilakukan oleh Super Admin melalui web; API APK tidak menyediakan endpoint review. Jangan membuka mass assignment global untuk memperbaiki form.
 
 Repo Backend tetap menjadi sumber versi API akun yang diambil. Pengembangan berikutnya perlu menentukan sumber runtime dan sinkronisasi kode bersama agar dua salinan API tidak berkembang berbeda.

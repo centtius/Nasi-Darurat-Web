@@ -15,6 +15,7 @@ class AssistanceRequestController extends Controller
 
     public function index(Request $request): JsonResponse
     {
+        $this->assertRecipient($request);
         $request->validate(['status' => ['nullable', Rule::in(self::STATUSES)]]);
 
         $query = AssistanceRequest::active()
@@ -22,10 +23,7 @@ class AssistanceRequestController extends Controller
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->input('status')))
             ->orderByDesc('created_at');
 
-        // Operator melihat semua pengajuan, pengguna lain hanya miliknya sendiri.
-        if ($request->user()->staff_role !== 'operator') {
-            $query->where('user_id', $request->user()->id);
-        }
+        $query->where('user_id', $request->user()->id);
 
         return response()->json($query->paginate(20));
     }
@@ -33,6 +31,7 @@ class AssistanceRequestController extends Controller
     public function store(Request $request): JsonResponse
     {
         abort_if($request->user()->account_status !== 'active', 403, 'Akun tidak aktif.');
+        $this->assertRecipient($request);
 
         $isMoney = $request->input('assistance_type') === 'money';
 
@@ -99,6 +98,7 @@ class AssistanceRequestController extends Controller
     public function cancel(Request $request, AssistanceRequest $assistanceRequest): JsonResponse
     {
         abort_if($request->user()->account_status !== 'active', 403, 'Akun tidak aktif.');
+        $this->assertRecipient($request);
         abort_unless($assistanceRequest->user_id === $request->user()->id, 403, 'Hanya pemilik pengajuan yang dapat membatalkan.');
 
         $data = $request->validate(['cancellation_reason' => ['required', 'string', 'max:1000']]);
@@ -125,10 +125,16 @@ class AssistanceRequestController extends Controller
     {
         abort_if($assistanceRequest->deleted_at !== null, 404);
 
+        $this->assertRecipient($request);
+        abort_unless($assistanceRequest->user_id === $request->user()->id, 403, 'Tidak berhak melihat pengajuan ini.');
+    }
+
+    private function assertRecipient(Request $request): void
+    {
         abort_unless(
-            $assistanceRequest->user_id === $request->user()->id || $request->user()->staff_role === 'operator',
+            $request->user()->staff_role === null && $request->user()->app_role === 'recipient',
             403,
-            'Tidak berhak melihat pengajuan ini.'
+            'Fitur ini hanya tersedia untuk role Penerima.'
         );
     }
 }

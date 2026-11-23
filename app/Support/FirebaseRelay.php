@@ -13,7 +13,7 @@ class FirebaseRelay
     public function record(int $owner, int $sender, string $channel, string $eventKey, bool $notify = true): void
     {
         if (! config('firebase.enabled')) return;
-        $staff = User::whereIn('staff_role', ['operator', 'super_admin'])->where('account_status', 'active')->pluck('id')->all();
+        $staff = User::where('staff_role', 'super_admin')->where('account_status', 'active')->pluck('id')->all();
         foreach (array_unique([$owner, ...$staff]) as $target) {
             $id = (string) Str::uuid();
             $created = DB::table('firebase_deliveries')->insertOrIgnore([

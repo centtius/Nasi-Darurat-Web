@@ -3,12 +3,14 @@
 namespace App\Filament\Pages;
 
 use App\Models\AdminNotificationPreference;
+use App\Models\AssistancePolicy;
 use App\Models\User;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 
@@ -46,11 +48,16 @@ class Settings extends Page
 
     public bool $incomingMessage = true;
 
+    public int $monthlyRequestLimit = 3;
+
+    public string $maxRequestCost = '30000.00';
+
     public function mount(): void
     {
         $this->guard();
         $this->loadProfile();
         $this->loadPreferences();
+        $this->loadAssistancePolicy();
     }
 
     public static function canAccess(): bool
@@ -170,6 +177,49 @@ class Settings extends Page
         $this->notify('Preferensi notifikasi berhasil disimpan.');
     }
 
+    public function saveAssistancePolicy(): void
+    {
+        $admin = $this->guard();
+        $this->maxRequestCost = trim($this->maxRequestCost);
+
+        $data = $this->validate([
+            'monthlyRequestLimit' => ['required', 'integer', 'min:1', 'max:100'],
+            'maxRequestCost' => ['required', 'numeric', 'min:1', 'max:999999999999.99', 'decimal:0,2'],
+        ], [
+            'monthlyRequestLimit.min' => 'Batas permintaan per bulan minimal 1.',
+            'monthlyRequestLimit.max' => 'Batas permintaan per bulan maksimal 100.',
+            'maxRequestCost.min' => 'Biaya maksimal permintaan harus lebih dari 0.',
+            'maxRequestCost.decimal' => 'Biaya maksimal permintaan hanya boleh sampai 2 angka desimal.',
+        ]);
+
+        DB::transaction(function () use ($admin, $data): void {
+            $policy = AssistancePolicy::query()->firstOrCreate(
+                ['id' => 1],
+                ['monthly_request_limit' => 3, 'max_request_cost' => 30000]
+            );
+            $policy = AssistancePolicy::query()->lockForUpdate()->findOrFail(1);
+            $before = $policy->only(['monthly_request_limit', 'max_request_cost']);
+
+            $policy->forceFill([
+                'monthly_request_limit' => $data['monthlyRequestLimit'],
+                'max_request_cost' => $data['maxRequestCost'],
+                'updated_by' => $admin->id,
+            ])->save();
+
+            Log::info('assistance_policy_updated', [
+                'staff_user_id' => $admin->id,
+                'before' => $before,
+                'after' => [
+                    'monthly_request_limit' => (int) $data['monthlyRequestLimit'],
+                    'max_request_cost' => $data['maxRequestCost'],
+                ],
+                'ip' => request()->ip(),
+            ]);
+        });
+
+        $this->notify('Aturan bantuan berhasil disimpan.');
+    }
+
     protected function getViewData(): array
     {
         $user = $this->guard()->loadMissing('profile');
@@ -226,6 +276,17 @@ class Settings extends Page
         $this->assistanceRequest = $preference->assistance_request;
         $this->aidDistribution = $preference->aid_distribution;
         $this->incomingMessage = $preference->incoming_message;
+    }
+
+    private function loadAssistancePolicy(): void
+    {
+        $policy = AssistancePolicy::query()->firstOrCreate(
+            ['id' => 1],
+            ['monthly_request_limit' => 3, 'max_request_cost' => 30000]
+        );
+
+        $this->monthlyRequestLimit = (int) $policy->monthly_request_limit;
+        $this->maxRequestCost = (string) $policy->max_request_cost;
     }
 
     private function guard(): User

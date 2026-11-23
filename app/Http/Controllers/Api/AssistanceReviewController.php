@@ -97,10 +97,6 @@ class AssistanceReviewController extends Controller
         );
     }
 
-    /**
-     * Anggaran yang disetujui tidak boleh melewati batas kebijakan,
-     * dan untuk bantuan uang tidak boleh melebihi nominal yang diminta.
-     */
     private function guardBudget(AssistanceRequest $request, float $budget): void
     {
         $maxCost = (float) (AssistancePolicy::query()->whereKey(1)->value('max_request_cost') ?? self::DEFAULT_MAX_REQUEST_COST);

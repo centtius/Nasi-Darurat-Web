@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Support\OperationalAlerts as OA;
 use App\Support\ReviewPageHelpers;
+use App\Filament\Resources\DonorApplicationResource;
 use Filament\Pages\Page;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\DB;
@@ -103,11 +104,16 @@ SQL;
         }
 
         return [
-        Action::make('export')
-            ->label('Ekspor Data')
-            ->icon('heroicon-o-arrow-down-tray')
-            ->color('gray')
-            ->action(fn () => $this->export()),
+            Action::make('applications')
+                ->label('Tinjau Pendaftar')
+                ->icon('heroicon-o-clipboard-document-check')
+                ->color('warning')
+                ->url(fn (): string => DonorApplicationResource::getUrl('index')),
+            Action::make('export')
+                ->label('Ekspor Data')
+                ->icon('heroicon-o-arrow-down-tray')
+                ->color('gray')
+                ->action(fn () => $this->export()),
         ];
     }
 

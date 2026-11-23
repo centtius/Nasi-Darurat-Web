@@ -52,7 +52,8 @@ class User extends Authenticatable implements FilamentUser, HasName
 
     public function isDonor(): bool
     {
-        return $this->account_status === 'active'
+        return $this->app_role === 'donor'
+            && $this->account_status === 'active'
             && DonorApplication::where('user_id', $this->id)
                 ->where('status', 'approved')
                 ->exists();

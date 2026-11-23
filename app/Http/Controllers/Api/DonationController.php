@@ -164,12 +164,7 @@ class DonationController extends Controller
 
     private function assertDonor(Request $request): void
     {
-        $approved = DB::table('donor_applications')
-            ->where('user_id', $request->user()->id)
-            ->where('status', 'approved')
-            ->exists();
-
-        abort_unless($approved, 403, 'Akun belum disetujui sebagai donatur.');
+        abort_unless($request->user()->isDonor(), 403, 'Pilih role Donatur dengan pendaftaran yang sudah disetujui.');
     }
 
     /** Uang: hanya yang invoice-nya terbentuk. Bahan pangan: semua. */

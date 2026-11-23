@@ -92,7 +92,7 @@ class FirebaseIntegrationTest extends TestCase
 
     public function test_delivery_retries_without_losing_message_and_contains_no_private_body(): void
     {
-        $owner = User::factory()->create(); $staff = User::factory()->create(['staff_role' => 'operator']);
+        $owner = User::factory()->create(); $staff = User::factory()->create(['staff_role' => 'super_admin']);
         DB::table('firebase_devices')->insert(['user_id' => $owner->id, 'target_hash' => hash('sha256', 'test-fid-target'), 'target_encrypted' => Crypt::encryptString('test-fid-target'), 'platform' => 'android', 'last_seen_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
         $inbox = app(SupportInbox::class);
         $inbox->send($owner, $owner->id, 'recipient', 'Pertanyaan');

@@ -67,19 +67,20 @@ class SupportChatTest extends TestCase
             ->assertCreated()->assertJsonPath('data.sender_id', (string) $other->id)->assertJsonPath('data.sender_role', 'user');
     }
 
-    public function test_donor_access_and_channel_separation_and_operator_reply(): void
+    public function test_donor_access_and_channel_separation_with_web_admin_reply(): void
     {
         $owner = User::factory()->create();
         Sanctum::actingAs($owner);
         $this->postJson('/api/support-chat/donor', ['body' => 'Donatur belum disetujui'])->assertForbidden();
-        $operator = User::factory()->create(['staff_role' => 'operator']);
-        DB::table('donor_applications')->insert(['user_id' => $owner->id, 'status' => 'approved', 'submitted_at' => now(), 'reviewed_by' => $operator->id, 'reviewed_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+        $admin = User::factory()->create(['staff_role' => 'super_admin']);
+        DB::table('donor_applications')->insert(['user_id' => $owner->id, 'status' => 'approved', 'submitted_at' => now(), 'reviewed_by' => $admin->id, 'reviewed_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+        $owner->forceFill(['app_role' => 'donor'])->save();
         $this->postJson('/api/support-chat/donor', ['body' => 'Pertanyaan donasi'])->assertCreated();
         $this->getJson('/api/support-chat/recipient')->assertJsonCount(0, 'data');
-        Sanctum::actingAs($operator);
-        $this->getJson('/api/support-inbox')->assertOk()->assertJsonFragment(['user_id' => $owner->id, 'channel' => 'donor']);
-        $this->postJson('/api/support-inbox/'.$owner->id.'/donor', ['body' => 'Bantuan untuk donasi'])->assertCreated()->assertJsonPath('data.sender_role', 'admin');
-        $this->postJson('/api/support-inbox/'.$owner->id.'/recipient', ['body' => 'Tidak ada kanal'])->assertNotFound();
+        $this->actingAs($admin, 'web');
+        Livewire::test(ManageMessages::class)->call('selectConversation', $owner->id, 'donor')
+            ->assertSee('Pertanyaan donasi')->set('draft', 'Bantuan untuk donasi')
+            ->call('send')->assertHasNoErrors()->assertSee('Bantuan untuk donasi');
     }
 
     public function test_retries_are_idempotent_and_message_validation_is_enforced(): void

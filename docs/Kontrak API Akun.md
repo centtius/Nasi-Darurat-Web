@@ -18,9 +18,9 @@ Versi kode 27 Oktober 2026. Semua path di bawah memakai prefix `/api` dan header
 | terms_accepted | Wajib diterima; multipart gunakan `1` |
 | device_name | Opsional, maksimal 100 karakter |
 
-`role`, `staff_role` dan `account_status` tidak boleh dipilih melalui register publik. KTP disimpan di disk privat. Validasi format NIK tidak membuktikan keaslian identitas.
+`app_role`, `staff_role` dan `account_status` tidak boleh dipilih melalui register publik. Akun APK selalu dibuat sebagai Penerima. KTP disimpan di disk privat. Validasi format NIK tidak membuktikan keaslian identitas.
 
-Respons 201 berisi `user` dan `token`. Data user memuat `id`, `email`, `profile`, `staff_role`, `donor_enabled`, `identity_uploaded`, serta `donor_application`. Password, NIK, dan path KTP tidak dikembalikan. Kesalahan input menghasilkan 422 dengan `errors` per field.
+Respons 201 berisi `user` dan `token`. Data user memuat `id`, `email`, `profile`, `app_role`, `staff_role`, `donor_enabled`, `identity_uploaded`, serta `donor_application`. Password, NIK, dan path KTP tidak dikembalikan. Kesalahan input menghasilkan 422 dengan `errors` per field.
 
 ## Login, akun sendiri dan logout
 
@@ -28,21 +28,23 @@ Respons 201 berisi `user` dan `token`. Data user memuat `id`, `email`, `profile`
 - `GET /me`: respons data akun sendiri.
 - `POST /logout`: mencabut token sesi perangkat.
 
-Endpoint terlindungi menggunakan `Authorization: Bearer <token>`. Akun diblokir ditolak; login Super Admin melalui API mobile juga ditolak.
+Endpoint terlindungi menggunakan `Authorization: Bearer <token>`. Akun diblokir ditolak; login Super Admin melalui API mobile juga ditolak. Seluruh pengelolaan dan review admin dilakukan melalui web Super Admin, bukan API APK.
 
 `donor_application` bernilai null atau ringkasan pengajuan terakhir dengan id, status, submitted_at, reviewed_at, review_note. `identity_uploaded` hanya boolean keberadaan dokumen. `donor_enabled` berasal dari hasil persetujuan di server.
 
 ## Pengajuan Donatur
 
-`POST /donor-applications` memakai token akun yang sama dan JSON:
+`POST /donor-applications` memakai token akun Penerima yang sama dan JSON:
 
 ```json
 {"donor_terms_accepted": true}
 ```
 
-Respons 201 berisi pengajuan dengan status `pending`. Tidak langsung memberi akses Donatur. Pengajuan pending/approved yang sudah ada menghasilkan 409; klien memuat ulang status melalui `/me`.
+Respons 201 berisi pengajuan dengan status `pending`. Tidak langsung memberi akses Donatur. Super Admin meninjau pengajuan melalui web. Setelah disetujui, akun berubah menjadi Donatur. Pendaftaran pending/approved yang sudah ada menghasilkan 409; klien memuat ulang status melalui `/me`.
 
-`POST /operator/donor-applications/{id}/review` hanya untuk Operator, dengan decision `approved` atau `rejected`. `review_note` wajib pada penolakan. Operator tidak dapat memeriksa pengajuannya sendiri.
+## Perpindahan role APK
+
+`POST /role` memakai JSON `{"app_role":"recipient"}` atau `{"app_role":"donor"}`. Akun dengan pengajuan Donatur yang telah disetujui dapat berpindah di antara kedua role menggunakan akun yang sama. Role Donatur tidak dapat dipilih sebelum persetujuan. Role staf tidak memakai API. Biteship adalah layanan eksternal, bukan role driver di backend.
 
 ## Integrasi
 
