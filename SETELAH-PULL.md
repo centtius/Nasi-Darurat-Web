@@ -28,6 +28,10 @@ Jika menjalankan server Firebase sendiri, konfigurasi privat `FIREBASE_ENABLED`,
 
 Seeder pengguna, Donatur, penyaluran dan chat contoh sekarang tidak mengisi data dummy. Pull tidak menghapus data database lokal. `php artisan app:clean-demo-data` hanya memeriksa data contoh yang dikenali; opsi penghapusan dijalankan terpisah sesudah backup dan peninjauan hasil. Akun staf dan data nyata dipertahankan.
 
+## Jika halaman Pendaftaran Donatur/Filament error 500
+
+Periksa pesan error terlebih dahulu. Jika tertulis `The "intl" PHP extension is required`, aktifkan `extension=intl` pada `php.ini` milik PHP yang benar-benar dipakai (`php --ini`), kemudian mulai ulang server. Cek dengan `php --ri intl`. Sebagai uji langsung, jalankan `php -d extension=intl artisan serve`. Launcher `serve.ps1` dan `serve.bat` Windows sudah memuat intl bersama PostgreSQL. Pull kode tidak otomatis mengubah php.ini teman satu tim. Jangan menghapus database untuk memperbaiki error ini.
+
 ## Foto KTP
 
 Server bersama menyimpan unggahan baru sebagai aset **authenticated** di Cloudinary. APK tetap mengunggah ke API Laravel yang sama; tidak memerlukan kunci Cloudinary atau perubahan build khusus. Jalankan migration agar setiap dokumen menyimpan `ktp_disk`. Foto dan kunci server tidak ikut Git pull. Server lokal anggota tim tetap memakai disk lokal sampai dikonfigurasi sendiri. Lihat [panduan penyimpanan KTP](KTP-STORAGE.md) untuk konfigurasi, migrasi berkas lama dan akses admin.

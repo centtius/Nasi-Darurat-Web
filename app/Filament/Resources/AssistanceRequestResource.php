@@ -204,6 +204,8 @@ class AssistanceRequestResource extends Resource
                         ->formatStateUsing(fn ($state) => static::methodLabel($state))
                         ->placeholder('—'),
                     TextEntry::make('delivery_address')->label('Alamat Pengiriman')->placeholder('—'),
+                    TextEntry::make('latitude')->label('Latitude')->placeholder('Belum ditambahkan'),
+                    TextEntry::make('longitude')->label('Longitude')->placeholder('Belum ditambahkan'),
                 ]),
 
             Section::make('Rekening Penerima')
