@@ -11,7 +11,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Storage;
+use App\Services\IdentityDocumentStorage;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 
@@ -25,7 +25,7 @@ class AuthController extends Controller
             'password'=>['required','confirmed',Password::min(8)],
             'full_name'=>['required','string','max:150'], 'phone'=>['required','string','max:30'],
             'address'=>['required','string','min:10','max:500'],
-            'ktp'=>['required','file','mimes:jpg,jpeg,png,webp','max:5120'],
+            'ktp'=>['required','file','mimetypes:image/jpeg,image/png,image/webp','mimes:jpg,jpeg,png,webp','max:5120'],
             'nik'=>['required','regex:/^[0-9]{16}$/'],
             'terms_accepted'=>['required','accepted'],
             'staff_role'=>['prohibited'], 'account_status'=>['prohibited'], 'role'=>['prohibited'], 'app_role'=>['prohibited'],
@@ -39,16 +39,17 @@ class AuthController extends Controller
             'terms_accepted.required'=>'Setujui Syarat dan Ketentuan untuk membuat akun.',
             'terms_accepted.accepted'=>'Setujui Syarat dan Ketentuan untuk membuat akun.',
         ]);
-        $path = $request->file('ktp')->store('identity-documents', 'local');
+        $storage = app(IdentityDocumentStorage::class);
+        $stored = $storage->store($request->file('ktp'));
         try {
-            $user = DB::transaction(function () use ($data, $path): User {
+            $user = DB::transaction(function () use ($data, $stored): User {
                 $user = User::create(['email'=>$data['email'], 'password'=>$data['password']]);
                 Profile::create(['user_id'=>$user->id, 'full_name'=>$data['full_name'], 'phone'=>$data['phone'], 'address'=>trim($data['address'])]);
-                IdentityDocument::create(['user_id'=>$user->id, 'nik'=>$data['nik'], 'ktp_path'=>$path, 'uploaded_at'=>now()]);
+                IdentityDocument::create(['user_id'=>$user->id, 'nik'=>$data['nik'], 'uploaded_at'=>now()] + $stored);
                 return $user->refresh();
             });
         } catch (\Throwable $e) {
-            Storage::disk('local')->delete($path);
+            $storage->discard($stored);
             throw $e;
         }
         return response()->json(['user'=>$this->userData($user), 'token'=>$user->createToken($data['device_name'] ?? 'mobile', ['mobile'], now()->addDays(30))->plainTextToken], 201);

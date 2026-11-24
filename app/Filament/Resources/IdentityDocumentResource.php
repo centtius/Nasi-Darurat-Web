@@ -32,13 +32,17 @@ class IdentityDocumentResource extends Resource
                     ->content(fn (?IdentityDocument $record) => view('admin.identity_documents.preview', ['document' => $record]))
                     ->columnSpanFull(),
                 Forms\Components\TextInput::make('user_id')
+                    ->disabled()->dehydrated(false)
                     ->required()
                     ->numeric(),
                 Forms\Components\TextInput::make('nik')
                     ->maxLength(16),
                 Forms\Components\Textarea::make('ktp_path')
+                    ->disabled()->dehydrated(false)
                     ->required()
                     ->columnSpanFull(),
+                Forms\Components\TextInput::make('ktp_disk')
+                    ->label('Penyimpanan KTP')->disabled()->dehydrated(false),
                 Forms\Components\DateTimePicker::make('uploaded_at')
                     ->required(),
             ]);
@@ -69,6 +73,9 @@ class IdentityDocumentResource extends Resource
                 //
             ])
             ->actions([
+                Tables\Actions\Action::make('lihat_ktp')->label('Lihat KTP')
+                    ->url(fn (IdentityDocument $record) => route('admin.identity-documents.file', $record))
+                    ->openUrlInNewTab(),
                 Tables\Actions\EditAction::make(),
             ])
             ->bulkActions([
@@ -84,6 +91,8 @@ class IdentityDocumentResource extends Resource
             //
         ];
     }
+
+    public static function canCreate(): bool { return false; }
 
     public static function getPages(): array
     {

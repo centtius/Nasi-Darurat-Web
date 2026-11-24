@@ -11,6 +11,7 @@ use Tests\TestCase;
 
 class IdentityPreviewTest extends TestCase
 {
+    private const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jXioAAAAASUVORK5CYII=';
     protected function setUp(): void
     {
         parent::setUp();
@@ -50,7 +51,7 @@ class IdentityPreviewTest extends TestCase
     {
         $document = $this->document();
         Route::bind('identityDocument', fn () => $document);
-        Storage::disk('local')->put($document->ktp_path, 'test-image');
+        Storage::disk('local')->put($document->ktp_path, base64_decode(self::PNG));
         Log::shouldReceive('channel')->andReturnSelf();
         Log::shouldReceive('info')->zeroOrMoreTimes();
         $user = new User();
@@ -62,5 +63,18 @@ class IdentityPreviewTest extends TestCase
         $response = $this->actingAs($user)->get('/admin/identity-documents/42/file')->assertOk();
         $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
         $this->assertStringContainsString('private', $response->headers->get('Cache-Control'));
+    }
+
+    public function test_cloud_preview_does_not_require_a_local_copy_or_expose_a_cloud_url(): void
+    {
+        \Illuminate\Support\Facades\Http::preventStrayRequests();
+        $document = $this->document();
+        $document->ktp_disk = 'cloudinary';
+        Storage::disk('local')->assertMissing($document->ktp_path);
+        $html = view('admin.identity_documents.preview', ['document' => $document])->render();
+        $this->assertStringContainsString('/admin/identity-documents/42/file', $html);
+        $this->assertStringContainsString('<img', $html);
+        $this->assertStringNotContainsString('res.cloudinary.com', $html);
+        $this->assertStringNotContainsString($document->ktp_path, $html);
     }
 }

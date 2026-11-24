@@ -6,17 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Models\IdentityDocument;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
+use App\Services\IdentityDocumentStorage;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class IdentityDocumentController extends Controller
 {
-    /**
-     * KTP disimpan di disk privat (bukan 'public'), tidak pernah punya URL langsung.
-     */
-    private const DISK = 'local';
-
     public function index(Request $request): View
     {
         $search = trim((string) $request->query('q', ''));
@@ -54,20 +49,9 @@ class IdentityDocumentController extends Controller
      */
     public function file(Request $request, IdentityDocument $identityDocument): StreamedResponse
     {
-        $path = $identityDocument->ktp_path;
-        $disk = Storage::disk(self::DISK);
-
-        // Tolak path aneh dan berkas yang hilang.
-        abort_if(str_contains($path, '..') || ! $disk->exists($path), 404);
-
+        $response = app(IdentityDocumentStorage::class)->response($identityDocument);
         $this->audit($request, 'view_file', $identityDocument);
-
-        return $disk->response($path, null, [
-            'Cache-Control' => 'no-store, private',
-            'Pragma' => 'no-cache',
-            'X-Content-Type-Options' => 'nosniff',
-            'Content-Security-Policy' => "default-src 'none'; img-src 'self'; sandbox",
-        ], 'inline');
+        return $response;
     }
 
     private function maskNik(?string $nik): ?string

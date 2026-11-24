@@ -8,14 +8,11 @@ use App\Models\IdentityDocument;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
+use App\Services\IdentityDocumentStorage;
 use Illuminate\Validation\Rule;
 
 class IdentityDocumentController extends Controller
 {
-    /** Disk privat: tidak boleh punya URL publik. Harus sama dengan Web\IdentityDocumentController. */
-    private const DISK = 'local';
-
     /**
      * Status KTP milik sendiri. Berkas dan NIK penuh tidak pernah dikirim balik.
      */
@@ -55,27 +52,20 @@ class IdentityDocumentController extends Controller
             'KTP tidak dapat diganti selama pendaftaran Donatur diproses atau sudah disetujui.'
         );
 
-        // Nama acak, ekstensi dari isi berkas (bukan dari nama kiriman user).
-        $file = $request->file('ktp');
-        $newPath = $file->storeAs(
-            'identity/ktp/'.$user->id,
-            bin2hex(random_bytes(16)).'.'.$file->extension(),
-            self::DISK
-        );
-
-        $oldPath = null;
+        $storage = app(IdentityDocumentStorage::class);
+        $stored = $storage->store($request->file('ktp'));
+        $oldStored = null;
 
         try {
-            $document = DB::transaction(function () use ($user, $data, $newPath, &$oldPath): IdentityDocument {
+            $document = DB::transaction(function () use ($user, $data, $stored, &$oldStored): IdentityDocument {
                 $existing = IdentityDocument::where('user_id', $user->id)->lockForUpdate()->first();
-                $oldPath = $existing?->ktp_path;
+                $oldStored = $existing ? ['ktp_disk' => $existing->ktp_disk ?? 'local', 'ktp_path' => $existing->ktp_path] : null;
 
                 if ($existing) {
                     $existing->forceFill([
                         'nik' => $data['nik'],
-                        'ktp_path' => $newPath,
                         'uploaded_at' => now(),
-                    ])->save();
+                    ] + $stored)->save();
 
                     return $existing;
                 }
@@ -83,20 +73,17 @@ class IdentityDocumentController extends Controller
                 return IdentityDocument::forceCreate([
                     'user_id' => $user->id,
                     'nik' => $data['nik'],
-                    'ktp_path' => $newPath,
                     'uploaded_at' => now(),
-                ]);
+                ] + $stored);
             });
         } catch (\Throwable $e) {
             // Gagal simpan DB: jangan tinggalkan berkas yatim.
-            Storage::disk(self::DISK)->delete($newPath);
+            $storage->discard($stored);
             throw $e;
         }
 
         // Hapus berkas lama hanya setelah DB berhasil.
-        if ($oldPath && $oldPath !== $newPath) {
-            Storage::disk(self::DISK)->delete($oldPath);
-        }
+        if ($oldStored && $oldStored !== $stored) $storage->discard($oldStored);
 
         return response()->json(['data' => $this->transform($document)], 201);
     }

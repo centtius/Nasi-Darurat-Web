@@ -13,6 +13,9 @@ class EditIdentityDocument extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
+            Actions\Action::make('lihat_ktp')->label('Lihat KTP')
+                ->url(fn () => route('admin.identity-documents.file', $this->getRecord()))
+                ->openUrlInNewTab(),
             Actions\DeleteAction::make(),
         ];
     }

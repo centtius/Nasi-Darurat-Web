@@ -36,3 +36,4 @@ Thumbs.db
 /public/vendor/livewire/
 *service-account*.json
 /firebase/private/
+*cloudinary-credentials*.json

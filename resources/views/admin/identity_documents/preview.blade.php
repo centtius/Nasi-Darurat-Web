@@ -1,7 +1,10 @@
 @php
     $path = $document?->ktp_path;
+    $disk = $document?->ktp_disk ?? 'local';
     $available = $document?->exists && is_string($path) && $path !== ''
-        && !str_contains($path, '..') && \Illuminate\Support\Facades\Storage::disk('local')->exists($path);
+        && !str_contains($path, '..')
+        && preg_match('~\A(?:identity-documents|identity/ktp)/[a-zA-Z0-9/_.-]+\z~', $path)
+        && ($disk === 'cloudinary' || ($disk === 'local' && \Illuminate\Support\Facades\Storage::disk('local')->exists($path)));
     // Same-origin authenticated URL: no public storage URL or private file path.
     $fileUrl = $available ? route('admin.identity-documents.file', ['identityDocument' => $document->getKey()], false) : null;
 @endphp
