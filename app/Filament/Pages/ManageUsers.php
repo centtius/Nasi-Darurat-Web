@@ -326,6 +326,8 @@ WHERE " . $this->recipientOnly('u');
             // ID penerima = NIK lengkap (hanya tampil di halaman detail admin).
             'code'     => $nik !== '' ? $nik : null,
             'ktp_at'   => $r->ktp_at ? OA::fmt($r->ktp_at, 'd M Y') : null,
+            'identity_document' => \App\Models\IdentityDocument::where('user_id', $r->id)
+                ->orderByDesc('uploaded_at')->orderByDesc('id')->first(),
             'since_l'  => OA::fmt($r->created_at, 'd F Y'),
             'blocked'  => $blocked,
             'confirm'  => $confirm,

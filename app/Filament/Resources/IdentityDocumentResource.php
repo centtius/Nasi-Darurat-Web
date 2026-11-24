@@ -27,6 +27,10 @@ class IdentityDocumentResource extends Resource
     {
         return $form
             ->schema([
+                Forms\Components\Placeholder::make('ktp_preview')
+                    ->label('Foto KTP')
+                    ->content(fn (?IdentityDocument $record) => view('admin.identity_documents.preview', ['document' => $record]))
+                    ->columnSpanFull(),
                 Forms\Components\TextInput::make('user_id')
                     ->required()
                     ->numeric(),

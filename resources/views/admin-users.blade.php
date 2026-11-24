@@ -266,6 +266,11 @@
         </div>
 
         <div class="us-sec">
+            <h3>Foto KTP</h3>
+            @include('admin.identity_documents.preview', ['document' => $d['identity_document'] ?? null])
+        </div>
+
+        <div class="us-sec">
             <h3>Riwayat Permintaan</h3>
             <p>Catatan permohonan logistik dan bantuan darurat terkini{{ $d['count'] > count($d['requests']) ? ' (menampilkan ' . count($d['requests']) . ' dari ' . $d['count'] . ')' : '' }}.</p>
             <div class="us-wrap">
