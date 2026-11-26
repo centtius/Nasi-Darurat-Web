@@ -35,3 +35,15 @@ Periksa pesan error terlebih dahulu. Jika tertulis `The "intl" PHP extension is 
 ## Foto KTP
 
 Server bersama menyimpan unggahan baru sebagai aset **authenticated** di Cloudinary. APK tetap mengunggah ke API Laravel yang sama; tidak memerlukan kunci Cloudinary atau perubahan build khusus. Jalankan migration agar setiap dokumen menyimpan `ktp_disk`. Foto dan kunci server tidak ikut Git pull. Server lokal anggota tim tetap memakai disk lokal sampai dikonfigurasi sendiri. Lihat [panduan penyimpanan KTP](KTP-STORAGE.md) untuk konfigurasi, migrasi berkas lama dan akses admin.
+
+## Pengiriman, pembayaran dan email
+
+Jalankan `php artisan migrate` pada database backend yang melayani APK. Simpan konfigurasi berikut di lingkungan privat server.
+
+| Layanan | Konfigurasi server | Cara mencoba |
+| --- | --- | --- |
+| Biteship | `BITESHIP_API_KEY` dari mode Testing dengan akses Order API, serta `BITESHIP_COURIERS` untuk daftar kurir | Pilih Pengiriman Eksternal saat mengajukan Sembako. Setelah persetujuan dan pencatatan penyaluran, buka Manajemen Penyaluran → Pengiriman Biteship. Masukkan alamat jemput, kode pos, dan berat. Cek ongkir, pilih layanan, lalu konfirmasi. Penerima bisa membuka Status Bantuan → Lacak paket Biteship. |
+| Xendit | `XENDIT_SECRET_KEY`, `XENDIT_WEBHOOK_TOKEN` dari mode yang sama dan `XENDIT_PUBLIC_URL` berisi URL HTTPS publik web | Daftarkan URL callback invoice `/api/webhook/xendit` pada dashboard Xendit. Dari Donatur, buat donasi lalu tekan Bayar lewat Xendit. Status diperbarui setelah callback terverifikasi. |
+| Pemulihan akun | `APP_URL` berisi alamat HTTPS publik dan mailer yang dapat mengirim ke kotak masuk, misalnya SMTP | Isi email di halaman Masuk APK dan tekan Lupa kata sandi. Tautan berlaku sekali. |
+
+Setelah mengubah konfigurasi, jalankan `php artisan config:clear` dan muat ulang proses server. Foto bukti penerimaan disimpan di disk privat Laravel dan dapat diperiksa melalui Manajemen Penyaluran → Bukti penerimaan. Foto KTP menggunakan pengaturan Cloudinary tersendiri.

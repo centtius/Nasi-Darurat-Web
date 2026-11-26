@@ -74,7 +74,7 @@ class FirebaseIntegrationTest extends TestCase
     public function test_message_outbox_is_private_idempotent_and_rolled_back_with_message(): void
     {
         $owner = User::factory()->create(); $other = User::factory()->create();
-        $staff = User::factory()->create(['staff_role' => 'operator']);
+        $staff = User::factory()->create(['staff_role' => 'super_admin']);
         $key = (string) Str::uuid();
         $inbox = app(SupportInbox::class);
         $message = $inbox->send($owner, $owner->id, 'recipient', 'Pesan privat', $key);

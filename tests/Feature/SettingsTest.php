@@ -28,6 +28,7 @@ class SettingsTest extends TestCase
             $table->string('email')->unique();
             $table->string('password');
             $table->string('staff_role')->nullable();
+            $table->string('app_role')->default('recipient');
             $table->string('account_status')->default('active');
             $table->timestamp('deleted_at')->nullable();
             $table->rememberToken();

@@ -30,6 +30,8 @@ class ReportsTest extends TestCase
         Schema::create('users', function (Blueprint $t) {
             $t->id();
             $t->string('email');
+            $t->timestamp('email_verified_at')->nullable();
+            $t->string('app_role')->default('recipient');
             $t->string('password')->nullable();
             $t->string('staff_role')->nullable();
             $t->string('account_status')->default('active');

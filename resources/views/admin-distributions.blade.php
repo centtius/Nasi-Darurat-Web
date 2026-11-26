@@ -187,6 +187,10 @@
                                     <td><span class="ds-pill ds-pill-{{ $stClass }}">{{ $stLabel }}</span></td>
                                     <td class="ds-eta"><b>{{ $tLabel }}</b><span>{{ $tText }}</span></td>
                                     <td style="text-align:right">
+                                        @if ($r->fulfillment_method === 'external_delivery')
+                                            <a class="ds-act" href="{{ route('admin.shipping.show', $r->id) }}">Pengiriman Biteship</a>
+                                        @endif
+                                        <a class="ds-act" href="{{ route('admin.receipts.show', $r->id) }}">Bukti penerimaan</a>
                                         @if ($r->state === 'selesai')
                                             <a class="ds-act" href="{{ $proof ?: $edit }}" @if($proof) target="_blank" @endif>Lihat Bukti <x-filament::icon icon="heroicon-o-arrow-top-right-on-square" /></a>
                                         @elseif ($r->state === 'gagal')

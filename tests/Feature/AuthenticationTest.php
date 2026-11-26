@@ -79,7 +79,7 @@ class AuthenticationTest extends TestCase
         );
 
         $this->assertTrue($user->fresh()->isDonor());
-        Sanctum::actingAs($user);
+        Sanctum::actingAs($user->fresh());
         $this->getJson('/api/me')->assertOk()->assertJsonPath('app_role', 'donor')->assertJsonPath('donor_application.status', 'approved')->assertJsonPath('donor_enabled', true);
         $this->postJson('/api/role', ['app_role'=>'recipient'])->assertOk()->assertJsonPath('app_role', 'recipient')->assertJsonPath('donor_enabled', false);
         $this->postJson('/api/role', ['app_role'=>'donor'])->assertOk()->assertJsonPath('app_role', 'donor')->assertJsonPath('donor_enabled', true);

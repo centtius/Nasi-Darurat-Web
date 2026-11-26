@@ -50,7 +50,7 @@ class SupportChatTest extends TestCase
     {
         $owner = User::factory()->create();
         $other = User::factory()->create();
-        $staff = User::factory()->create(['staff_role' => 'operator']);
+        $staff = User::factory()->create(['staff_role' => 'super_admin']);
         $inbox = app(SupportInbox::class);
         $inbox->send($owner, $owner->id, 'recipient', 'Pribadi pemilik');
         $reply = $inbox->send($staff, $owner->id, 'recipient', 'Rahasia balasan');

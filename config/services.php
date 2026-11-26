@@ -23,7 +23,12 @@ return [
         ],
     ],
 
+    'biteship' => [
+        'key' => env('BITESHIP_API_KEY'),
+        'couriers' => env('BITESHIP_COURIERS', 'jne,jnt,sicepat'),
+    ],
     'xendit' => [
+        'return_url' => env('XENDIT_PUBLIC_URL'),
         'secret_key'    => env('XENDIT_SECRET_KEY'),
         'webhook_token' => env('XENDIT_WEBHOOK_TOKEN'),
         'base_url'      => env('XENDIT_BASE_URL', 'https://api.xendit.co'),

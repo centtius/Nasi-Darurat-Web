@@ -106,6 +106,9 @@ class DistributionResource extends Resource
                 //
             ])
             ->actions([
+                Tables\Actions\Action::make('biteship')->label('Pengiriman Biteship')->icon('heroicon-o-truck')
+                    ->visible(fn (Distribution $record) => $record->request?->fulfillment_method === 'external_delivery')
+                    ->url(fn (Distribution $record) => route('admin.shipping.show', $record)),
                 Tables\Actions\EditAction::make(),
             ])
             ->bulkActions([

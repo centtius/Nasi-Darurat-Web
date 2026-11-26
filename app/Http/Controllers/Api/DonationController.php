@@ -21,6 +21,10 @@ class DonationController extends Controller
         $user = $request->user();
         $this->assertDonor($request);
 
+        if (blank(config('services.xendit.secret_key')) || blank(config('services.xendit.webhook_token'))) {
+            return response()->json(['message' => 'Pembayaran Xendit belum diaktifkan oleh pengelola.'], 503);
+        }
+
         $donation = new Donation();
         $donation->forceFill([
             'donor_id' => $user->id,
@@ -35,8 +39,14 @@ class DonationController extends Controller
             $inv = $xendit->createInvoice($donation, $user);
         } catch (\Throwable $e) {
             report($e);
-            $donation->forceFill(['status' => 'rejected', 'review_note' => 'Gagal membuat invoice'])->save();
-            return response()->json(['message' => 'Gagal membuat pembayaran, coba lagi.'], 502);
+            // A timeout or upstream 5xx may happen after the invoice was created.
+            $definitive = $e instanceof \Illuminate\Http\Client\RequestException && $e->response->clientError();
+            Donation::whereKey($donation->id)->where('status', 'awaiting_payment')->update([
+                'status' => $definitive ? 'rejected' : 'awaiting_payment',
+                'review_note' => $definitive ? 'Invoice ditolak gateway' : 'Menunggu konfirmasi pembuatan invoice',
+            ]);
+            return response()->json(['message' => $definitive ? 'Gagal membuat pembayaran, coba lagi.'
+                : 'Status invoice belum pasti. Simpan nomor '.$donation->order_id.' dan periksa bersama pengelola sebelum membuat donasi lagi.'], 502);
         }
 
         $donation->forceFill([
@@ -57,9 +67,9 @@ class DonationController extends Controller
     {
         $data = $request->validate([
             'items'            => ['required', 'array', 'min:1', 'max:20'],
-            'items.*.item'     => ['required', 'string', 'max:100'],
+            'items.*.item'     => ['required', 'string', 'max:30'],
             'items.*.quantity' => ['required', 'numeric', 'min:0.01', 'max:100000'],
-            'items.*.unit'     => ['required', 'string', 'max:20'],
+            'items.*.unit'     => ['required', 'string', 'max:10'],
         ], [
             'items.required' => 'Tambahkan minimal satu bahan pangan.',
         ]);

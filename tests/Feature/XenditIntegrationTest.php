@@ -29,7 +29,7 @@ class XenditIntegrationTest extends TestCase
     {
         $admin = User::factory()->create();
         $admin->forceFill(['staff_role' => 'super_admin'])->save();
-        $donor = User::factory()->create();
+        $donor = User::factory()->create(['app_role' => 'donor']);
         DB::table('donor_applications')->insert(['user_id' => $donor->id, 'status' => 'approved', 'submitted_at' => now(), 'reviewed_by' => $admin->id, 'reviewed_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
 
         return [$donor, $admin];
@@ -83,9 +83,22 @@ class XenditIntegrationTest extends TestCase
     public function test_invoice_failure_keeps_a_rejected_record_instead_of_losing_history(): void
     {
         [$donor] = $this->donor();
-        Http::fake(['api.xendit.co/v2/invoices' => Http::response(['message' => 'Test outage'], 503)]);
+        Http::fake(['api.xendit.co/v2/invoices' => Http::response(['message' => 'Invalid invoice'], 400)]);
         Sanctum::actingAs($donor);
         $this->postJson('/api/donations/money', ['amount' => 30000])->assertStatus(502);
         $this->assertSame('rejected', Donation::where('donor_id', $donor->id)->sole()->status);
+    }
+
+    public function test_late_callback_can_confirm_after_an_ambiguous_invoice_response(): void
+    {
+        [$donor] = $this->donor();
+        Http::fake(['api.xendit.co/v2/invoices' => Http::response([], 503)]);
+        Sanctum::actingAs($donor);
+        $this->postJson('/api/donations/money', ['amount' => 30000])->assertStatus(502);
+        $order = Donation::where('donor_id', $donor->id)->sole();
+        $this->assertSame('awaiting_payment', $order->status);
+        $this->withHeader('x-callback-token', 'test-only-callback')->postJson('/api/webhook/xendit',
+            ['id' => 'late-invoice', 'external_id' => $order->order_id, 'status' => 'PAID', 'paid_amount' => 30000])->assertOk();
+        $this->getJson('/api/donations')->assertJsonPath('data.0.status', 'confirmed');
     }
 }

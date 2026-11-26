@@ -14,6 +14,10 @@ use App\Http\Controllers\Web\UserController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', fn () => redirect('/admin'));
+Route::view('donasi/selesai', 'payment-return');
+Route::view('donasi/gagal', 'payment-return');
+Route::view('akun/pulihkan', 'mobile-password')->middleware('cache.headers:no_store');
+Route::post('akun/pulihkan', [\App\Http\Controllers\Web\MobilePasswordController::class, 'reset'])->middleware('throttle:8,1');
 
 // Alternate login URL uses the same Filament page and session.
 Route::prefix('web-admin')->name('web-admin.')->group(function () {
@@ -29,6 +33,18 @@ Route::prefix('admin')->name('admin.')->group(function () {
         ->middleware(['guest', 'throttle:5,1'])->name('login.submit');
 
     Route::middleware(['auth', 'active', 'staff.role:super_admin'])->group(function () {
+        Route::controller(\App\Http\Controllers\Web\ReceiptReviewController::class)->name('receipts.')->group(function () {
+            Route::get('penyaluran/{distribution}/bukti', 'show')->name('show');
+            Route::get('bukti-penerimaan/{receipt}/foto', 'photo')->whereNumber('receipt')->name('photo');
+            Route::post('penyaluran/{distribution}/bukti/{receipt}', 'review')->whereNumber('receipt')->name('review');
+        });
+        Route::controller(\App\Http\Controllers\Web\ShippingController::class)
+            ->prefix('penyaluran/{distribution}/biteship')->name('shipping.')->group(function () {
+                Route::get('/', 'show')->name('show');
+                Route::post('/ongkir', 'quote')->middleware('throttle:20,1')->name('quote');
+                Route::post('/pesan', 'book')->middleware('throttle:6,1')->name('book');
+                Route::post('/lacak', 'track')->middleware('throttle:20,1')->name('track');
+            });
         Route::post('firebase/session', [\App\Http\Controllers\Api\FirebaseController::class, 'session']);
         Route::post('firebase/device', [\App\Http\Controllers\Api\FirebaseController::class, 'device']);
         Route::get('firebase/inbox', function (Request $request, \App\Support\SupportInbox $inbox) {

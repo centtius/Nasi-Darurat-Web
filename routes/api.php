@@ -16,6 +16,7 @@ Route::get('health', fn () => ['application' => 'Nasi Darurat', 'status' => 'ok'
 
 // Publik: dibatasi agar tidak bisa di-brute-force
 Route::middleware('throttle:10,1')->group(function () {
+    Route::post('auth/forgot-password', [\App\Http\Controllers\Web\MobilePasswordController::class, 'send'])->middleware('throttle:4,1');
     Route::post('register', [AuthController::class, 'register']);
     Route::post('login', [AuthController::class, 'login']);
     Route::post('auth/register', [AuthController::class, 'register']);
@@ -46,6 +47,11 @@ Route::middleware(['auth:sanctum', 'active', 'mobile.account'])->group(function 
 
     Route::get('donations', [DonationController::class, 'index']);
     Route::get('donations/summary', [DonationController::class, 'summary']);
+    Route::get('published-reports', function (\Illuminate\Http\Request $request) {
+        abort_unless($request->user()->isDonor(), 403);
+        return ['data' => \Illuminate\Support\Facades\DB::table('published_reports')->latest('id')->limit(12)
+            ->pluck('payload')->map(fn ($payload) => json_decode($payload, true))];
+    });
     Route::post('donations/money', [DonationController::class, 'storeMoney']);
     Route::post('donations/goods', [DonationController::class, 'storeGoods']);
     Route::get('donations/{donation}', [DonationController::class, 'show'])->whereNumber('donation');
@@ -70,6 +76,12 @@ Route::middleware(['auth:sanctum', 'active', 'mobile.account'])->group(function 
     });
 
     // Permintaan bantuan
+    Route::controller(\App\Http\Controllers\Api\RecipientDeliveryController::class)
+        ->prefix('assistance-requests/{assistance}')->group(function () {
+            Route::get('tracking', 'tracking')->middleware('throttle:12,1');
+            Route::get('receipt', 'receipt');
+            Route::post('receipt', 'upload')->middleware('throttle:6,1');
+        });
     Route::get('assistance-requests', [AssistanceRequestController::class, 'index']);
     Route::post('assistance-requests', [AssistanceRequestController::class, 'store'])->middleware('throttle:10,1');
     Route::get('assistance-requests/{assistanceRequest}', [AssistanceRequestController::class, 'show']);

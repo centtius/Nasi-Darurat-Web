@@ -79,7 +79,7 @@ class AdminApiIntegrationTest extends TestCase
             'approved',
             null,
         );
-        Sanctum::actingAs($donor);
+        Sanctum::actingAs($donor->fresh());
         $this->getJson('/api/me')->assertOk()->assertJsonPath('app_role', 'donor')->assertJsonPath('donor_enabled', true)->assertJsonPath('donor_application.status', 'approved');
         $this->app['auth']->forgetGuards();
         $this->app['auth']->shouldUse('web');

@@ -65,6 +65,7 @@ class UnifiedMessagesTest extends TestCase
         DB::table('donor_applications')->insert(['user_id' => $owner->id, 'status' => 'approved', 'submitted_at' => now(), 'reviewed_by' => $admin->id, 'reviewed_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
         $inbox = app(SupportInbox::class);
         $inbox->send($owner, $owner->id, 'recipient', 'Pertanyaan kebutuhan');
+        $owner->forceFill(['app_role' => 'donor'])->save();
         $inbox->send($owner, $owner->id, 'donor', 'Pertanyaan donasi');
         $this->actingAs($admin);
         Livewire::test(ManageMessages::class)->assertSee('Pertanyaan kebutuhan')->assertSee('Pertanyaan donasi')

@@ -34,6 +34,10 @@ class XenditWebhookController extends Controller
             if (! $d || in_array($d->status, ['confirmed', 'rejected', 'expired'], true)) {
                 return;
             }
+            if ($d->gateway !== 'xendit' || $d->type !== 'money' || ($p['currency'] ?? 'IDR') !== 'IDR'
+                || (isset($p['id'], $d->gateway_transaction_id) && $p['id'] !== $d->gateway_transaction_id)) {
+                return;
+            }
 
             if (in_array($status, ['PAID', 'SETTLED'], true)) {
                 $paid = (float) ($p['paid_amount'] ?? $p['amount'] ?? 0);
@@ -44,6 +48,7 @@ class XenditWebhookController extends Controller
 
                 $d->forceFill([
                     'status'         => 'confirmed',
+                    'gateway_transaction_id' => $d->gateway_transaction_id ?? ($p['id'] ?? null),
                     'paid_at'        => $p['paid_at'] ?? now(),
                     'payment_method' => $p['payment_channel'] ?? $p['payment_method'] ?? null,
                     'gateway_payload' => $p,
