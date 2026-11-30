@@ -2,6 +2,9 @@
 
 namespace App\Filament\Pages;
 
+use App\Models\AssistanceRequest;
+use App\Services\AssistanceQuota;
+use App\Services\AssistanceReviewService;
 use App\Support\OperationalAlerts as OA;
 use App\Support\ReviewPageHelpers;
 use Filament\Pages\Page;
@@ -43,6 +46,7 @@ class ReviewQuotaLimit extends Page
     /** Kunci akun yang sedang tampil, agar keputusan tidak berpindah ke akun lain. */
     public function mount(): void
     {
+        $this->guard();
         $first = OA::quotaUsers()[0]->user_id ?? null;
         $this->user ??= $first !== null ? (int) $first : null;
     }
@@ -63,7 +67,7 @@ class ReviewQuotaLimit extends Page
     private function waitingRequests(int $userId): array
     {
     return DB::select(
-        "SELECT w.id, w.user_id, w.assistance_type, w.need_description, w.delivery_address, w.status, w.created_at
+        "SELECT w.id, w.user_id, w.assistance_type, w.need_description, w.reason, w.delivery_address, w.status, w.created_at
          FROM assistance_requests w
          WHERE w.user_id = ? AND w.deleted_at IS NULL AND w.cancelled_at IS NULL
            AND w.status IN ('pending', 'approved') AND w.quota_month IS NULL
@@ -155,6 +159,8 @@ class ReviewQuotaLimit extends Page
             'next'    => $pos === false ? null : ($queue[$pos + 1] ?? null),
             'target'  => $target ? [
                 'id'   => (int) $target->id,
+                'need' => $target->need_description,
+                'reason' => $target->reason,
                 'nth'  => $used + 1,
                 'date' => OA::fmt($target->created_at, 'd F Y'),
                 'type' => OA::typeLabel($target->assistance_type),
@@ -205,6 +211,7 @@ class ReviewQuotaLimit extends Page
         $this->guard();
         abort_unless(in_array($decision, ['approved', 'rejected'], true), 422);
 
+        $this->validate(['note' => ['nullable', 'string', 'max:2000']]);
         $note = trim($this->note);
         if ($note === '') {
             $this->notify('Catatan justifikasi wajib diisi.', 'warning');

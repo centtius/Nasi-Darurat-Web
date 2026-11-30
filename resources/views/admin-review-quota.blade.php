@@ -2,7 +2,7 @@
     @include('admin-review-styles')
     @php $c = $this->vm(); @endphp
 
-    <div class="rv">
+    <div class="rv" wire:poll.5s>
         <div class="rv-top">
             <a href="{{ $this->dashboardUrl() }}" class="rv-backbtn">
                 <x-filament::icon icon="heroicon-o-arrow-left" style="width:18px" /> Kembali
@@ -82,6 +82,14 @@
                     @endif
                 </p>
 
+                @if ($c['target'])
+                    <div class="rv-card pad" style="margin-bottom:16px">
+                        <h4>Kebutuhan dan urgensi pengajuan</h4>
+                        <p><strong>Kebutuhan:</strong> {{ $c['target']['need'] }}</p>
+                        <p><strong>Alasan penerima:</strong> {{ $c['target']['reason'] ?: 'Belum ada alasan.' }}</p>
+                        <p class="sub">Setujui jika kebutuhan mendesak sudah diverifikasi. Tolak jika tidak mendesak. Catat alasan keputusan; persetujuan hanya berlaku untuk pengajuan ini.</p>
+                    </div>
+                @endif
                 <div class="rv-chips">
                     @foreach (['+ Bencana susulan', '+ Tanggungan tambahan', '+ Tolak: kuota cukup'] as $i => $label)
                         <button type="button" class="rv-chip {{ $i === 2 ? 'red' : '' }}" wire:click="addTemplate({{ $i }})">{{ $label }}</button>
@@ -89,6 +97,7 @@
                 </div>
                 <textarea class="rv-textarea" wire:model="note" placeholder="Catatan alasan keputusan (untuk audit)…"></textarea>
 
+                @error('note') <p role="alert">{{ $message }}</p> @enderror
                 <div class="rv-actions">
                     <button type="button" class="rv-btn danger" wire:click="decide('rejected')" {{ $c['target'] ? '' : 'disabled' }}
                             wire:confirm="Tolak permintaan tambahan ini?">
@@ -96,7 +105,7 @@
                     </button>
                     <button type="button" class="rv-btn primary" wire:click="decide('approved')" {{ $c['target'] ? '' : 'disabled' }}
                             wire:confirm="Setujui pengecualian kuota untuk pengajuan ini?">
-                        <x-filament::icon icon="heroicon-o-check-badge" style="width:18px" /> Setujui
+                        <x-filament::icon icon="heroicon-o-check-badge" style="width:18px" /> Setujui Bantuan Mendesak
                     </button>
                 </div>
             </div>

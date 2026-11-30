@@ -63,6 +63,10 @@ class ManageDistributions extends Page
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('reviewAssistance')
+                ->label('Tinjau Bantuan Pengguna')
+                ->icon('heroicon-o-clipboard-document-check')
+                ->url(fn () => ReviewQuotaLimit::getUrl()),
             Action::make('export')
                 ->label('Ekspor Data Penyaluran')
                 ->icon('heroicon-o-arrow-down-tray')

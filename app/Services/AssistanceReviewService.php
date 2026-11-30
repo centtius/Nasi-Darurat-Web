@@ -73,6 +73,9 @@ class AssistanceReviewService
                     $approvedBudget = $previous?->decision === 'approved' && $previous->approved_budget
                         ? min((float) $previous->approved_budget, $maxCost)
                         : $maxCost;
+                    if ($request->assistance_type === 'money') {
+                        $approvedBudget = min($approvedBudget, (float) $request->requested_amount);
+                    }
                 }
 
                 if ($approvedBudget !== null) {
