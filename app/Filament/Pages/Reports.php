@@ -16,6 +16,9 @@ class Reports extends Page
 {
     use ReviewPageHelpers;
 
+    /** Potongan biaya operasional dari donasi terverifikasi (5%). */
+    public const OPERATIONAL_RATE = 0.05;
+
     protected static ?string $slug = 'laporan';
 
     protected static string $view = 'admin-reports';
@@ -142,18 +145,44 @@ class Reports extends Page
         return new ReportData(CarbonImmutable::parse($this->from, ReportData::TZ), CarbonImmutable::parse($this->until, ReportData::TZ));
     }
 
+    /**
+     * Tambahkan potongan operasional (5%) ke ringkasan dan tren bulanan.
+     * Per bulan: operasional = 5% dari donasi masuk, bersih = donasi masuk - operasional.
+     *
+     * @return array{0: array, 1: array}
+     */
+    private function withOperational(ReportData $report): array
+    {
+        $cut = fn ($income) => round((float) $income * self::OPERATIONAL_RATE, 2);
+
+        $summary = $report->summary();
+        $summary['operational'] = $cut($summary['income']);
+        $summary['net'] = round((float) $summary['income'] - $summary['operational'], 2);
+
+        $trend = array_map(function ($month) use ($cut) {
+            $month['operational'] = $cut($month['income']);
+            $month['net'] = round((float) $month['income'] - $month['operational'], 2);
+
+            return $month;
+        }, $report->trend());
+
+        return [$summary, $trend];
+    }
+
     protected function getViewData(): array
     {
         $report = $this->report();
+        [$summary, $trend] = $this->withOperational($report);
         $query = $this->detail === 'distributions' ? $report->distributionRows() : $report->donationRows();
         $total = (clone $query)->count();
         $last = max(1, (int) ceil($total / 10));
         $page = min(max(1, $this->pageNo), $last);
 
         return [
-            'summary' => $report->summary(), 'trend' => $report->trend(), 'needs' => $report->needs(),
+            'summary' => $summary, 'trend' => $trend,
             'statuses' => $report->requestStatuses(), 'rows' => $query->forPage($page, 10)->get(),
             'total' => $total, 'page' => $page, 'last' => $last,
+            'rate' => (int) round(self::OPERATIONAL_RATE * 100),
             'period' => $report->start->locale('id')->translatedFormat('d M Y').' – '.$report->end->locale('id')->translatedFormat('d M Y'),
         ];
     }
@@ -166,13 +195,15 @@ class Reports extends Page
     public function publishToDonors(): void
     {
         $report = $this->report();
+        [$summary, $trend] = $this->withOperational($report);
 
         $payload = [
             'period' => ['from' => $this->from, 'until' => $this->until],
-            'summary' => $report->summary(),
+            'operational_rate' => self::OPERATIONAL_RATE,
+            'summary' => $summary,
             'needs' => $report->needs(),
             'statuses' => $report->requestStatuses(),
-            'trend' => $report->trend(),
+            'trend' => $trend,
         ];
         DB::table('published_reports')->insert([
             'period_from' => $this->from,

@@ -12,6 +12,8 @@ class SuperAdminSeeder extends Seeder
     {
         $email = strtolower((string) env('SUPERADMIN_EMAIL'));
         $password = (string) env('SUPERADMIN_PASSWORD');
+        $name = trim((string) env('SUPERADMIN_NAME'));
+        $phone = trim((string) env('SUPERADMIN_PHONE'));
 
         if ($email === '' || $password === '') {
             $this->command?->error('Isi SUPERADMIN_EMAIL dan SUPERADMIN_PASSWORD di .env dulu.');
@@ -19,7 +21,15 @@ class SuperAdminSeeder extends Seeder
             return;
         }
 
-        DB::transaction(function () use ($email, $password) {
+        if ($name === '') {
+            $name = 'Super Admin';
+        }
+
+        if ($phone === '') {
+            $phone = '-';
+        }
+
+        DB::transaction(function () use ($email, $password, $name, $phone) {
             $now = now();
 
             DB::table('users')->updateOrInsert(
@@ -39,8 +49,8 @@ class SuperAdminSeeder extends Seeder
             DB::table('profiles')->updateOrInsert(
                 ['user_id' => $id],
                 [
-                    'full_name'  => env('SUPERADMIN_NAME', 'Super Admin'),
-                    'phone'      => env('SUPERADMIN_PHONE', '+620000000000'),
+                    'full_name'  => $name,
+                    'phone'      => $phone,
                     'created_at' => $now,
                     'updated_at' => $now,
                 ]

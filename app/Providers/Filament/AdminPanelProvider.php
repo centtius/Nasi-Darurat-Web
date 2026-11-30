@@ -49,7 +49,7 @@ class AdminPanelProvider extends PanelProvider
             ->brandLogoHeight('2.5rem')
             ->colors([
                 'primary' => Color::hex('#00668F'),
-                'warning' => Color::hex('#F5E26B'),
+                'warning' => Color::hex('#00668F'),
             ])
             ->font('Inter')
 
