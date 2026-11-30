@@ -69,12 +69,13 @@
             radial-gradient(circle at 1px 1px, rgba(0,0,0,.035) 1px, transparent 0) 0 0/22px 22px, #fdfbf6; }
         .ms-day { align-self:stretch; display:flex; align-items:center; gap:.9rem; font-size:.7rem; font-weight:700; color:#7a7f7b; text-transform:uppercase; letter-spacing:.06em; }
         .ms-day::before, .ms-day::after { content:''; flex:1; height:1px; background:#ebe6d9; }
-        .ms-m { display:flex; gap:.6rem; max-width:min(580px,80%); align-items:flex-end; }
+        .ms-m { display:flex; flex:0 0 auto; gap:.6rem; width:fit-content; max-width:min(580px,80%); align-items:flex-end; }
         .ms-m .ms-av { width:2rem; height:2rem; font-size:.8rem; }
-        .ms-m-c { min-width:0; }
+        .ms-m-c { min-width:0; max-width:100%; }
         .ms-m-meta { font-size:.7rem; color:#5d655f; margin-bottom:.3rem; display:flex; gap:.5rem; align-items:baseline; font-weight:600; }
         .ms-m-meta i { font-style:normal; font-variant-numeric:tabular-nums; color:#8a8f8b; font-weight:500; }
-        .ms-m-b { background:#fff; border:1px solid #eee9dd; border-radius:16px 16px 16px 4px; padding:.75rem 1rem; font-size:.9rem; line-height:1.55; color:var(--ink); white-space:pre-wrap; word-break:break-word; box-shadow:0 1px 2px rgba(26,31,28,.04); }
+        .ms-m-b { background:#fff; border:1px solid #eee9dd; border-radius:16px 16px 16px 4px; padding:.75rem 1rem; font-size:.9rem; line-height:1.55; color:var(--ink); white-space:normal; overflow-wrap:anywhere; text-align:left; box-shadow:0 1px 2px rgba(26,31,28,.04); }
+        .ms-m-text { white-space:pre-wrap; overflow-wrap:anywhere; }
         .ms-m.me { align-self:flex-end; flex-direction:row-reverse; }
         .ms-m.me .ms-av { background:var(--blue); color:#fff; }
         .ms-m.me .ms-m-meta { justify-content:flex-end; }
@@ -233,7 +234,7 @@
                                         </div>
                                     @endif
                                     @if (! $hasMedia || ! $auto)
-                                        <div class="{{ $hasMedia ? 'cap' : '' }}">{{ $m->body }}</div>
+                                        <div class="ms-m-text {{ $hasMedia ? 'cap' : '' }}">{{ $m->body }}</div>
                                     @endif
                                 </div>
                             </div>

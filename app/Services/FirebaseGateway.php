@@ -79,12 +79,29 @@ class FirebaseGateway
         ]]);
         if (! $response->successful()) throw new RuntimeException('firebase-firestore-'.$response->status());
         if (! $delivery->notify) return;
-        foreach (DB::table('firebase_devices')->where('user_id', $delivery->user_id)->get() as $device) {
+        $devices = DB::table('firebase_devices')->where('user_id', $delivery->user_id)->get();
+        // Keep the event retryable if approval happens before device registration.
+        if ($devices->isEmpty()) throw new RuntimeException('firebase-device-unavailable');
+        $approved = str_starts_with($delivery->event_key, 'donor-approved:');
+        $staffTarget = DB::table('users')->where('id', $delivery->user_id)->whereNotNull('staff_role')->exists();
+        $title = $approved ? 'Akses Donatur Aktif! 🎉' : ($staffTarget ? 'Pesan baru dari pengguna Nasi Darurat' : 'Pesan baru dari Admin Nasi Darurat');
+        $body = $approved
+            ? 'Pengajuanmu sudah disetujui. Kamu sekarang dapat menggunakan fitur Donatur.'
+            : 'Ada pesan baru. Buka aplikasi untuk membacanya.';
+        $data = ['event_id' => $delivery->id, 'channel' => $delivery->channel,
+            'account_id' => (string) $delivery->user_id, 'kind' => $approved ? 'donor_approved' : 'chat'];
+        if ($approved) $data['type'] = 'donor_approved';
+        $sent = false;
+        foreach ($devices as $device) {
             $message = [
                 'fid' => Crypt::decryptString($device->target_encrypted),
-                'notification' => ['title' => 'Nasi Darurat', 'body' => 'Ada pesan baru. Buka aplikasi untuk membacanya.'],
-                'data' => ['event_id' => $delivery->id, 'channel' => $delivery->channel, 'account_id' => (string) $delivery->user_id, 'kind' => 'chat'],
-                'android' => ['priority' => 'high', 'ttl' => '3600s', 'notification' => ['tag' => $delivery->id]],
+                'notification' => ['title' => $title, 'body' => $body],
+                'data' => $data,
+                'android' => ['priority' => 'high', 'ttl' => '3600s', 'notification' => [
+                    'tag' => $delivery->id, 'channel_id' => 'nasi_darurat_messages_v1',
+                    'icon' => 'ic_notification', 'sound' => 'default', 'default_vibrate_timings' => true,
+                ]],
+                'apns' => ['payload' => ['aps' => ['sound' => 'default']]],
                 'webpush' => ['headers' => ['TTL' => '3600'], 'notification' => ['tag' => $delivery->id]],
             ];
             $result = $this->http()->withToken($token)->post('https://fcm.googleapis.com/v1/projects/'.config('firebase.project_id').'/messages:send', ['message' => $message]);
@@ -93,7 +110,10 @@ class FirebaseGateway
                 $expired = collect($details)->contains(fn ($d) => ($d['errorCode'] ?? null) === 'UNREGISTERED');
                 if ($expired) DB::table('firebase_devices')->where('id', $device->id)->delete();
                 else throw new RuntimeException('firebase-fcm-'.$result->status());
+            } else {
+                $sent = true;
             }
         }
+        if (! $sent) throw new RuntimeException('firebase-device-unavailable');
     }
 }

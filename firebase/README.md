@@ -28,3 +28,15 @@ Tes backend mencakup token Firebase sesuai akun yang login, tanda tangan RSA, pe
 Firebase custom token berlaku singkat. ID token Firebase hanya memberi akses ke sinyal pembaruan; API Laravel tetap memeriksa sesi aktif untuk membaca pesan. Akun Firebase bukan akun login kedua dengan password terpisah.
 
 Referensi: [custom tokens](https://firebase.google.com/docs/auth/admin/create-custom-tokens), [FCM HTTP v1](https://firebase.google.com/docs/cloud-messaging/send/v1-api), [FCM Flutter](https://firebase.google.com/docs/cloud-messaging/flutter/get-started).
+
+## Perbaikan notifikasi Donatur dan chat (30 November 2026)
+
+Persetujuan Donatur melalui `DonorApplicationReviewService` membuat event `donor-approved:<id>` dalam transaksi yang sama. Push memakai `type=donor_approved` dan hanya dikirim ke pemilik pengajuan. Penolakan dan transaksi yang dibatalkan tidak membuat push persetujuan. Event baru berlaku untuk persetujuan setelah pembaruan ini dipasang; jangan mengubah status akun lama hanya untuk mencoba notifikasi.
+
+Chat admin tetap memakai antrean Firebase yang sama. Android memakai kanal `nasi_darurat_messages_v1` dengan suara bawaan dan prioritas tinggi. Saat aplikasi terbuka, APK menampilkan pesan FCM yang diterima melalui NotificationManager Android. Ini bukan pemicu sukses lokal. Isi percakapan tetap privat di API. Setelah login, Penerima maupun Donatur dapat mengizinkan notifikasi. Mengetuk push persetujuan memeriksa ulang `/api/me` sebelum membuka ruang Donatur.
+
+Pasang perubahan server dengan `git pull --ff-only origin main`, `composer install --no-interaction --prefer-dist --no-scripts`, `php artisan config:clear`, dan `php artisan view:clear`. Pastikan Firebase aktif di konfigurasi privat server dan jalankan `php artisan schedule:work` agar antrean gagal dicoba lagi. Dependensi `firebase/php-jwt` harus terpasang: `composer install` diperlukan walaupun tidak ada perubahan lockfile. Tidak ada migration baru untuk perbaikan push ini.
+
+Pasang APK hasil build baru, login sebagai Penerima, lalu izinkan notifikasi. Kirim chat admin ke akun tersebut saat APK terbuka, saat berada di latar belakang, dan setelah ditutup biasa. Uji persetujuan pengajuan Donatur yang masih pending. Ketuk masing-masing notifikasi dan pastikan halaman serta akun sesuai. Uji logout dan pergantian akun. Pengaturan kanal, mode Jangan Ganggu, dan izin notifikasi perangkat tetap menentukan suara/banner. Force stop aplikasi melalui pengaturan Android memerlukan aplikasi dibuka kembali.
+
+Antrean tanpa perangkat terdaftar tetap menunggu retry (`firebase-device-unavailable`), sehingga persetujuan tidak dianggap terkirim ketika belum ada target. Uji unit menggunakan Firebase HTTP palsu dan SQLite di memori tidak membuktikan notifikasi sudah sampai ke HP fisik atau server ngrok sudah memakai source baru.

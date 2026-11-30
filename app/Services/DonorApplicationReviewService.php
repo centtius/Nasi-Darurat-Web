@@ -34,6 +34,10 @@ class DonorApplicationReviewService
 
             if ($decision === 'approved') {
                 $applicant->forceFill(['app_role' => 'donor'])->save();
+                app(\App\Support\FirebaseRelay::class)->record(
+                    (int) $applicant->id, (int) $reviewer->id, 'donor',
+                    'donor-approved:'.$locked->id, true, true,
+                );
             }
 
             return $locked;

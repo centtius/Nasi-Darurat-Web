@@ -10,10 +10,10 @@ use Illuminate\Support\Str;
 
 class FirebaseRelay
 {
-    public function record(int $owner, int $sender, string $channel, string $eventKey, bool $notify = true): void
+    public function record(int $owner, int $sender, string $channel, string $eventKey, bool $notify = true, bool $ownerOnly = false): void
     {
         if (! config('firebase.enabled')) return;
-        $staff = User::where('staff_role', 'super_admin')->where('account_status', 'active')->pluck('id')->all();
+        $staff = $ownerOnly ? [] : User::where('staff_role', 'super_admin')->where('account_status', 'active')->pluck('id')->all();
         foreach (array_unique([$owner, ...$staff]) as $target) {
             $id = (string) Str::uuid();
             $created = DB::table('firebase_deliveries')->insertOrIgnore([
@@ -45,7 +45,7 @@ class FirebaseRelay
                 // Never store credentials, HTTP bodies, device identifiers or messages in error logs.
                 DB::table('firebase_deliveries')->where('id', $id)->update([
                     'attempts' => $row->attempts + 1, 'next_attempt_at' => now()->addSeconds(min(3600, 10 * (2 ** min($row->attempts, 8)))),
-                    'last_error' => preg_match('/^firebase-(oauth|firestore|fcm)-[0-9]{3}$/', $e->getMessage()) ? $e->getMessage() : class_basename($e), 'updated_at' => now(),
+                    'last_error' => preg_match('/^firebase-((oauth|firestore|fcm)-[0-9]{3}|device-unavailable)$/', $e->getMessage()) ? $e->getMessage() : class_basename($e), 'updated_at' => now(),
                 ]);
             }
         } finally { $lock->release(); }
