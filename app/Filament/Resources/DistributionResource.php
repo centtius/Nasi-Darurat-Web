@@ -3,61 +3,99 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\DistributionResource\Pages;
-use App\Filament\Resources\DistributionResource\RelationManagers;
+use App\Models\AssistanceRequest;
 use App\Models\Distribution;
+use App\Models\User;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\SoftDeletingScope;
+use Illuminate\Support\Str;
 
 class DistributionResource extends Resource
 {
     protected static ?string $model = Distribution::class;
 
     protected static ?string $navigationIcon = 'heroicon-o-rectangle-stack';
+
     protected static ?string $navigationLabel = 'Penyaluran';
+
     protected static ?string $navigationGroup = 'Manajemen Penyaluran';
+
     protected static ?int $navigationSort = 2;
+
     protected static ?string $modelLabel = 'Penyaluran';
+
     protected static ?string $pluralModelLabel = 'Penyaluran';
+
+    public static function eligibleRequests(): Builder
+    {
+        return AssistanceRequest::active()->where('status', 'approved')->whereNull('cancelled_at')
+            ->whereHas('currentReview', fn (Builder $q) => $q->where('decision', 'approved')->where('approved_budget', '>', 0))
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('distributions')->whereColumn('distributions.request_id', 'assistance_requests.id'));
+    }
+
+    public static function requestLabel($request): string
+    {
+        return $request->recipient_name.' — '.Str::limit($request->need_description, 55).' (#'.$request->id.')';
+    }
+
+    public static function methodLabel(?string $method): string
+    {
+        return match ($method) {
+            'external_delivery' => 'Pengiriman Eksternal (Biteship)', 'ranger' => 'Diantar Ranger',
+            'transfer' => 'Transfer', default => 'Belum dipilih',
+        };
+    }
 
     public static function form(Form $form): Form
     {
-        return $form
-            ->schema([
-                Forms\Components\TextInput::make('request_id')
-                    ->required()
-                    ->numeric(),
-                Forms\Components\TextInput::make('review_id')
-                    ->required()
-                    ->numeric(),
-                Forms\Components\TextInput::make('operator_id')
-                    ->required()
-                    ->numeric(),
-                Forms\Components\TextInput::make('assistance_amount')
-                    ->required()
-                    ->numeric(),
-                Forms\Components\TextInput::make('shipping_fee')
-                    ->required()
-                    ->numeric()
-                    ->default(0),
-                Forms\Components\TextInput::make('transfer_fee')
-                    ->required()
-                    ->numeric()
-                    ->default(0),
-                Forms\Components\TextInput::make('status')
-                    ->required()
-                    ->maxLength(30)
-                    ->default('preparing'),
-                Forms\Components\Textarea::make('operator_proof_path')
-                    ->columnSpanFull(),
-                Forms\Components\DateTimePicker::make('disbursed_at'),
-                Forms\Components\DateTimePicker::make('completed_at'),
-                Forms\Components\DateTimePicker::make('stopped_at'),
-            ]);
+        $selected = fn (Forms\Get $get) => AssistanceRequest::with('currentReview')->find($get('request_id'));
+
+        return $form->schema([
+            Forms\Components\Section::make('Pengajuan bantuan')->schema([
+                Forms\Components\Select::make('request_id')->label('Pengajuan yang disetujui')
+                    ->required()->searchable()->live()->disabledOn('edit')
+                    ->options(fn () => static::eligibleRequests()->latest('created_at')->limit(30)->get()->mapWithKeys(fn ($r) => [$r->id => static::requestLabel($r)])->all())
+                    ->getSearchResultsUsing(fn (string $search) => static::eligibleRequests()->where(function ($q) use ($search) {
+                        $q->where('recipient_name', 'like', '%'.$search.'%')->orWhere('need_description', 'like', '%'.$search.'%');
+                    })->limit(30)->get()->mapWithKeys(fn ($r) => [$r->id => static::requestLabel($r)])->all())
+                    ->getOptionLabelUsing(fn ($value) => ($r = AssistanceRequest::find($value)) ? static::requestLabel($r) : null)
+                    ->helperText('Hanya pengajuan yang sudah disetujui dan belum memiliki penyaluran. Setelah dibuat, pengajuan mulai diproses.')
+                    ->afterStateUpdated(function ($state, Forms\Set $set) {
+                        $request = AssistanceRequest::with('currentReview')->find($state);
+                        $set('assistance_amount', $request?->currentReview?->approved_budget);
+                        $set('shipping_fee', 0);
+                        $set('transfer_fee', 0);
+                    })->columnSpanFull(),
+                Forms\Components\Placeholder::make('recipient')->label('Penerima dan kontak')
+                    ->content(fn (Forms\Get $get) => ($r = $selected($get)) ? $r->recipient_name.' · '.$r->contact_phone : 'Pilih pengajuan terlebih dahulu.'),
+                Forms\Components\Placeholder::make('destination')->label('Tujuan bantuan')
+                    ->content(fn (Forms\Get $get) => $selected($get)?->delivery_address ?: 'Sesuai rekening tujuan pengajuan untuk bantuan transfer.'),
+                Forms\Components\Placeholder::make('method')->label('Metode penyaluran')
+                    ->content(fn (Forms\Get $get) => static::methodLabel($selected($get)?->fulfillment_method)),
+                Forms\Components\Placeholder::make('review')->label('Persetujuan')
+                    ->content(fn (Forms\Get $get) => $selected($get)?->currentReview?->decision === 'approved' ? 'Disetujui; mengikuti persetujuan pengajuan.' : 'Belum ada pengajuan dipilih.'),
+            ])->columns(2),
+            Forms\Components\Section::make('Rincian penyaluran')->schema([
+                Forms\Components\Placeholder::make('officer')->label('Petugas penyaluran')
+                    ->content(fn (?Distribution $record) => $record ? (User::find($record->operator_id)?->email ?? 'Petugas tercatat') : (auth()->user()?->email ?? 'Akun yang sedang login')),
+                Forms\Components\TextInput::make('assistance_amount')->label('Nominal bantuan')->prefix('Rp')
+                    ->disabled()->dehydrated(false)->helperText('Otomatis mengikuti anggaran yang disetujui.'),
+                Forms\Components\TextInput::make('shipping_fee')->label('Biaya pengiriman')->prefix('Rp')->numeric()->minValue(0)->default(0)
+                    ->disabled(fn (Forms\Get $get, ?Distribution $record) => $selected($get)?->fulfillment_method !== 'ranger' || ($record && $record->status !== 'preparing'))
+                    ->helperText('Pengiriman eksternal: ongkir diisi otomatis setelah pemesanan Biteship.'),
+                Forms\Components\TextInput::make('transfer_fee')->label('Biaya transfer')->prefix('Rp')->numeric()->minValue(0)->default(0)
+                    ->disabled(fn (Forms\Get $get, ?Distribution $record) => $selected($get)?->fulfillment_method !== 'transfer' || ($record && $record->status !== 'preparing')),
+                Forms\Components\Placeholder::make('display_status')->label('Status')->content(fn (?Distribution $record) => match ($record?->status) {
+                    'disbursed' => 'Sudah Disalurkan', 'completed' => 'Selesai', 'stopped' => 'Dihentikan', default => 'Disiapkan',
+                }),
+                Forms\Components\Placeholder::make('proof_help')->label('Bukti penyaluran')
+                    ->content('Setelah penyaluran dibuat, gunakan tombol Salurkan Bantuan untuk mengunggah foto bukti. Foto disimpan privat.'),
+            ])->columns(2),
+        ]);
     }
 
     public static function table(Table $table): Table

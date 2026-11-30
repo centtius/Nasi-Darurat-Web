@@ -33,6 +33,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         ->middleware(['guest', 'throttle:5,1'])->name('login.submit');
 
     Route::middleware(['auth', 'active', 'staff.role:super_admin'])->group(function () {
+        Route::get('penyaluran/{distribution}/bukti-penyaluran', \App\Http\Controllers\Web\DistributionProofController::class)->name('distribution-proof');
         Route::controller(\App\Http\Controllers\Web\ReceiptReviewController::class)->name('receipts.')->group(function () {
             Route::get('penyaluran/{distribution}/bukti', 'show')->name('show');
             Route::get('bukti-penerimaan/{receipt}/foto', 'photo')->whereNumber('receipt')->name('photo');

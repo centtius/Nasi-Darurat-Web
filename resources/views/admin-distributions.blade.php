@@ -167,7 +167,7 @@
                                     [$tLabel, $tText] = $md::timeInfo($r);
                                     $fee = (float) $r->shipping_fee + (float) $r->transfer_fee;
                                     $edit = \App\Filament\Resources\DistributionResource::getUrl('edit', ['record' => $r->id]);
-                                    $proof = $r->operator_proof_path ? \Illuminate\Support\Facades\Storage::url($r->operator_proof_path) : null;
+                                    $proof = $r->operator_proof_path ? route('admin.distribution-proof', $r->id) : null;
                                 @endphp
                                 <tr wire:key="dist-{{ $r->id }}">
                                     <td>

@@ -1,0 +1,140 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\AssistanceRequest;
+use App\Models\AssistanceReview;
+use App\Models\Distribution;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
+
+class DistributionService
+{
+    private function guard(User $actor): void
+    {
+        abort_unless($actor->staff_role === 'super_admin' && $actor->account_status === 'active' && ! $actor->trashed(), 403);
+    }
+
+    public function create(User $actor, array $data): Distribution
+    {
+        $this->guard($actor);
+        validator($data, ['request_id' => 'required|integer|min:1'])->validate();
+
+        return DB::transaction(function () use ($actor, $data) {
+            $owner = AssistanceRequest::active()->findOrFail($data['request_id'])->user_id;
+            DB::table('users')->where('id', $owner)->lockForUpdate()->firstOrFail();
+            $request = AssistanceRequest::active()->lockForUpdate()->findOrFail($data['request_id']);
+            $review = $request->currentReview()->lockForUpdate()->first();
+            if ($request->status !== 'approved' || $request->cancelled_at || ! $review ||
+                $review->decision !== 'approved' || (float) $review->approved_budget <= 0) {
+                throw ValidationException::withMessages(['request_id' => 'Pilih pengajuan yang masih disetujui dan memiliki anggaran persetujuan.']);
+            }
+            if (Distribution::where('request_id', $request->id)->exists()) {
+                throw ValidationException::withMessages(['request_id' => 'Penyaluran untuk pengajuan ini sudah dibuat.']);
+            }
+            $this->startProcessing($request, $review);
+            $fees = $this->fees($request, $data);
+            $distribution = Distribution::create([
+                'request_id' => $request->id, 'review_id' => $review->id, 'operator_id' => $actor->id,
+                'assistance_amount' => $review->approved_budget, ...$fees, 'status' => 'preparing',
+            ]);
+
+            return $distribution;
+        });
+    }
+
+    private function startProcessing(AssistanceRequest $request, AssistanceReview $review): void
+    {
+        $quota = app(AssistanceQuota::class);
+        $month = $quota->currentMonth();
+        if (! $request->quota_month) {
+            $limit = (int) (DB::table('assistance_policy')->where('id', 1)->value('monthly_request_limit') ?: 3);
+            $ownSlot = $review->review_type === 'normal' && $review->reviewed_at->gte($month) ? 1 : 0;
+            if ($review->review_type === 'quota_exception') {
+                if (! $review->exception_month || ! $review->exception_month->isSameMonth($month)) {
+                    throw ValidationException::withMessages(['request_id' => 'Pengecualian kuota harus disetujui untuk bulan berjalan.']);
+                }
+            } elseif ($quota->reserved((int) $request->user_id, $month) - $ownSlot >= $limit) {
+                throw ValidationException::withMessages(['request_id' => 'Kuota bulanan habis. Tinjau pengecualian kuota terlebih dahulu.']);
+            }
+        }
+        $request->forceFill(['status' => 'processing',
+            'processing_started_at' => $request->processing_started_at ?? now(),
+            'quota_month' => $request->quota_month ?? $month->toDateString(),
+        ])->save();
+    }
+
+    private function fees(AssistanceRequest $request, array $data): array
+    {
+        $values = validator($data, ['shipping_fee' => 'nullable|numeric|min:0|max:999999999999.99',
+            'transfer_fee' => 'nullable|numeric|min:0|max:999999999999.99'])->validate();
+
+        return [
+            'shipping_fee' => $request->fulfillment_method === 'ranger' ? ($values['shipping_fee'] ?? 0) : 0,
+            'transfer_fee' => $request->fulfillment_method === 'transfer' ? ($values['transfer_fee'] ?? 0) : 0,
+        ];
+    }
+
+    public function update(Distribution $record, User $actor, array $data): Distribution
+    {
+        $this->guard($actor);
+
+        return DB::transaction(function () use ($record, $data) {
+            $locked = Distribution::lockForUpdate()->findOrFail($record->id);
+            abort_unless($locked->status === 'preparing', 409, 'Biaya penyaluran yang sudah disalurkan tidak dapat diubah.');
+            $fees = $this->fees($locked->request, $data);
+            if ($locked->request->fulfillment_method === 'external_delivery') {
+                $fees['shipping_fee'] = $locked->shipping_fee;
+            }
+            $locked->fill($fees)->save();
+
+            return $locked;
+        });
+    }
+
+    public function disburse(Distribution $record, User $actor, string $path): Distribution
+    {
+        $this->guard($actor);
+        $prefix = 'distribution-proofs/'.$record->id.'/';
+        if (! str_starts_with($path, $prefix) || str_contains($path, '..') ||
+            ! Storage::disk('local')->exists($path) || Storage::disk('local')->size($path) > 5 * 1024 * 1024 ||
+            ! in_array(Storage::disk('local')->mimeType($path), ['image/jpeg', 'image/png', 'image/webp'], true)) {
+            throw ValidationException::withMessages(['proof' => 'Unggah foto bukti penyaluran JPG, PNG, atau WEBP maksimal 5 MB.']);
+        }
+
+        return DB::transaction(function () use ($record, $path) {
+            $owner = AssistanceRequest::active()->findOrFail($record->request_id)->user_id;
+            DB::table('users')->where('id', $owner)->lockForUpdate()->firstOrFail();
+            $locked = Distribution::lockForUpdate()->findOrFail($record->id);
+            $request = AssistanceRequest::active()->lockForUpdate()->findOrFail($locked->request_id);
+            $review = $request->currentReview;
+            abort_unless($locked->status === 'preparing' && in_array($request->status, ['approved', 'processing'], true) &&
+                $review && $review->id === $locked->review_id && $review->decision === 'approved' &&
+                (float) $locked->assistance_amount <= (float) $review->approved_budget, 409, 'Penyaluran atau persetujuan sudah berubah.');
+            if ($request->fulfillment_method === 'external_delivery' &&
+                ! DB::table('deliveries')->where('distribution_id', $locked->id)->whereNotNull('biteship_order_id')->exists()) {
+                throw ValidationException::withMessages(['proof' => 'Pesan kurir Biteship terlebih dahulu sebelum mencatat penyaluran.']);
+            }
+            $this->startProcessing($request, $review);
+            $locked->forceFill(['operator_proof_path' => $path, 'disbursed_at' => now(), 'status' => 'disbursed'])->save();
+
+            return $locked;
+        });
+    }
+
+    public function complete(Distribution $record, User $actor): Distribution
+    {
+        $this->guard($actor);
+
+        return DB::transaction(function () use ($record) {
+            $locked = Distribution::lockForUpdate()->findOrFail($record->id);
+            abort_unless($locked->status === 'disbursed' && $locked->disbursed_at && $locked->operator_proof_path, 409, 'Bantuan harus disalurkan terlebih dahulu.');
+            $locked->forceFill(['completed_at' => now(), 'status' => 'completed'])->save();
+            AssistanceRequest::whereKey($locked->request_id)->update(['status' => 'completed', 'updated_at' => now()]);
+
+            return $locked;
+        });
+    }
+}

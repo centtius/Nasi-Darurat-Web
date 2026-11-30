@@ -1,0 +1,180 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Filament\Resources\DistributionResource;
+use App\Filament\Resources\DistributionResource\Pages\CreateDistribution;
+use App\Filament\Resources\DistributionResource\Pages\EditDistribution;
+use App\Models\Distribution;
+use App\Models\User;
+use App\Services\DistributionService;
+use Filament\Facades\Filament;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+use Tests\TestCase;
+
+class DistributionFormTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['database.default' => 'distribution_test', 'database.connections.distribution_test' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => ''], 'firebase.enabled' => false, 'session.driver' => 'array']);
+        foreach ([
+            'CREATE TABLE users (id INTEGER PRIMARY KEY,email TEXT,password TEXT,staff_role TEXT,app_role TEXT,account_status TEXT,deleted_at TEXT,remember_token TEXT,created_at TEXT,updated_at TEXT)',
+            'CREATE TABLE profiles (id INTEGER PRIMARY KEY,user_id INTEGER,full_name TEXT,phone TEXT)',
+            'CREATE TABLE assistance_policy (id INTEGER PRIMARY KEY,monthly_request_limit INTEGER,max_request_cost REAL)',
+            'CREATE TABLE assistance_requests (id INTEGER PRIMARY KEY,user_id INTEGER,recipient_name TEXT,contact_phone TEXT,need_description TEXT,delivery_address TEXT,fulfillment_method TEXT,assistance_type TEXT,status TEXT,requested_amount REAL,cancelled_at TEXT,deleted_at TEXT,quota_month TEXT,processing_started_at TEXT,created_at TEXT,updated_at TEXT)',
+            'CREATE TABLE assistance_reviews (id INTEGER PRIMARY KEY,request_id INTEGER,decision TEXT,review_type TEXT,exception_month TEXT,is_current INTEGER,approved_budget REAL,reviewed_by INTEGER,reviewed_at TEXT,created_at TEXT,updated_at TEXT)',
+            'CREATE TABLE distributions (id INTEGER PRIMARY KEY,request_id INTEGER UNIQUE,review_id INTEGER UNIQUE,operator_id INTEGER,assistance_amount REAL,shipping_fee REAL DEFAULT 0,transfer_fee REAL DEFAULT 0,status TEXT,operator_proof_path TEXT,disbursed_at TEXT,completed_at TEXT,stopped_at TEXT,created_at TEXT,updated_at TEXT)',
+            'CREATE TABLE deliveries (id INTEGER PRIMARY KEY,distribution_id INTEGER,biteship_order_id TEXT)',
+        ] as $sql) {
+            DB::statement($sql);
+        }
+        DB::table('users')->insert([
+            ['id' => 1, 'email' => 'recipient@example.test', 'staff_role' => null, 'app_role' => 'recipient', 'account_status' => 'active'],
+            ['id' => 2, 'email' => 'admin@example.test', 'staff_role' => 'super_admin', 'app_role' => 'recipient', 'account_status' => 'active'],
+        ]);
+        DB::table('assistance_policy')->insert(['id' => 1, 'monthly_request_limit' => 3, 'max_request_cost' => 30000]);
+        DB::table('assistance_requests')->insert(['id' => 1, 'user_id' => 1, 'recipient_name' => 'Penerima Uji',
+            'contact_phone' => '0800000000', 'need_description' => 'Paket sembako', 'delivery_address' => 'Alamat uji',
+            'fulfillment_method' => 'external_delivery', 'assistance_type' => 'staples', 'status' => 'approved', 'created_at' => now()]);
+        DB::table('assistance_reviews')->insert(['id' => 10, 'request_id' => 1, 'decision' => 'approved', 'review_type' => 'normal',
+            'is_current' => true, 'approved_budget' => 30000, 'reviewed_by' => 2, 'reviewed_at' => now()]);
+        $this->actingAs(User::findOrFail(2));
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Storage::fake('local');
+    }
+
+    private function create(array $extra = []): Distribution
+    {
+        return app(DistributionService::class)->create(User::findOrFail(2), ['request_id' => 1, ...$extra]);
+    }
+
+    private function proof(Distribution $record): string
+    {
+        $path = 'distribution-proofs/'.$record->id.'/test.png';
+        Storage::disk('local')->put($path, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jXioAAAAASUVORK5CYII='));
+
+        return $path;
+    }
+
+    public function test_form_uses_approved_request_and_creates_automatic_fields(): void
+    {
+        Livewire::test(CreateDistribution::class)
+            ->assertSee('Pengajuan yang disetujui')->assertSee('Nominal bantuan')->assertDontSee('Review id')->assertDontSee('Operator id')
+            ->fillForm(['request_id' => 1])->call('create')->assertHasNoFormErrors();
+        $this->assertDatabaseHas('distributions', ['request_id' => 1, 'review_id' => 10, 'operator_id' => 2, 'assistance_amount' => 30000, 'status' => 'preparing']);
+        $this->assertDatabaseHas('assistance_requests', ['id' => 1, 'status' => 'processing', 'quota_month' => now('Asia/Jakarta')->startOfMonth()->toDateString()]);
+    }
+
+    public function test_forged_fields_are_ignored_and_biteship_fee_starts_at_zero(): void
+    {
+        $record = $this->create(['review_id' => 999, 'operator_id' => 0, 'assistance_amount' => 900000, 'status' => 'completed', 'shipping_fee' => 15000]);
+        $this->assertEquals(10, $record->review_id);
+        $this->assertEquals(2, $record->operator_id);
+        $this->assertEquals(30000, $record->assistance_amount);
+        $this->assertEquals(0, $record->shipping_fee);
+        $this->assertSame('preparing', $record->status);
+        $this->assertNull($record->disbursed_at);
+    }
+
+    public function test_duplicate_request_cannot_create_a_second_distribution(): void
+    {
+        $this->create();
+        $this->expectException(ValidationException::class);
+        $this->create();
+    }
+
+    public function test_rejected_or_stale_approval_cannot_be_used(): void
+    {
+        DB::table('assistance_reviews')->where('id', 10)->update(['decision' => 'rejected']);
+        $this->assertSame(0, DistributionResource::eligibleRequests()->count());
+        $this->expectException(ValidationException::class);
+        $this->create();
+    }
+
+    public function test_recipient_cannot_create_distributions(): void
+    {
+        $this->expectException(HttpException::class);
+        app(DistributionService::class)->create(User::findOrFail(1), ['request_id' => 1]);
+    }
+
+    public function test_biteship_fee_cannot_be_overwritten_in_edit_form(): void
+    {
+        $record = $this->create();
+        $record->update(['shipping_fee' => 15000]);
+        app(DistributionService::class)->update($record, User::findOrFail(2), ['shipping_fee' => 1, 'request_id' => 999, 'operator_id' => 0]);
+        $this->assertEquals(15000, $record->fresh()->shipping_fee);
+        Livewire::test(EditDistribution::class, ['record' => $record->id])->assertSee('Pengiriman Biteship')->assertSee('Salurkan Bantuan');
+    }
+
+    public function test_external_shipping_requires_order_before_disbursement(): void
+    {
+        $record = $this->create();
+        $this->expectException(ValidationException::class);
+        app(DistributionService::class)->disburse($record, User::findOrFail(2), $this->proof($record));
+    }
+
+    public function test_proof_and_times_follow_actual_actions_and_are_private(): void
+    {
+        $record = $this->create();
+        DB::table('deliveries')->insert(['distribution_id' => $record->id, 'biteship_order_id' => 'fixture-order']);
+        $path = $this->proof($record);
+        $service = app(DistributionService::class);
+        $service->disburse($record, User::findOrFail(2), $path);
+        $this->assertSame('disbursed', $record->fresh()->status);
+        $this->assertNotNull($record->fresh()->disbursed_at);
+        $this->get(route('admin.distribution-proof', $record))->assertOk()->assertHeader('Cache-Control', 'no-store, private');
+        Livewire::test(EditDistribution::class, ['record' => $record->id])->callAction('complete')->assertHasNoErrors();
+        $this->assertSame('completed', $record->fresh()->status);
+        $this->assertDatabaseHas('assistance_requests', ['id' => 1, 'status' => 'completed']);
+        $this->actingAs(User::findOrFail(1))->get(route('admin.distribution-proof', $record))->assertForbidden();
+    }
+
+    public function test_other_records_proof_or_fake_path_is_rejected(): void
+    {
+        $record = $this->create();
+        $this->expectException(ValidationException::class);
+        app(DistributionService::class)->disburse($record, User::findOrFail(2), 'identity-documents/private.png');
+    }
+
+    private function exhaustQuota(): void
+    {
+        for ($id = 2; $id <= 4; $id++) {
+            DB::table('assistance_requests')->insert([
+                'id' => $id, 'user_id' => 1, 'status' => 'completed',
+                'quota_month' => now('Asia/Jakarta')->startOfMonth()->toDateString(),
+                'processing_started_at' => now(),
+            ]);
+        }
+    }
+
+    public function test_regular_request_cannot_bypass_monthly_quota(): void
+    {
+        $this->exhaustQuota();
+        $this->expectException(ValidationException::class);
+        $this->create();
+    }
+
+    public function test_current_admin_quota_exception_can_be_distributed(): void
+    {
+        $this->exhaustQuota();
+        DB::table('assistance_reviews')->where('id', 10)->update([
+            'review_type' => 'quota_exception', 'exception_month' => now('Asia/Jakarta')->startOfMonth()->toDateString(),
+        ]);
+        $this->assertSame('preparing', $this->create()->status);
+    }
+
+    public function test_legacy_preparing_record_can_upload_proof_without_reentering_ids(): void
+    {
+        $record = Distribution::create(['request_id' => 1, 'review_id' => 10, 'operator_id' => 2,
+            'assistance_amount' => 30000, 'shipping_fee' => 0, 'transfer_fee' => 0, 'status' => 'preparing']);
+        DB::table('deliveries')->insert(['distribution_id' => $record->id, 'biteship_order_id' => 'legacy-order']);
+        app(DistributionService::class)->disburse($record, User::findOrFail(2), $this->proof($record));
+        $this->assertSame('disbursed', $record->fresh()->status);
+        $this->assertDatabaseHas('assistance_requests',['id' => 1, 'status' => 'processing']);
+    }
+}
