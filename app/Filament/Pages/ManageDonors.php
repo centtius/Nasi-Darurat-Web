@@ -391,7 +391,7 @@ SQL;
         $limit = $this->showAll ? 50 : 5;
         $rows = DB::select(
             "SELECT dn.id, dn.type, dn.amount, dn.status, dn.payment_method, dn.created_at,
-                    dn.order_id, dn.gateway_transaction_id, dn.invoice_url, dn.paid_at
+                    dn.order_id, dn.gateway_transaction_id, dn.gateway, dn.invoice_url, dn.paid_at, dn.expires_at
              FROM donations dn
              WHERE dn.donor_id = ? ORDER BY dn.created_at DESC, dn.id DESC LIMIT {$limit}",
             [$r->id]
@@ -427,6 +427,7 @@ SQL;
                     'provider'  => $money ? ($q->payment_method ?: null) : null,
                     'amount'    => $money ? $this->rp($q->amount) : (implode(', ', $items[(int) $q->id] ?? []) ?: '—'),
                     'status'    => $label, 'tone' => $tone,
+                    'invoice'   => \App\Support\DonationInvoice::from($q, $label),
                     'proof'     => ($money && $q->status === 'confirmed') ? [
                         'order_id' => $q->order_id,
                         'trx_id'   => $q->gateway_transaction_id,

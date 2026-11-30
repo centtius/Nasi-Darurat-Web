@@ -201,7 +201,7 @@
             <p>Catatan kontribusi uang dan bahan pangan beserta statusnya.</p>
             <div class="us-wrap">
                 <table class="us-table">
-                    <thead><tr><th>Tanggal</th><th>Bentuk Donasi</th><th>Jumlah / Barang</th><th>Bukti</th><th style="text-align:right">Status</th></tr></thead>
+                    <thead><tr><th>Tanggal</th><th>Bentuk Donasi</th><th>Jumlah / Barang</th><th>Invoice / Bukti</th><th style="text-align:right">Status</th></tr></thead>
                     <tbody>
                     @forelse ($d['rows'] as $q)
                         <tr wire:key="tx-{{ $q['id'] }}">
@@ -214,7 +214,9 @@
                             </td>
                             <td style="font-weight:600">{{ $q['amount'] }}</td>
                             <td x-data="{ open: false }">
-                                @if ($q['proof'])
+                                @if ($q['invoice'])
+                                    @include('admin.donations.invoice', ['invoice' => $q['invoice'], 'donationId' => $q['id']])
+                                @elseif ($q['proof'])
                                     <button type="button" class="us-btn ghost us-proof-btn" x-on:click="open = true">Lihat Bukti</button>
                                     <template x-teleport="body">
                                         <div x-show="open" x-cloak x-on:keydown.escape.window="open = false" class="us-modal-bg">
