@@ -10,6 +10,8 @@ use App\Filament\Pages\ManageUsers;
 use App\Filament\Pages\Reports;
 use App\Filament\Pages\Settings;
 use App\Filament\Resources\Auth\Login;
+use App\Filament\Resources\DistributionResource\Pages\CreateDistribution;
+use App\Filament\Resources\DistributionResource\Pages\EditDistribution;
 use App\Filament\Resources\DonorApplicationResource;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
@@ -80,6 +82,13 @@ class AdminPanelProvider extends PanelProvider
             // CSS & JS tema ada di resources/views/admin-theme.blade.php
             ->renderHook(PanelsRenderHook::HEAD_END, fn () => view('admin-theme'))
             ->renderHook(PanelsRenderHook::BODY_END, fn () => view('firebase-realtime'))
+
+            // Tombol "Kembali ke Penyaluran" di atas judul (form Ubah & Buat penyaluran)
+            ->renderHook(
+                PanelsRenderHook::PAGE_START,
+                fn () => view('admin.distribution-back'),
+                scopes: [EditDistribution::class, CreateDistribution::class],
+            )
 
             ->navigation(function (NavigationBuilder $builder): NavigationBuilder {
                 $items = Dashboard::getNavigationItems();

@@ -54,16 +54,16 @@
         .ds-icon-btn:hover { background:var(--blue); color:#fff; }
         .ds-icon-btn svg { width:20px; height:20px; }
 
-        /* ---------- Tabel ---------- */
+        /* ---------- Tabel (label & isi rata tengah) ---------- */
         .ds-tbl-w { background:#fff; border:1px solid var(--line); border-top:0; border-radius:0 0 18px 18px; box-shadow:var(--shadow); overflow:hidden; }
         .ds-scroll { overflow-x:auto; }
         .ds table { width:100%; border-collapse:collapse; min-width:860px; }
-        .ds th { background:#f4f1e8; text-align:left; font-size:.8rem; font-weight:700; color:#4a524d; padding:.85rem 1.1rem; white-space:nowrap; }
-        .ds td { padding:1rem 1.1rem; border-top:1px solid #f0ece3; vertical-align:middle; font-size:.84rem; }
+        .ds th { background:#f4f1e8; text-align:center; font-size:.8rem; font-weight:700; color:#4a524d; padding:.85rem 1.1rem; white-space:nowrap; }
+        .ds td { padding:1rem 1.1rem; border-top:1px solid #f0ece3; vertical-align:middle; font-size:.84rem; text-align:center; }
         .ds tr:hover td { background:#faf8f1; }
         .ds-name { font-size:1.05rem; font-weight:700; letter-spacing:-.015em; color:var(--ink); line-height:1.2; }
         .ds-id { margin-top:.2rem; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:.68rem; font-weight:700; color:var(--blue); }
-        .ds-addr { margin-top:.15rem; color:var(--mut); font-size:.76rem; max-width:240px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        .ds-addr { margin:.15rem auto 0; color:var(--mut); font-size:.76rem; max-width:240px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
         .ds-type { display:inline-block; background:#f4f1ea; border-radius:8px; padding:.5rem .75rem; font-weight:600; font-size:.8rem; line-height:1.3; }
         .ds-type small { display:block; font-weight:400; color:var(--mut); font-size:.72rem; margin-top:.1rem; max-width:200px; }
         .ds-meth b { display:block; font-weight:700; font-size:.82rem; }
@@ -76,7 +76,8 @@
         .ds-pill-bad { background:#fde2e2; color:#b42318; }
         .ds-eta b { display:block; font-weight:600; font-size:.8rem; color:var(--ink); }
         .ds-eta span { font-size:.74rem; color:var(--mut); }
-        .ds-act { display:inline-flex; align-items:center; gap:.4rem; font-weight:700; font-size:.82rem; color:var(--blue); text-decoration:none; }
+        .ds-acts { display:flex; flex-direction:column; align-items:center; gap:.35rem; }
+        .ds-act { display:inline-flex; align-items:center; justify-content:center; gap:.4rem; font-weight:700; font-size:.82rem; color:var(--blue); text-decoration:none; }
         .ds-act:hover { text-decoration:underline; }
         .ds-act-bad { color:#b42318; }
         .ds-empty { text-align:center; color:var(--mut); padding:2.5rem 1rem !important; }
@@ -120,7 +121,7 @@
             <div class="ds-card">
                 <div class="l"><span>Terkendala / Gagal</span><span class="ds-chip red"><x-filament::icon icon="heroicon-o-exclamation-triangle" /></span></div>
                 <div class="v">{{ number_format($s->gagal, 0, ',', '.') }}</div>
-                <span class="ds-note {{ $s->gagal > 0 ? 'red' : 'red' }}">{{ $s->gagal > 0 ? 'Perlu tindak lanjut' : 'Tidak ada kendala' }}</span>
+                <span class="ds-note red">{{ $s->gagal > 0 ? 'Perlu tindak lanjut' : 'Tidak ada kendala' }}</span>
             </div>
         </div>
 
@@ -157,7 +158,7 @@
                                 <th>Metode &amp; Biaya</th>
                                 <th>Status</th>
                                 <th>Waktu</th>
-                                <th style="text-align:right">Aksi / Lacak</th>
+                                <th>Aksi / Lacak</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -186,18 +187,20 @@
                                     </td>
                                     <td><span class="ds-pill ds-pill-{{ $stClass }}">{{ $stLabel }}</span></td>
                                     <td class="ds-eta"><b>{{ $tLabel }}</b><span>{{ $tText }}</span></td>
-                                    <td style="text-align:right">
-                                        @if ($r->fulfillment_method === 'external_delivery')
-                                            <a class="ds-act" href="{{ route('admin.shipping.show', $r->id) }}">Pengiriman Biteship</a>
-                                        @endif
-                                        <a class="ds-act" href="{{ route('admin.receipts.show', $r->id) }}">Bukti penerimaan</a>
-                                        @if ($r->state === 'selesai')
-                                            <a class="ds-act" href="{{ $proof ?: $edit }}" @if($proof) target="_blank" @endif>Lihat Bukti <x-filament::icon icon="heroicon-o-arrow-top-right-on-square" /></a>
-                                        @elseif ($r->state === 'gagal')
-                                            <a class="ds-act ds-act-bad" href="{{ $edit }}">Tindak Lanjuti <x-filament::icon icon="heroicon-o-arrow-right" /></a>
-                                        @else
-                                            <a class="ds-act" href="{{ $edit }}">Lacak Status <x-filament::icon icon="heroicon-o-arrow-top-right-on-square" /></a>
-                                        @endif
+                                    <td>
+                                        <div class="ds-acts">
+                                            @if ($r->fulfillment_method === 'external_delivery')
+                                                <a class="ds-act" href="{{ route('admin.shipping.show', $r->id) }}">Pengiriman Biteship</a>
+                                            @endif
+                                            <a class="ds-act" href="{{ route('admin.receipts.show', $r->id) }}">Bukti penerimaan</a>
+                                            @if ($r->state === 'selesai')
+                                                <a class="ds-act" href="{{ $proof ?: $edit }}" @if($proof) target="_blank" @endif>Lihat Bukti <x-filament::icon icon="heroicon-o-arrow-top-right-on-square" /></a>
+                                            @elseif ($r->state === 'gagal')
+                                                <a class="ds-act ds-act-bad" href="{{ $edit }}">Tindak Lanjuti <x-filament::icon icon="heroicon-o-arrow-right" /></a>
+                                            @else
+                                                <a class="ds-act" href="{{ $edit }}">Lacak Status <x-filament::icon icon="heroicon-o-arrow-top-right-on-square" /></a>
+                                            @endif
+                                        </div>
                                     </td>
                                 </tr>
                             @empty

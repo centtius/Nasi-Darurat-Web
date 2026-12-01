@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Filament\Pages\Dashboard;
+use App\Filament\Pages\ManageDistributions;
 use Filament\Notifications\Notification;
 
 /** Pembantu bersama untuk tiga halaman tinjauan. */
@@ -18,6 +19,12 @@ trait ReviewPageHelpers
     public function dashboardUrl(): string
     {
         return Dashboard::getUrl();
+    }
+
+    /** Tujuan tombol "Kembali ke Manajemen Penyaluran". */
+    public function distributionsUrl(): string
+    {
+        return ManageDistributions::getUrl();
     }
 
     protected function notify(string $title, string $type = 'success', ?string $body = null): void

@@ -9,15 +9,6 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Url;
 
-/**
- * Manajemen Penyaluran & Pengiriman (sesuai Figma).
- *
- * Tabel distributions tidak punya kolom kurir/resi, jadi status diturunkan dari kolom waktu:
- *   stopped_at   terisi -> gagal    (Dihentikan)
- *   completed_at terisi -> selesai  (Tersalurkan)
- *   disbursed_at terisi -> jalan    (Dalam Pengantaran)
- *   selain itu          -> siap     (Disiapkan)
- */
 class ManageDistributions extends Page
 {
     protected static ?string $navigationIcon = 'heroicon-o-truck';
@@ -67,14 +58,10 @@ class ManageDistributions extends Page
                 ->label('Tinjau Bantuan Pengguna')
                 ->icon('heroicon-o-clipboard-document-check')
                 ->url(fn () => ReviewQuotaLimit::getUrl()),
-            Action::make('export')
-                ->label('Ekspor Data Penyaluran')
-                ->icon('heroicon-o-arrow-down-tray')
-                ->color('gray')
-                ->action(fn () => $this->export()),
             Action::make('create')
                 ->label('Buat Pengiriman Baru')
                 ->icon('heroicon-o-plus-circle')
+                ->color('gray')
                 ->url(fn () => DistributionResource::getUrl('create')),
         ];
     }
@@ -194,33 +181,6 @@ class ManageDistributions extends Page
                  WHERE r.fulfillment_method IS NOT NULL ORDER BY 1'
             )
         );
-    }
-
-    public function export()
-    {
-        [$where, $b] = $this->where();
-
-        $rows = DB::select(
-            'SELECT d.id, ' . self::STATE . " AS state,
-                    COALESCE(NULLIF(r.recipient_name, ''), p.full_name, '') AS name,
-                    r.delivery_address, r.assistance_type, r.need_description, r.fulfillment_method,
-                    d.assistance_amount, d.shipping_fee, d.transfer_fee, d.disbursed_at, d.completed_at, d.stopped_at
-             " . self::FROM . $where . ' ORDER BY d.id DESC',
-            $b
-        );
-
-        return response()->streamDownload(function () use ($rows) {
-            $f = fopen('php://output', 'w');
-            fputcsv($f, ['ID', 'Status', 'Penerima', 'Alamat', 'Jenis', 'Kebutuhan', 'Metode', 'Nilai Bantuan', 'Ongkir', 'Biaya Transfer', 'Dicairkan', 'Selesai', 'Dihentikan']);
-            foreach ($rows as $r) {
-                fputcsv($f, [
-                    self::code($r->id), self::STATES[$r->state][0], $r->name, $r->delivery_address,
-                    self::typeLabel($r->assistance_type), $r->need_description, self::methodLabel($r->fulfillment_method),
-                    $r->assistance_amount, $r->shipping_fee, $r->transfer_fee, $r->disbursed_at, $r->completed_at, $r->stopped_at,
-                ]);
-            }
-            fclose($f);
-        }, 'penyaluran-' . now()->format('Ymd-His') . '.csv', ['Content-Type' => 'text/csv']);
     }
 
     // --------------------------------------------------------------- helper (dipakai view)

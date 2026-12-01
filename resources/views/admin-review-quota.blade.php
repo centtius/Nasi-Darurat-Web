@@ -5,7 +5,7 @@
     <div class="rv" wire:poll.5s>
         <div class="rv-top">
             <a href="{{ $this->dashboardUrl() }}" class="rv-backbtn">
-                <x-filament::icon icon="heroicon-o-arrow-left" style="width:18px" /> Kembali
+                <x-filament::icon icon="heroicon-o-arrow-left" style="width:18px" /> Kembali ke Manajemen Penyaluran
             </a>
             @if ($c)
                 <div class="rv-nav">
@@ -16,15 +16,20 @@
             @endif
         </div>
 
+        <div class="rv-head">
+            <h1>Tinjau Batas Kuota Permintaan Bulanan</h1>
+            <p>Evaluasi permohonan bantuan darurat tambahan yang melebihi batas maksimal alokasi bulanan.</p>
+        </div>
+
         @if (! $c)
             <div class="rv-ok">Tidak ada akun yang mencapai batas kuota bulan ini.</div>
         @else
-            <div class="rv-banner yellow">
+            <div class="rv-banner red">
                 <x-filament::icon icon="heroicon-o-bolt" class="rv-banner-icon" />
                 <div class="rv-banner-body">
                     <div class="rv-banner-head">
                         <div>
-                            @if ($c['special'])<span class="rv-pill yellow">Perlu tinjauan khusus</span>@endif
+                            @if ($c['special'])<span class="rv-pill red">Perlu tinjauan khusus</span>@endif
                             <h3>{{ $c['name'] }}</h3>
                             <div class="rv-sub">{{ $c['code'] }} · NIK {{ $c['nik'] }}</div>
                         </div>
@@ -97,7 +102,7 @@
                 </div>
                 <textarea class="rv-textarea" wire:model="note" placeholder="Catatan alasan keputusan (untuk audit)…"></textarea>
 
-                @error('note') <p role="alert">{{ $message }}</p> @enderror
+                @error('note') <p class="rv-error" role="alert">{{ $message }}</p> @enderror
                 <div class="rv-actions">
                     <button type="button" class="rv-btn danger" wire:click="decide('rejected')" {{ $c['target'] ? '' : 'disabled' }}
                             wire:confirm="Tolak permintaan tambahan ini?">

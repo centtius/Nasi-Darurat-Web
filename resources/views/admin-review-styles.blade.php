@@ -1,19 +1,25 @@
 <style>
     /* ---------- Lebar & padding halaman: sama dengan dashboard & Manajemen Penerima ---------- */
     .fi-main:has(.rv), .fi-page:has(.rv) { max-width: none !important; width: 100% !important; margin-inline: 0 !important; }
-    .fi-main:has(.rv) { padding-inline: clamp(1.25rem, 3.2vw, 3rem) !important; }
-    .fi-main:has(.rv) .fi-header-heading { font-family: 'Inter', sans-serif; font-size: 1.75rem !important; font-weight: 700; letter-spacing: -.01em; line-height: 1.3; overflow-wrap: anywhere; }
-    .fi-main:has(.rv) .fi-header-subheading { font-family: 'Inter', sans-serif; font-size: 1rem !important; line-height: 1.6; color: #4a524d; max-width: none !important; }
+    .fi-main:has(.rv) { padding-inline: clamp(1.25rem, 3.2vw, 3rem) !important; padding-top: 1rem !important; }
+    /* Sembunyikan judul bawaan Filament supaya tombol Kembali ada di paling atas */
+    .fi-main:has(.rv) .fi-header { display: none !important; }
+    .fi-main:has(.rv) .fi-page > section, .fi-main:has(.rv) .fi-page-content { row-gap: 0 !important; }
 
     .rv { width: 100%; margin: 0; padding: 0 0 3rem; display: flex; flex-direction: column; gap: 1.5rem; container-type: inline-size; font-family: 'Inter', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
     .rv * { box-sizing: border-box; }
 
-    .rv-top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
-    .rv-backbtn { display: inline-flex; align-items: center; gap: .5rem; padding: .6rem 1.1rem; background: #fff; border: 1px solid #e6e1d3; border-radius: 999px; font-size: .9rem; font-weight: 600; color: #1a1f1c; text-decoration: none; transition: background .2s; }
-    .rv-backbtn:hover { background: #f5e26b; }
+    /* ---------- Baris atas: tombol kembali + navigasi kasus ---------- */
+    .rv-top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; padding-top: .25rem; }
+    .rv-backbtn { display: inline-flex; align-items: center; gap: .5rem; padding: .65rem 1.2rem; background: #fff; border: 1px solid rgba(0,0,0,.07); border-radius: 999px; font-size: .9rem; font-weight: 700; color: #00668f; text-decoration: none; box-shadow: 0 1px 2px rgba(26,31,28,.04), 0 6px 18px -8px rgba(26,31,28,.10); transition: background .2s, color .2s; }
+    .rv-backbtn:hover { background: #f4f1e8; color: #00506f; }
     .rv-nav { display: flex; align-items: center; gap: .5rem; font-size: .9rem; color: #4a524d; }
     .rv-navbtn { display: grid; place-items: center; width: 2.2rem; height: 2.2rem; border-radius: 50%; background: #fff; border: 1px solid #e6e1d3; font-size: 1.3rem; line-height: 1; color: #1a1f1c; text-decoration: none; transition: background .2s; }
-    .rv-navbtn:hover { background: #f5e26b; }
+    .rv-navbtn:hover { background: #fde4e4; }
+
+    /* ---------- Judul & sub judul (di bawah tombol Kembali) ---------- */
+    .rv-head h1 { margin: 0; font-size: 1.75rem; font-weight: 700; letter-spacing: -.01em; line-height: 1.3; color: #1a1f1c; overflow-wrap: anywhere; }
+    .rv-head p { margin: .35rem 0 0; font-size: 1rem; line-height: 1.6; color: #4a524d; }
 
     .rv-back { color: #00668f; font-weight: 600; font-size: .9rem; text-decoration: none; }
     .rv-back:hover { text-decoration: underline; }
@@ -22,11 +28,14 @@
 
     .rv-pill { align-self: flex-start; display: inline-flex; gap: .4rem; align-items: center; font-size: .72rem; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; padding: .3rem .7rem; border-radius: 999px; }
     .rv-pill.yellow { background: #f5e26b; color: #3d3300; }
-    .rv-ok { background: #e6f4ea; color: #0a7a3d; border-radius: 14px; padding: 1.1rem 1.4rem; font-size: .95rem; font-weight: 600; }
+    .rv-pill.red { background: #fbd0d0; color: #b42318; }
+    .rv-ok { background: #fde8e8; color: #b42318; border: 1px solid #f3b4b4; border-radius: 14px; padding: 1.1rem 1.4rem; font-size: .95rem; font-weight: 600; text-align: center; }
+    .rv-error { margin: .6rem 0 0; font-size: .85rem; font-weight: 600; color: #b42318; }
 
+    /* ---------- Banner peringatan (merah) ---------- */
     .rv-banner { border-radius: 18px; padding: 1.4rem 1.5rem; display: flex; gap: 1.25rem; }
     .rv-banner.yellow { background: #faf1c4; }
-    .rv-banner.red { background: #fde8e8; }
+    .rv-banner.red { background: #fde8e8; border: 1px solid #f3b4b4; }
     .rv-banner-icon { width: 52px; height: 52px; border-radius: 12px; flex-shrink: 0; padding: 12px; }
     .rv-banner.yellow .rv-banner-icon { background: #f5e26b; color: #1a1a1a; }
     .rv-banner.red .rv-banner-icon { background: #c62828; color: #fff; }
@@ -37,10 +46,11 @@
     .rv-banner small { display: block; margin-top: .6rem; font-size: .78rem; font-weight: 600; color: #a31515; }
     .rv-banner-head { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; align-items: flex-start; }
     .rv-sub { font-size: .88rem; color: #444; margin-top: .2rem; }
+    .rv-banner.red .rv-sub { color: #7a1313; }
     .rv-stat { background: #fff; border-radius: 10px; padding: .55rem 1rem; font-size: .85rem; font-weight: 600; display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
     .rv-stat b { color: #b42318; font-weight: 700; }
     .rv-stat span { color: #555; padding-left: .6rem; border-left: 1px solid #ddd; }
-    .rv-bar { display: flex; height: 10px; border-radius: 999px; overflow: hidden; margin-top: 1.1rem; background: #e9e2c4; }
+    .rv-bar { display: flex; height: 10px; border-radius: 999px; overflow: hidden; margin-top: 1.1rem; background: #f3cccc; }
     .rv-bar .blue { background: #00668f; }
     .rv-bar .red { background: #c62828; }
     .rv-bar-legend { display: flex; justify-content: space-between; font-size: .78rem; font-weight: 600; margin-top: .45rem; color: #333; }
@@ -87,7 +97,7 @@
     .rv-table th { text-align: left; font-size: .75rem; letter-spacing: .04em; color: #6b726d; background: #faf8f3; padding: .85rem 1.1rem; text-transform: uppercase; }
     .rv-table td { padding: .85rem 1.1rem; vertical-align: middle; border-top: 1px solid #f0ece3; }
     .rv-table tbody tr:hover td { background: #fcfaf5; }
-    .rv-table tr.hl td { background: #fdf7d4; }
+    .rv-table tr.hl td { background: #fde8e8; }
     .rv-table .t1 { font-weight: 600; }
     .rv-table .t2 { color: #6b726d; font-size: .8rem; margin-top: .15rem; }
     .rv-link { color: #00668f; font-weight: 600; text-decoration: none; font-size: .88rem; white-space: nowrap; }

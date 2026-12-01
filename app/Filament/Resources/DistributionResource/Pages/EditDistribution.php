@@ -2,18 +2,30 @@
 
 namespace App\Filament\Resources\DistributionResource\Pages;
 
-use App\Filament\Pages\ManageDistributions;
 use App\Filament\Resources\DistributionResource;
 use App\Services\DistributionService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
+use Filament\Support\Enums\MaxWidth;
 use Illuminate\Database\Eloquent\Model;
 
 class EditDistribution extends EditRecord
 {
     protected static string $resource = DistributionResource::class;
+
+    // Lebar penuh, sama seperti halaman Manajemen Penyaluran.
+    public function getMaxContentWidth(): MaxWidth|string|null
+    {
+        return MaxWidth::Full;
+    }
+
+    // Tanpa breadcrumb, sama seperti halaman Pengguna.
+    public function getBreadcrumbs(): array
+    {
+        return [];
+    }
 
     protected function handleRecordUpdate(Model $record, array $data): Model
     {
@@ -54,7 +66,7 @@ class EditDistribution extends EditRecord
                     Notification::make()->title('Penyaluran selesai')->success()->send();
                     $this->redirect(static::getUrl(['record' => $this->record]));
                 }),
-            Action::make('back')->label('Kembali ke Penyaluran')->color('gray')->url(fn () => ManageDistributions::getUrl()),
+            // Tombol "Kembali ke Penyaluran" dipindah ke atas judul (lihat view distribution-back).
         ];
     }
 
