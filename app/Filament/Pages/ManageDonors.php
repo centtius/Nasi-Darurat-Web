@@ -38,6 +38,7 @@ class ManageDonors extends Page
         'pending_review'   => ['Menunggu Verifikasi', 'yellow'],
         'confirmed'        => ['Terverifikasi', 'green'],
         'rejected'         => ['Ditolak', 'red'],
+        'payment_window_closed' => ['Batas bayar lewat · Menunggu konfirmasi Xendit', 'gray'],
         'expired'          => ['Kedaluwarsa', 'gray'],
     ];
     private const PALETTE = [['#dbeafe', '#1e40af'], ['#fdf1b0', '#6b5b00'], ['#ece8e0', '#555555'], ['#fde4e4', '#b42318'], ['#d6f0dd', '#0a7a3d']];
@@ -416,7 +417,8 @@ SQL;
             'tx_count' => $count,
             'tx_shown' => count($rows),
             'rows'     => array_map(function ($q) use ($items) {
-                [$label, $tone] = self::DONATION_STATUS[$q->status] ?? [$q->status, 'gray'];
+                $displayStatus = \App\Support\DonationInvoice::displayStatus($q);
+                [$label, $tone] = self::DONATION_STATUS[$displayStatus] ?? [$displayStatus, 'gray'];
                 [$form, $icon, $formTone] = $this->typeMeta($q->type);
                 $money = $q->type === 'money';
 

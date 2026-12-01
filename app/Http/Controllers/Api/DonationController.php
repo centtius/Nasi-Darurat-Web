@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Donation;
+use App\Support\DonationInvoice;
 use App\Services\XenditService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -108,10 +109,12 @@ class DonationController extends Controller
     {
         abort_unless($donation->donor_id === $request->user()->id, 404);
 
+        $displayStatus = DonationInvoice::displayStatus($donation);
         return response()->json([
             'status'      => $donation->status,
+            'display_status' => $displayStatus,
             'amount'      => (float) $donation->amount,
-            'invoice_url' => $donation->status === 'awaiting_payment' ? $donation->invoice_url : null,
+            'invoice_url' => $displayStatus === 'awaiting_payment' ? $donation->invoice_url : null,
         ]);
     }
 
@@ -123,7 +126,7 @@ class DonationController extends Controller
         $rows = $this->mine($request)
             ->latest('created_at')
             ->limit(min($request->integer('limit', 50), 100))
-            ->get(['id', 'type', 'order_id', 'amount', 'status', 'payment_method', 'paid_at', 'created_at']);
+            ->get(['id', 'type', 'order_id', 'amount', 'status', 'gateway', 'expires_at', 'payment_method', 'paid_at', 'created_at']);
 
         $items = DB::table('donation_items')
             ->whereIn('donation_id', $rows->pluck('id'))
@@ -137,6 +140,7 @@ class DonationController extends Controller
             'order_id'       => $d->order_id,
             'amount'         => (float) $d->amount,
             'status'         => $d->status,
+            'display_status' => DonationInvoice::displayStatus($d),
             'payment_method' => $d->payment_method,
             'paid_at'        => $d->paid_at,
             'created_at'     => $d->created_at,

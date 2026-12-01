@@ -74,7 +74,8 @@ class SupportChatController extends Controller
             ->whereColumn('sender_id', '<>', 'user_id');
         return [
             'unread_count' => (clone $query)->whereNull('read_at')->count(),
-            'data' => $query->orderByDesc('id')->limit(100)->get()->map(fn ($m) => [
+            'data' => $query->when($request->boolean('unread_only'), fn ($q) => $q->whereNull('read_at'))
+                ->orderByDesc('id')->limit(100)->get()->map(fn ($m) => [
                 'id' => (string) $m->id, 'title' => 'Pesan baru dari Super Admin', 'body' => $m->body,
                 'channel' => $m->channel, 'read' => $m->read_at !== null,
                 'created_at' => $m->created_at->toIso8601String(),

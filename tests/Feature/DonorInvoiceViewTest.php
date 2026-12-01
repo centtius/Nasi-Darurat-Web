@@ -10,6 +10,7 @@ class DonorInvoiceViewTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-11-30 10:00:00+07:00'));
         config(['database.default' => 'sqlite', 'database.connections.sqlite.database' => ':memory:']);
     }
 

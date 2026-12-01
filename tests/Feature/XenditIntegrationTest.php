@@ -62,6 +62,20 @@ class XenditIntegrationTest extends TestCase
         Http::assertSentCount(1);
     }
 
+    public function test_elapsed_invoice_closes_payment_link_and_preserves_gateway_status(): void
+    {
+        [$donor] = $this->donor();
+        $id = DB::table('donations')->insertGetId(['donor_id' => $donor->id, 'gateway' => 'xendit',
+            'type' => 'money', 'amount' => 10000, 'status' => 'awaiting_payment', 'gateway_transaction_id' => 'elapsed-test',
+            'invoice_url' => 'https://checkout.xendit.co/test', 'expires_at' => now()->subMinute(),
+            'created_at' => now(), 'updated_at' => now()]);
+        Sanctum::actingAs($donor);
+        $this->getJson('/api/donations/'.$id)->assertOk()->assertJsonPath('status', 'awaiting_payment')
+            ->assertJsonPath('display_status', 'payment_window_closed')->assertJsonPath('invoice_url', null);
+        $this->getJson('/api/donations')->assertOk()->assertJsonPath('data.0.display_status', 'payment_window_closed');
+        $this->assertDatabaseHas('donations', ['id' => $id, 'status' => 'awaiting_payment']);
+    }
+
     public function test_manual_confirmed_history_and_goods_remain_valid(): void
     {
         [$donor, $admin] = $this->donor();

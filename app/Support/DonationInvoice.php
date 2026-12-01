@@ -4,6 +4,16 @@ namespace App\Support;
 
 class DonationInvoice
 {
+    public static function displayStatus(object $donation): string
+    {
+        if ($donation->status === 'awaiting_payment' && ($donation->gateway ?? null) === 'xendit'
+            && $donation->expires_at && now()->greaterThanOrEqualTo(\Illuminate\Support\Carbon::parse($donation->expires_at))) {
+            return 'payment_window_closed';
+        }
+
+        return $donation->status;
+    }
+
     public static function from(object $donation, string $statusLabel): ?array
     {
         if ($donation->type !== 'money' || ($donation->gateway ?? null) !== 'xendit') return null;
@@ -22,7 +32,7 @@ class DonationInvoice
             'method' => $donation->payment_method,
             'paid_at' => $donation->paid_at ? OperationalAlerts::fmt($donation->paid_at).' WIB' : null,
             'expires_at' => $donation->expires_at ? OperationalAlerts::fmt($donation->expires_at).' WIB' : null,
-            'url' => $safe ? $url : null,
+            'url' => $safe && self::displayStatus($donation) !== 'payment_window_closed' ? $url : null,
         ];
     }
 }
