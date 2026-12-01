@@ -65,7 +65,18 @@ class Dashboard extends BaseDashboard
             ->selectRaw('COALESCE(SUM(assistance_amount + shipping_fee + transfer_fee), 0) as t')
             ->value('t');
 
+        // Total sepanjang waktu terpisah dari ringkasan bulan berjalan.
+        $incomeTotal = (float) DB::table('donations')
+            ->where('status', 'confirmed')->where('type', 'money')->sum('amount');
+        $disbursedTotal = (float) DB::table('distributions')
+            ->whereIn('status', ['disbursed', 'completed'])->whereNotNull('disbursed_at')
+            ->selectRaw('COALESCE(SUM(COALESCE(assistance_amount, 0) + COALESCE(shipping_fee, 0) + COALESCE(transfer_fee, 0)), 0) as t')
+            ->value('t');
+
         return [
+            'income_total' => $incomeTotal,
+            'disbursed_total' => $disbursedTotal,
+            'realization_total' => $incomeTotal > 0 ? (int) round($disbursedTotal / $incomeTotal * 100) : null,
             'donors'      => $donorBase()->distinct()->count('da.user_id'),
             'donors_new'  => $this->inRange($donorBase(), 'da.reviewed_at', $from, $to)->distinct()->count('da.user_id'),
             'recipients'  => $requesterBase()->distinct()->count('ar.user_id'),

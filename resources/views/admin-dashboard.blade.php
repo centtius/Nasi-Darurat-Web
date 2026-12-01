@@ -9,8 +9,8 @@
         $cards = [
             ['Total Donatur',  'heroicon-o-hand-raised', $n($s['donors']),                '+' . $n($s['donors_new']) . ' bln ini', 'beige',  false, null],
             ['Total Penerima', 'heroicon-o-user-group',  $n($s['recipients']),            $n($s['helped']) . ' Terbantu',          'green', false, null],
-            ['Donasi Masuk',   'heroicon-o-wallet',      $this->rpShort($s['income']),    'Bulan Ini',                             'yellow',  true,  null],
-            ['Dana Tersalur',  'heroicon-o-check-badge', $this->rpShort($s['disbursed']), ($s['realization'] === null ? 'Belum ada donasi' : $s['realization'] . '% Realisasi'), 'blue', true, $s['realization']],
+            ['Donasi Masuk',   'heroicon-o-wallet',      $this->rpShort($s['income_total']), 'Total · Bulan ini ' . $this->rpShort($s['income']), 'yellow', true, null],
+            ['Dana Tersalur',  'heroicon-o-check-badge', $this->rpShort($s['disbursed_total']), 'Total · Bulan ini ' . $this->rpShort($s['disbursed']), 'blue', true, $s['realization_total']],
         ];
     @endphp
 

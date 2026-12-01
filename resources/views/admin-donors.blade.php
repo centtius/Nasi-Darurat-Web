@@ -66,11 +66,6 @@
                 <div class="foot"><span class="dn-pill blue"><x-filament::icon icon="heroicon-m-arrow-trending-up" />+{{ $n($s['new_month']) }} bulan ini</span></div>
             </div>
             <div class="dn-card">
-                <div class="top"><span class="lbl">Total Donasi Pangan</span><span class="ico yellow"><x-filament::icon icon="heroicon-o-shopping-bag" /></span></div>
-                <div class="val">{{ $n($s['goods']['cnt']) }}</div>
-                <div class="foot"><span class="dn-pill yellow">{{ count($s['goods']['items']) }} jenis barang</span></div>
-            </div>
-            <div class="dn-card">
                 <div class="top"><span class="lbl">Dana Terkumpul</span><span class="ico green"><x-filament::icon icon="heroicon-o-banknotes" /></span></div>
                 <div class="val">{{ $this->rpShort($s['raised']) }}</div>
                 <div class="foot"><span class="dn-pill green">{{ $n($s['donations']) }} donasi terverifikasi</span></div>
