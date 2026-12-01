@@ -7,8 +7,8 @@
         $n = fn ($v) => number_format((int) $v, 0, ',', '.');
 
         $cards = $isDetail ? [] : [
-            ['Total Penerima',  'heroicon-o-user-group',        'blue',   $n($s['total']),      '+' . $n($s['new_week']) . ' pekan ini',                          'blue',  null],
-            ['Penerima Aktif',  'heroicon-o-shield-check',      'green',  $n($s['active']),     number_format($s['active_pct'], 1, ',', '.') . '% dari total',     'green',  $s['active_pct']],
+            ['Total Pengguna',  'heroicon-o-user-group',        'blue',   $n($s['total']),      '+' . $n($s['new_week']) . ' pekan ini',                          'blue',  null],
+            ['Pengguna Aktif',  'heroicon-o-shield-check',      'green',  $n($s['active']),     number_format($s['active_pct'], 1, ',', '.') . '% dari total',     'green',  $s['active_pct']],
             ['Baru Pekan Ini',  'heroicon-o-user-plus',         'yellow', $n($s['new_week']),   '7 hari terakhir',                                                 'yellow', null],
             ['Ditangguhkan',    'heroicon-o-shield-exclamation','red',    $n($s['blocked']),    $s['blocked'] > 0 ? 'Akun diblokir' : 'Tidak ada',                 'red',    null],
         ];
@@ -164,14 +164,14 @@
 
             <div class="us-wrap">
                 <table class="us-table">
-                    <thead><tr><th>Penerima</th><th>Email</th><th>Nomor Telepon</th><th>Terdaftar</th><th>Status</th><th>Aksi</th></tr></thead>
+                    <thead><tr><th>Pengguna</th><th>Email</th><th>Nomor Telepon</th><th>Terdaftar</th><th>Status</th><th>Aksi</th></tr></thead>
                     <tbody>
                     @forelse ($l['rows'] as $r)
                         <tr wire:key="u-{{ $r['id'] }}">
                             <td>
                                 <div class="us-person">
                                     <span class="us-av" style="background:{{ $r['bg'] }};color:{{ $r['fg'] }}">{{ $r['initials'] }}</span>
-                                    <div><div class="us-name">{{ $r['name'] }}</div><div class="us-sub">ID: {{ $r['nik'] }}</div></div>
+                                    <div><div class="us-name">{{ $r['name'] }}</div>@if ($r['donor_approved'])<div class="us-sub">Akses Donatur disetujui</div>@endif<div class="us-sub">ID: {{ $r['nik'] }}</div></div>
                                 </div>
                             </td>
                             <td>{{ $r['email'] }}</td>
@@ -209,7 +209,7 @@
         {{-- ============================ DETAIL ============================ --}}
         <div class="us-top">
             <a href="{{ $this->urlFor() }}" class="us-back">← Kembali ke Daftar Pengguna</a>
-            <span class="us-pill">ID Penerima (NIK): <strong>{{ $d['code'] ?? 'Belum ada NIK' }}</strong></span>
+            <span class="us-pill">ID Pengguna (NIK): <strong>{{ $d['code'] ?? 'Belum ada NIK' }}</strong></span>
         </div>
 
         <div class="us-head">
@@ -218,7 +218,7 @@
                 @if ($d['state'] === 'aktif')<x-filament::icon icon="heroicon-m-check" class="us-chk" />@endif
             </span>
             <div class="info">
-                <h2>{{ $d['name'] }}</h2><span class="us-tag t-{{ $d['state'] }}">{{ $d['state_label'] }}</span>
+                <h2>{{ $d['name'] }}</h2><span class="us-tag t-{{ $d['state'] }}">{{ $d['state_label'] }}</span>@if ($d['donor_approved'])<span class="us-pill">Akses Donatur disetujui</span>@endif
                 <div class="us-meta">
                     <span><x-filament::icon icon="heroicon-o-clock" /> Terdaftar sejak {{ $d['since_l'] }}</span>
                     <span><x-filament::icon icon="heroicon-o-clipboard-document-list" /> {{ $d['count'] }} permintaan bantuan</span>
@@ -275,16 +275,16 @@
             <p>Catatan permohonan logistik dan bantuan darurat terkini{{ $d['count'] > count($d['requests']) ? ' (menampilkan ' . count($d['requests']) . ' dari ' . $d['count'] . ')' : '' }}.</p>
             <div class="us-wrap">
                 <table class="us-table">
-                    <thead><tr><th>Tanggal</th><th>Jenis Bantuan</th><th style="text-align:right">Status</th></tr></thead>
+                    <thead><tr><th>Tanggal</th><th>Jenis Bantuan</th><th style="text-align:right">Status</th><th>Aksi</th></tr></thead>
                     <tbody>
                     @forelse ($d['requests'] as $q)
                         <tr>
                             <td style="white-space:nowrap">{{ $q['date'] }}</td>
                             <td>{{ $q['type'] }}@if ($q['text']) <span style="color:#666"> — {{ $q['text'] }}</span>@endif</td>
-                            <td style="text-align:right"><span class="us-tag t-{{ $q['tone'] }}">{{ $q['status'] }}</span></td>
+                            <td style="text-align:right"><span class="us-tag t-{{ $q['tone'] }}">{{ $q['status'] }}</span></td><td><a class="us-eye" href="{{ $q['url'] }}">Detail Pengajuan</a></td>
                         </tr>
                     @empty
-                        <tr><td colspan="3" class="us-empty">Belum ada permintaan bantuan.</td></tr>
+                        <tr><td colspan="4" class="us-empty">Belum ada permintaan bantuan.</td></tr>
                     @endforelse
                     </tbody>
                 </table>

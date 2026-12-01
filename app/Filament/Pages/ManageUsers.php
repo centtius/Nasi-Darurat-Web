@@ -44,12 +44,12 @@ class ManageUsers extends Page
 
     public function getHeading(): string|Htmlable
     {
-        return $this->user ? '' : 'Manajemen Penerima Bantuan';
+        return $this->user ? '' : 'Manajemen Pengguna';
     }
 
     public function getSubheading(): string|Htmlable|null
     {
-        return $this->user ? null : 'Kelola data penerima manfaat dan pantau status akun secara real-time.';
+        return $this->user ? null : 'Kelola akun Penerima dan Donatur beserta riwayat permintaan bantuannya.';
     }
 
     /** Hanya tombol "Ekspor Data" di daftar. */
@@ -93,13 +93,12 @@ class ManageUsers extends Page
     // ------------------------------------------------------------------
 
     /**
-     * Penerima bantuan saja: bukan staf, bukan donatur (termasuk pendaftar donatur), bukan relawan.
+     * Akun Penerima dan Donatur tetap terlihat, termasuk pengajuan Donatur yang masih menunggu. Akun staf dan relawan mengikuti pemisahan daftar yang sudah ada.
      * Dipakai di daftar, kartu statistik, ekspor, detail, dan semua aksi, jadi semuanya selalu seragam.
      */
-    private function recipientOnly(string $a = 'u'): string
+    private function managedAccounts(string $a = 'u'): string
     {
         return "{$a}.deleted_at IS NULL AND {$a}.staff_role IS NULL
-            AND NOT EXISTS (SELECT 1 FROM donor_applications da WHERE da.user_id = {$a}.id)
             AND NOT EXISTS (SELECT 1 FROM ranger_profiles rp WHERE rp.user_id = {$a}.id)";
     }
 
@@ -107,6 +106,7 @@ class ManageUsers extends Page
     private function baseSql(): string
     {
         return "SELECT u.id, u.email, u.account_status, u.created_at, p.full_name, p.phone,
+       EXISTS (SELECT 1 FROM donor_applications da WHERE da.user_id = u.id AND da.status = 'approved') AS donor_approved,
        (SELECT i.nik FROM identity_documents i WHERE i.user_id = u.id
          ORDER BY i.uploaded_at DESC NULLS LAST LIMIT 1) AS nik,
        (SELECT i.uploaded_at FROM identity_documents i WHERE i.user_id = u.id
@@ -118,7 +118,7 @@ class ManageUsers extends Page
             ELSE 'aktif' END AS state
 FROM users u
 LEFT JOIN profiles p ON p.user_id = u.id
-WHERE " . $this->recipientOnly('u');
+WHERE " . $this->managedAccounts('u');
     }
 
     /** @return array{0:string,1:array} potongan "FROM (...) t WHERE ..." dan binding-nya */
@@ -171,6 +171,7 @@ WHERE " . $this->recipientOnly('u');
             'address'     => trim((string) $r->address) ?: '—',
             'state'       => $state,
             'state_label' => self::LABELS[$state],
+            'donor_approved' => (bool) $r->donor_approved,
             'since'       => OA::fmt($r->created_at, 'd M Y'),
             'url'         => $this->urlFor((int) $r->id),
         ];
@@ -185,7 +186,7 @@ WHERE " . $this->recipientOnly('u');
             "SELECT COUNT(*) AS total,
                     COUNT(*) FILTER (WHERE u.created_at >= CAST(? AS timestamptz)) AS new_week,
                     COUNT(*) FILTER (WHERE u.account_status = 'blocked') AS blocked
-             FROM users u WHERE " . $this->recipientOnly('u'),
+             FROM users u WHERE " . $this->managedAccounts('u'),
             [OA::now()->subDays(7)->toIso8601String()]
         );
 
@@ -339,6 +340,7 @@ WHERE " . $this->recipientOnly('u');
 
                 return [
                     'date' => OA::fmt($q->created_at, 'd M Y'),
+                    'url' => \App\Filament\Resources\AssistanceRequestResource::getUrl('view', ['record' => $q->id]),
                     'type' => OA::typeLabel($q->assistance_type),
                     'text' => mb_strimwidth((string) $q->need_description, 0, 60, '…'),
                     'status' => $label, 'tone' => $tone,
@@ -351,7 +353,7 @@ WHERE " . $this->recipientOnly('u');
     {
         return $this->user
             ? DB::selectOne(
-                'SELECT u.id, u.staff_role, u.account_status FROM users u WHERE u.id = ? AND ' . $this->recipientOnly('u'),
+                'SELECT u.id, u.staff_role, u.account_status FROM users u WHERE u.id = ? AND ' . $this->managedAccounts('u'),
                 [$this->user]
             )
             : null;
