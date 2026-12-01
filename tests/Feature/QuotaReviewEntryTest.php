@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Filament\Pages\ManageDistributions;
+use App\Filament\Pages\ManageUsers;
+use App\Filament\Pages\Dashboard;
 use App\Filament\Pages\ReviewQuotaLimit;
 use App\Models\AssistanceRequest;
 use App\Models\User;
@@ -44,16 +46,27 @@ class QuotaReviewEntryTest extends TestCase
         $this->actingAs(User::findOrFail(2));
     }
 
-    public function test_distribution_button_opens_the_existing_quota_review(): void
+    public function test_user_management_button_opens_the_existing_quota_review(): void
     {
-        $method = new \ReflectionMethod(ManageDistributions::class, 'getHeaderActions');
-        $actions = $method->invoke(new ManageDistributions());
+        $method = new \ReflectionMethod(ManageUsers::class, 'getHeaderActions');
+        $actions = $method->invoke(new ManageUsers());
         $action = collect($actions)->first(fn ($action) => $action->getName() === 'reviewAssistance');
         $this->assertNotNull($action);
         $this->assertSame('Tinjau Bantuan Pengguna', $action->getLabel());
         $this->assertSame(ReviewQuotaLimit::getUrl(), $action->getUrl());
     }
 
+    public function test_distribution_page_no_longer_has_the_review_button(): void
+    {
+        $method = new \ReflectionMethod(ManageDistributions::class, 'getHeaderActions');
+        $actions = $method->invoke(new ManageDistributions());
+        $this->assertNull(collect($actions)->first(fn ($action) => $action->getName() === 'reviewAssistance'));
+    }
+
+    public function test_quota_review_returns_to_dashboard(): void
+    {
+        $this->assertSame(Dashboard::getUrl(), (new ReviewQuotaLimit())->dashboardUrl());
+    }
     public function test_review_displays_the_fourth_request_reason_and_quota(): void
     {
         $page = new ReviewQuotaLimit();

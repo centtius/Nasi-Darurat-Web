@@ -52,7 +52,7 @@ class ManageUsers extends Page
         return $this->user ? null : 'Kelola akun Penerima dan Donatur beserta riwayat permintaan bantuannya.';
     }
 
-    /** Hanya tombol "Ekspor Data" di daftar. */
+    /** Akses tinjauan bantuan dan ekspor pada daftar pengguna. */
     protected function getHeaderActions(): array
     {
         if ($this->user) {
@@ -60,6 +60,10 @@ class ManageUsers extends Page
         }
 
         return [
+            Action::make('reviewAssistance')
+                ->label('Tinjau Bantuan Pengguna')
+                ->icon('heroicon-o-clipboard-document-check')
+                ->url(fn () => ReviewQuotaLimit::getUrl()),
             Action::make('export')
                 ->label('Ekspor Data')
                 ->icon('heroicon-o-arrow-down-tray')

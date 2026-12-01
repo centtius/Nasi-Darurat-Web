@@ -5,7 +5,7 @@
     <div class="rv" wire:poll.5s>
         <div class="rv-top">
             <a href="{{ $this->dashboardUrl() }}" class="rv-backbtn">
-                <x-filament::icon icon="heroicon-o-arrow-left" style="width:18px" /> Kembali
+                <x-filament::icon icon="heroicon-o-arrow-left" style="width:18px" /> Kembali ke Dashboard
             </a>
             @if ($c)
                 <div class="rv-nav">
