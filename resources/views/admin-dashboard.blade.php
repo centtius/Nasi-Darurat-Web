@@ -3,7 +3,6 @@
         $s = $this->stats();
         $t = $this->trend();
         $d = $this->distribution();
-        $alerts = $this->anomalies();
         $n = fn ($v) => number_format((int) $v, 0, ',', '.');
 
         // 4 kartu ringkasan. Kolom terakhir: bilah progres opsional.
@@ -111,29 +110,11 @@
         .ndd-leg .pct { font-size: 1.9rem; font-weight: 800; letter-spacing: -.02em; line-height: 1.2; display: block; margin-top: .25rem; }
         .ndd-leg small { color: var(--muted); font-size: .85rem; font-weight: 400; line-height: 1.45; display: block; margin-top: .2rem; }
 
-        /* ---------- Perlu perhatian ---------- */
-        .ndd-alert-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: .8rem; }
-        .ndd-alert-title { display: flex; align-items: center; gap: .85rem; }
-        .ndd-alert-title .ico { width: 42px; height: 42px; border-radius: 10px; background: #fcd5d3; color: #b42318; padding: 10px; flex-shrink: 0; }
-        .ndd-need { background: #fde8e6; color: #b42318; font-size: .8rem; font-weight: 600; padding: .3rem .75rem; border-radius: 5px; }
-        .ndd-item { display: flex; align-items: center; gap: 1rem; background: #f6f3ee; border-radius: 12px; padding: .9rem 1.1rem; margin-top: .6rem; }
-        .ndd-item .ico { width: 40px; height: 40px; background: #fff; border-radius: 10px; padding: 9px; color: var(--blue); flex-shrink: 0; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
-        .ndd-item .body { flex: 1; min-width: 0; }
-        .ndd-item .ttl { font-weight: 700; font-size: 1.02rem; line-height: 1.4; }
-        .ndd-item .ttl span { font-size: .8rem; font-weight: 600; border-radius: 4px; padding: .12rem .5rem; margin-left: .5rem; vertical-align: 1px; white-space: nowrap; }
-        .tone-blue { background: #cfe8fb; color: var(--blue-dk); } .tone-yellow { background: var(--butter); color: #4d4000; } .tone-red { background: #fde8e6; color: #b42318; }
-        .ndd-item .txt { font-size: .93rem; font-weight: 400; line-height: 1.55; color: var(--muted); margin-top: .2rem; }
-        .ndd-btn { background: var(--blue); color: #fff !important; font-size: .93rem; font-weight: 600; padding: .55rem 1.15rem; border-radius: 8px; white-space: nowrap; text-decoration: none; transition: background .15s; }
-        .ndd-btn:hover { background: var(--blue-dk); }
-        .ndd-btn:focus-visible { outline: 3px solid var(--butter); outline-offset: 2px; }
-        .ndd-ok { background: #e6f4ea; color: #0a7a3d; border-radius: 12px; padding: .9rem 1rem; font-size: .95rem; font-weight: 600; }
-
         /* ---------- Responsif mengikuti lebar area konten ---------- */
         @container (max-width: 1000px) { .ndd-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
         @container (max-width: 860px)  { .ndd-row { grid-template-columns: 1fr; } }
         @container (max-width: 560px) {
             .ndd-panel { padding: 1.1rem; }
-            .ndd-item { flex-wrap: wrap; }
             .ndd-legend { grid-template-columns: 1fr; }
             .fi-header-heading { font-size: 1.4rem; }
         }
@@ -271,32 +252,5 @@
             </div>
         </div>
 
-        {{-- Perlu perhatian segera --}}
-        <div class="ndd-panel">
-            <div class="ndd-alert-head">
-                <div class="ndd-alert-title">
-                    <x-filament::icon icon="heroicon-o-exclamation-triangle" class="ico" />
-                    <div>
-                        <h3>Perlu Perhatian Segera</h3>
-                    </div>
-                </div>
-                @if (count($alerts))
-                    <span class="ndd-need">Tindakan Diperlukan</span>
-                @endif
-            </div>
-
-            @forelse ($alerts as $a)
-                <div class="ndd-item t-{{ $a['tone'] }}">
-                    <x-filament::icon :icon="$a['icon']" class="ico" />
-                    <div class="body">
-                        <div class="ttl">{{ $a['title'] }} <span class="tone-{{ $a['tone'] }}">{{ $a['tag'] }}</span></div>
-                        <div class="txt">{{ $a['text'] }}</div>
-                    </div>
-                    <a href="{{ $a['url'] }}" class="ndd-btn">{{ $a['button'] }} →</a>
-                </div>
-            @empty
-                <div class="ndd-ok">Tidak ada anomali terdeteksi saat ini.</div>
-            @endforelse
-        </div>
     </div>
 </x-filament-panels::page>
