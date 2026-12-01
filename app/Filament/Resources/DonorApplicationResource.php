@@ -92,6 +92,11 @@ class DonorApplicationResource extends Resource
                 Tables\Actions\Action::make('review')
                     ->label('Tinjau')
                     ->icon('heroicon-o-check-circle')
+                    ->modalHeading('Tinjau Profil dan Pengajuan Donatur')
+                    ->modalWidth('3xl')
+                    ->modalContent(fn (DonorApplication $record) => view('admin.donor-applications.applicant-profile', [
+                        'application' => $record->loadMissing(['user.profile', 'user.identityDocument']),
+                    ]))
                     ->visible(fn (DonorApplication $record): bool => $record->status === 'pending')
                     ->form([
                         Forms\Components\Select::make('decision')
