@@ -55,7 +55,8 @@
 
         /* ---- kartu statistik (gaya sama dengan dashboard) ---- */
         .dn-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 1rem; margin-bottom: 1.25rem; }
-        .dn-card { background: #fff; border: 1px solid rgba(0, 0, 0, .07); border-radius: 20px; padding: 1.25rem 1.4rem; display: flex; flex-direction: column; gap: .9rem; box-shadow: 0 1px 2px rgba(26, 31, 28, .04), 0 6px 18px -8px rgba(26, 31, 28, .10); min-width: 0; }
+        .dn-card { background: #fff; border: 1px solid rgba(0, 0, 0, .07); border-radius: 20px; padding: 1.25rem 1.4rem; display: flex; flex-direction: column; gap: .9rem; box-shadow: 0 1px 2px rgba(26, 31, 28, .04), 0 6px 18px -8px rgba(26, 31, 28, .10); min-width: 0; transition: transform .18s ease, box-shadow .18s ease; }
+        .dn-card:hover { transform: translateY(-2px); box-shadow: 0 10px 24px -10px rgba(26, 31, 28, .22); }
         .dn-card .top { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
         .dn-card .lbl { font-size: .95rem; font-weight: 600; color: #2b312d; }
         .dn-card .ico { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; }
@@ -132,7 +133,7 @@
         .rp .us-table { min-width: 690px; }
 
         @media (max-width: 1000px) { .rp-charts { grid-template-columns: 1fr; } }
-        @media (prefers-reduced-motion: reduce) { .rp-presets button, .rp-tabs button { transition: none; } }
+        @media (prefers-reduced-motion: reduce) { .rp-presets button, .rp-tabs button, .dn-card { transition: none; } .dn-card:hover { transform: none; } }
     </style>
 
     <div class="us rp" wire:poll.5s.visible wire:loading.attr="aria-busy" wire:target="applyFilters,preset,selectDetail,goTo">
@@ -268,9 +269,5 @@
                 <div class="us-pg">
                     <button type="button" wire:click="goTo({{ $page - 1 }})" {{ $page <= 1 ? 'disabled' : '' }}>‹ Sebelumnya</button>
                     <button type="button" wire:click="goTo({{ $page + 1 }})" {{ $page >= $last ? 'disabled' : '' }}>Berikutnya ›</button>
-                </div>
-            </div>
-            <p class="rp-muted" style="font-size:.8rem;margin-top:1rem">Tombol “Kirim ke Donatur” di bagian atas halaman menerbitkan ringkasan, penyaluran, status pengajuan, dan grafik bulanan ke aplikasi donatur. Rincian transaksi tidak ikut diterbitkan dan hanya dapat dilihat oleh admin. Laporan tidak memuat NIK, foto KTP, nomor rekening, maupun kata sandi.</p>
-        </section>
     </div>
 </x-filament-panels::page>

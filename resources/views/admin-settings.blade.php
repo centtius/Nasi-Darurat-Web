@@ -13,11 +13,14 @@
         .nds h2,.nds h3,.nds p { margin:0; }
         .nds button,.nds input { font:inherit; }
 
-        /* Two balanced columns, uniform 24px gap */
-        .nds-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:24px; align-items:start; }
-        .nds-col { display:grid; gap:24px; min-width:0; align-content:start; }
+        /* Two columns of equal height. The last card in each column stretches,
+           so the shorter column never leaves an empty gap at the bottom. */
+        .nds-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:24px; align-items:stretch; }
+        .nds-col { display:grid; grid-template-rows:auto 1fr; gap:24px; min-width:0; }
 
-        .nds-card { min-width:0; padding:28px; background:#fff; border:1px solid #e9e6dd; border-radius:20px; box-shadow:0 4px 14px rgba(33,55,47,.045); }
+        .nds-card { min-width:0; padding:28px; background:#fff; border:1px solid #e9e6dd; border-radius:20px; box-shadow:0 4px 14px rgba(33,55,47,.045); display:flex; flex-direction:column; }
+        .nds-card > form { display:flex; flex-direction:column; flex:1; }
+        .nds-card .nds-actions { margin-top:auto; padding-top:22px; }
         .nds-head { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; margin-bottom:22px; }
         .nds-title { display:flex; gap:12px; align-items:center; min-width:0; }
         .nds-title-icon { display:grid; place-items:center; flex:0 0 40px; width:40px; height:40px; border-radius:12px; background:#e8f3f8; color:var(--blue); }
@@ -34,7 +37,6 @@
         .nds-btn svg { width:17px; height:17px; }
         .nds-btn.primary { background:var(--blue); color:#fff; }
         .nds-btn.secondary { color:var(--blue-dark); background:#edf6fa; }
-        .nds-btn.danger { color:#a42922; background:#fde9e7; }
         .nds-btn.ghost { color:#53645e; background:#f4f3ee; }
 
         .nds-profile { display:flex; align-items:center; gap:16px; padding:18px; border-radius:16px; background:var(--cream); }
@@ -68,32 +70,20 @@
         .nds-switch[aria-checked="true"]::after { transform:translateX(20px); }
         .nds-migration { padding:11px 13px; border-radius:11px; margin-bottom:14px; background:#fff8cf; color:#665500; font-size:11px; line-height:1.6; }
 
-        .nds-system { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
-        .nds-info { padding:16px 18px; border-radius:14px; background:var(--cream); min-width:0; }
-        .nds-info span { display:block; color:var(--muted); font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; }
-        .nds-info strong { display:flex; align-items:center; gap:7px; margin-top:8px; font-size:13px; overflow-wrap:anywhere; }
-        .nds-dot { width:8px; height:8px; border-radius:50%; background:#40a66b; box-shadow:0 0 0 4px #dff2e5; flex:none; }
-        .nds-dot.off { background:#c84a42; box-shadow:0 0 0 4px #f9dedb; }
-
-        .nds-footer { display:flex; justify-content:space-between; align-items:center; gap:18px; flex-wrap:wrap; padding:22px 28px; border-radius:20px; background:#fff; border:1px solid #e9e6dd; box-shadow:0 4px 14px rgba(33,55,47,.045); }
-        .nds-footer strong { display:block; font-size:14px; }
-        .nds-footer span { display:block; margin-top:4px; color:var(--muted); font-size:11px; }
-
-        .nds-modal-backdrop { position:fixed; z-index:60; inset:0; display:grid; place-items:center; padding:20px; background:rgba(14,33,31,.48); backdrop-filter:blur(2px); }
-        .nds-modal { width:min(100%,420px); padding:25px; border-radius:20px; background:#fff; box-shadow:0 25px 70px #10241f40; }
-        .nds-modal h3 { font-size:18px; }
-        .nds-modal p { margin-top:8px; color:var(--muted); font-size:13px; line-height:1.6; }
         [x-cloak] { display:none!important; }
 
-        @container (max-width:800px) { .nds-grid { grid-template-columns:1fr; } }
-        @container (max-width:520px) { .nds-card { padding:20px; } .nds-fields.two,.nds-system { grid-template-columns:1fr; } .nds-head { flex-direction:column; } .nds-head > .nds-btn { width:100%; } .nds-profile { align-items:flex-start; } .nds-footer { align-items:flex-start; padding:20px; } .nds-footer .nds-btn { width:100%; } }
+        @container (max-width:800px) {
+            .nds-grid { grid-template-columns:1fr; }
+            .nds-col { grid-template-rows:none; }
+        }
+        @container (max-width:520px) { .nds-card { padding:20px; } .nds-fields.two { grid-template-columns:1fr; } .nds-head { flex-direction:column; } .nds-head > .nds-btn { width:100%; } .nds-profile { align-items:flex-start; } }
         @media (prefers-reduced-motion:reduce) { .nds-btn,.nds-switch,.nds-switch::after { transition:none; } }
     </style>
 
-    <div class="nds" x-data="{ logoutOpen: false }">
+    <div class="nds">
         <div class="nds-grid">
 
-            {{-- Left column: Profile + Notifications --}}
+            {{-- Kolom kiri: Profil + Notifikasi --}}
             <div class="nds-col">
                 <section class="nds-card" aria-labelledby="profile-title">
                     <div class="nds-head">
@@ -146,7 +136,7 @@
                 </section>
             </div>
 
-            {{-- Right column: Security + System --}}
+            {{-- Kolom kanan: Keamanan + Kuota Bantuan --}}
             <div class="nds-col">
                 <section class="nds-card" aria-labelledby="security-title">
                     <div class="nds-head">
@@ -189,40 +179,6 @@
                         <div class="nds-actions"><button type="submit" class="nds-btn primary" wire:loading.attr="disabled" wire:target="saveAssistancePolicy"><x-filament::icon icon="heroicon-o-check" /> Simpan Aturan</button></div>
                     </form>
                 </section>
-
-                <section class="nds-card" aria-labelledby="system-title">
-                    <div class="nds-head">
-                        <div class="nds-title">
-                            <span class="nds-title-icon"><x-filament::icon icon="heroicon-o-server-stack" /></span>
-                            <div><h2 id="system-title">Informasi Sistem</h2><p class="nds-sub">Ringkasan layanan tanpa menampilkan data sensitif.</p></div>
-                        </div>
-                    </div>
-                    <div class="nds-system">
-                        <div class="nds-info"><span>Nama aplikasi</span><strong>Nasi Darurat</strong></div>
-                        <div class="nds-info"><span>Versi aplikasi</span><strong>{{ $appVersion }}</strong></div>
-                        <div class="nds-info"><span>Database</span><strong><i class="nds-dot {{ $database['connected'] ? '' : 'off' }}"></i>{{ $database['label'] }} · {{ $database['detail'] }}</strong></div>
-                        <div class="nds-info"><span>Status aplikasi</span><strong><i class="nds-dot"></i>Aktif</strong></div>
-                        <div class="nds-info" style="grid-column:1/-1"><span>Terakhir diperbarui</span><strong>{{ $updatedAt }}</strong></div>
-                    </div>
-                </section>
-            </div>
-        </div>
-
-        <section class="nds-footer">
-            <div><strong>Keluar dari akun</strong><span>Sesi admin pada perangkat ini akan diakhiri dengan aman.</span></div>
-            <button type="button" class="nds-btn danger" x-on:click="logoutOpen = true"><x-filament::icon icon="heroicon-o-arrow-right-on-rectangle" /> Logout</button>
-        </section>
-
-        <div x-cloak x-show="logoutOpen" x-on:keydown.escape.window="logoutOpen = false" class="nds-modal-backdrop" role="presentation">
-            <div class="nds-modal" role="dialog" aria-modal="true" aria-labelledby="logout-title" x-on:click.outside="logoutOpen = false">
-                <h3 id="logout-title">Keluar dari akun?</h3><p>Anda perlu masuk kembali untuk mengakses panel Super Admin.</p>
-                <div class="nds-actions">
-                    <button type="button" class="nds-btn ghost" x-on:click="logoutOpen = false">Batal</button>
-                    <form method="POST" action="{{ route('filament.admin.auth.logout') }}">
-                        @csrf
-                        <button type="submit" class="nds-btn danger">Ya, Logout</button>
-                    </form>
-                </div>
             </div>
         </div>
     </div>

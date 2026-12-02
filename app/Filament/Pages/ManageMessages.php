@@ -10,14 +10,6 @@ use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Url;
 use Livewire\WithFileUploads;
 
-/**
- * Pusat Pesan & Koordinasi.
- *
- * Satu kotak masuk untuk chat akun aplikasi dan percakapan terkait pengajuan.
- * Pengirim dibedakan dari users.staff_role: terisi = petugas (gelembung biru, kanan), kosong = penerima (putih, kiri).
- * Lampiran: foto (attachment_path) dan lokasi (latitude/longitude). Keduanya tetap mengisi body
- * supaya pratinjau kanal dan constraint "body tidak boleh kosong" tetap terpenuhi.
- */
 class ManageMessages extends Page
 {
     use WithFileUploads;
@@ -55,9 +47,10 @@ class ManageMessages extends Page
     /** Foto sementara dari kamera/galeri (Livewire temporary upload). */
     public $photo = null;
 
+    /** Judul halaman dikosongkan (judul tab browser tetap memakai $title). */
     public function getHeading(): string
     {
-        return 'Pesan';
+        return '';
     }
 
     public function getBreadcrumbs(): array

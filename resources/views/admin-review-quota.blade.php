@@ -3,26 +3,25 @@
     @php $c = $this->vm(); @endphp
 
     <div class="rv" wire:poll.5s>
-        <div class="rv-top">
-            <a href="{{ $this->dashboardUrl() }}" class="rv-backbtn">
-<<<<<<< HEAD
-                <x-filament::icon icon="heroicon-o-arrow-left" style="width:18px" /> Kembali ke Manajemen Penyaluran
-=======
-                <x-filament::icon icon="heroicon-o-arrow-left" style="width:18px" /> Kembali ke Dashboard
->>>>>>> 6f5c84187d23252e4a77f05a7c3861f570d5ca2e
-            </a>
-            @if ($c)
-                <div class="rv-nav">
-                    <span>{{ $c['index'] ? "Kasus {$c['index']} dari {$c['count']}" : 'Tidak lagi mencapai batas' }}</span>
-                    @if ($c['prev']) <a href="{{ $this->urlFor($c['prev']) }}" class="rv-navbtn" title="Sebelumnya">‹</a> @endif
-                    @if ($c['next']) <a href="{{ $this->urlFor($c['next']) }}" class="rv-navbtn" title="Berikutnya">›</a> @endif
-                </div>
-            @endif
-        </div>
+        <div class="rv-head rv-head-row">
+            <div>
+                <h1>Tinjau Batas Kuota Permintaan Bulanan</h1>
+                <p>Evaluasi permohonan bantuan darurat tambahan yang melebihi batas maksimal alokasi bulanan.</p>
+            </div>
 
-        <div class="rv-head">
-            <h1>Tinjau Batas Kuota Permintaan Bulanan</h1>
-            <p>Evaluasi permohonan bantuan darurat tambahan yang melebihi batas maksimal alokasi bulanan.</p>
+            <div class="rv-head-actions">
+                @if ($c)
+                    <div class="rv-nav">
+                        <span>{{ $c['index'] ? "Kasus {$c['index']} dari {$c['count']}" : 'Tidak lagi mencapai batas' }}</span>
+                        @if ($c['prev']) <a href="{{ $this->urlFor($c['prev']) }}" class="rv-navbtn" title="Sebelumnya">‹</a> @endif
+                        @if ($c['next']) <a href="{{ $this->urlFor($c['next']) }}" class="rv-navbtn" title="Berikutnya">›</a> @endif
+                    </div>
+                @endif
+
+                <a href="{{ $this->userUrl() }}" class="rv-backbtn">
+                    <x-filament::icon icon="heroicon-o-arrow-left" style="width:18px" /> Kembali ke Manajemen Pengguna
+                </a>
+            </div>
         </div>
 
         @if (! $c)

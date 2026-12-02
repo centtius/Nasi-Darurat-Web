@@ -2,22 +2,25 @@
     /* ---------- Lebar & padding halaman: sama dengan dashboard & Manajemen Penerima ---------- */
     .fi-main:has(.rv), .fi-page:has(.rv) { max-width: none !important; width: 100% !important; margin-inline: 0 !important; }
     .fi-main:has(.rv) { padding-inline: clamp(1.25rem, 3.2vw, 3rem) !important; padding-top: 1rem !important; }
-    /* Sembunyikan judul bawaan Filament supaya tombol Kembali ada di paling atas */
+    /* Sembunyikan judul bawaan Filament supaya judul kustom kita yang tampil */
     .fi-main:has(.rv) .fi-header { display: none !important; }
     .fi-main:has(.rv) .fi-page > section, .fi-main:has(.rv) .fi-page-content { row-gap: 0 !important; }
 
     .rv { width: 100%; margin: 0; padding: 0 0 3rem; display: flex; flex-direction: column; gap: 1.5rem; container-type: inline-size; font-family: 'Inter', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
     .rv * { box-sizing: border-box; }
 
-    /* ---------- Baris atas: tombol kembali + navigasi kasus ---------- */
-    .rv-top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; padding-top: .25rem; }
-    .rv-backbtn { display: inline-flex; align-items: center; gap: .5rem; padding: .65rem 1.2rem; background: #fff; border: 1px solid rgba(0,0,0,.07); border-radius: 999px; font-size: .9rem; font-weight: 700; color: #00668f; text-decoration: none; box-shadow: 0 1px 2px rgba(26,31,28,.04), 0 6px 18px -8px rgba(26,31,28,.10); transition: background .2s, color .2s; }
+    /* ---------- Baris judul: judul di kiri, tombol kembali + navigasi kasus di kanan ---------- */
+    .rv-head-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; padding-top: .25rem; }
+    .rv-head-row > div:first-child { flex: 1 1 320px; min-width: 0; }
+    .rv-head-actions { display: flex; align-items: center; justify-content: flex-end; gap: .75rem; flex-wrap: wrap; margin-left: auto; }
+
+    .rv-backbtn { display: inline-flex; align-items: center; gap: .5rem; padding: .65rem 1.2rem; background: #fff; border: 1px solid rgba(0,0,0,.07); border-radius: 999px; font-size: .9rem; font-weight: 700; color: #00668f; text-decoration: none; white-space: nowrap; box-shadow: 0 1px 2px rgba(26,31,28,.04), 0 6px 18px -8px rgba(26,31,28,.10); transition: background .2s, color .2s; }
     .rv-backbtn:hover { background: #f4f1e8; color: #00506f; }
-    .rv-nav { display: flex; align-items: center; gap: .5rem; font-size: .9rem; color: #4a524d; }
+    .rv-nav { display: flex; align-items: center; gap: .5rem; font-size: .9rem; color: #4a524d; white-space: nowrap; }
     .rv-navbtn { display: grid; place-items: center; width: 2.2rem; height: 2.2rem; border-radius: 50%; background: #fff; border: 1px solid #e6e1d3; font-size: 1.3rem; line-height: 1; color: #1a1f1c; text-decoration: none; transition: background .2s; }
     .rv-navbtn:hover { background: #fde4e4; }
 
-    /* ---------- Judul & sub judul (di bawah tombol Kembali) ---------- */
+    /* ---------- Judul & sub judul ---------- */
     .rv-head h1 { margin: 0; font-size: 1.75rem; font-weight: 700; letter-spacing: -.01em; line-height: 1.3; color: #1a1f1c; overflow-wrap: anywhere; }
     .rv-head p { margin: .35rem 0 0; font-size: 1rem; line-height: 1.6; color: #4a524d; }
 
@@ -146,6 +149,8 @@
     }
     @media (max-width: 768px) {
         .rv { gap: 1.25rem; }
+        .rv-head-row { flex-direction: column; align-items: stretch; }
+        .rv-head-actions { justify-content: space-between; margin-left: 0; }
         .rv-banner { flex-direction: column; padding: 1.25rem; }
         .rv-table th, .rv-table td { padding: .8rem 1rem; }
         .rv-actions { flex-direction: column-reverse; align-items: stretch; }

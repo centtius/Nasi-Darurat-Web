@@ -12,19 +12,22 @@
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 
+        /* Judul halaman "Pesan" disembunyikan */
+        .fi-page:has(.ms-wrap) .fi-header { display:none !important; }
+
         /* Lebar & padding halaman: sama dengan Manajemen Pengguna */
         .fi-main:has(.ms-wrap), .fi-page:has(.ms-wrap) { max-width: none !important; width: 100% !important; margin-inline: 0 !important; }
         .fi-main:has(.ms-wrap) { padding-inline: clamp(1.25rem, 3.2vw, 3rem) !important; }
-        .fi-header-heading { font-family: 'Inter', sans-serif; font-size: 1.75rem; font-weight: 700; letter-spacing: -.01em; line-height: 1.3; }
-        .fi-header-subheading { font-family: 'Inter', sans-serif; font-size: 1rem; line-height: 1.6; color: #4a524d; max-width: none !important; }
 
         .ms-wrap { container-type: inline-size; font-family: 'Inter', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
         .ms {
             --blue:#00668f; --blue-dk:#00506f; --ink:#1a1f1c; --mut:#6b6f6c; --line:rgba(0,0,0,.07); --cream:#faf8f1; --butter:#f5e26b;
             --shadow: 0 1px 2px rgba(26,31,28,.04), 0 6px 18px -8px rgba(26,31,28,.10);
-            display:grid; grid-template-columns:320px minmax(0,1fr) 290px; gap:1.25rem;
-            height:calc(100dvh - 11rem); min-height:560px; color:var(--ink);
+            position:relative;
+            display:grid; grid-template-columns:320px minmax(0,1fr); gap:1.25rem;
+            height:calc(100dvh - 7rem); min-height:560px; color:var(--ink);
         }
+        .ms.info-on { grid-template-columns:320px minmax(0,1fr) 290px; }
         .ms *, .ms *::before, .ms *::after { box-sizing:border-box; }
         .ms svg { width:1.15rem; height:1.15rem; flex:none; }
         .ms-list, .ms-chat, .ms-info { background:#fff; border:1px solid var(--line); border-radius:18px; box-shadow:var(--shadow); min-height:0; display:flex; flex-direction:column; overflow:hidden; }
@@ -61,10 +64,15 @@
 
         /* ---------- Percakapan ---------- */
         .ms-head { padding:.9rem 1.4rem; border-bottom:1px solid #f0ece3; display:flex; align-items:center; gap:.85rem; background:#fff; }
+        .ms-head.clickable { cursor:pointer; transition:background .15s; }
+        .ms-head.clickable:hover { background:var(--cream); }
+        .ms-head.clickable:focus-visible { outline:2px solid var(--blue); outline-offset:-2px; }
         .ms-head .ms-av { background:var(--butter); color:#4d3f00; width:2.8rem; height:2.8rem; }
         .ms-head b { display:block; font-size:1rem; font-weight:800; letter-spacing:-.015em; }
         .ms-head small { display:block; font-size:.76rem; color:var(--mut); margin-top:.1rem; font-weight:500; }
         .ms-head .ms-tag { margin-left:auto; }
+        .ms-head .chev { width:1rem; height:1rem; color:var(--mut); transition:transform .2s; }
+        .ms-head .chev.open { transform:rotate(180deg); }
         .ms-msgs { flex:1; overflow-y:auto; padding:1.25rem 1.5rem; display:flex; flex-direction:column; gap:1rem; background:
             radial-gradient(circle at 1px 1px, rgba(0,0,0,.035) 1px, transparent 0) 0 0/22px 22px, #fdfbf6; }
         .ms-day { align-self:stretch; display:flex; align-items:center; gap:.9rem; font-size:.7rem; font-weight:700; color:#7a7f7b; text-transform:uppercase; letter-spacing:.06em; }
@@ -110,8 +118,10 @@
         .ms-send:hover { background:var(--blue-dk); } .ms-send:disabled { opacity:.6; }
         .ms-empty { margin:auto; text-align:center; color:var(--mut); font-size:.9rem; padding:2rem; max-width:340px; line-height:1.6; }
 
-        /* ---------- Panel info ---------- */
+        /* ---------- Panel info (muncul saat header profil diklik) ---------- */
         .ms-info { padding:1.5rem 1.25rem; align-items:center; text-align:center; overflow-y:auto; }
+        .ms-info-x { align-self:flex-end; border:0; background:#f4f1e8; border-radius:50%; width:2rem; height:2rem; cursor:pointer; display:grid; place-items:center; color:#3a423d; margin:-.5rem -.25rem .5rem 0; transition:.15s; }
+        .ms-info-x:hover { background:#ebe6d9; }
         .ms-info .big { width:5.5rem; height:5.5rem; border-radius:50%; background:var(--butter); color:#4d3f00; display:grid; place-items:center; font-size:2.1rem; font-weight:800; box-shadow:0 8px 20px -8px rgba(245,226,107,.9); }
         .ms-info h3 { margin:.9rem 0 .2rem; font-size:1.1rem; font-weight:800; letter-spacing:-.02em; overflow-wrap:anywhere; }
         .ms-code { font-size:.75rem; font-weight:700; color:var(--blue); background:#e4effa; border-radius:999px; padding:.25rem .7rem; font-variant-numeric:tabular-nums; }
@@ -133,13 +143,23 @@
         .msc-act .gh { background:#f1eee7; color:#1a1f1c; } .msc-act .gh:disabled { opacity:.5; }
         [x-cloak] { display:none !important; }
 
-        @container (max-width:1180px) { .ms { grid-template-columns:300px minmax(0,1fr); } .ms-info { display:none; } }
-        @container (max-width:780px) { .ms { grid-template-columns:1fr; height:auto; } .ms-list { max-height:340px; } .ms-chat { height:75dvh; } .ms-m { max-width:92%; } }
+        /* Layar menengah: panel info menjadi laci di sisi kanan, mengambang di atas chat */
+        @container (max-width:1180px) {
+            .ms, .ms.info-on { grid-template-columns:300px minmax(0,1fr); }
+            .ms-info { position:absolute; top:0; right:0; bottom:0; width:300px; z-index:40; box-shadow:0 20px 60px rgba(0,0,0,.25); }
+        }
+        @container (max-width:780px) {
+            .ms, .ms.info-on { grid-template-columns:1fr; height:auto; }
+            .ms-list { max-height:340px; }
+            .ms-chat { height:75dvh; }
+            .ms-m { max-width:92%; }
+            .ms-info { top:auto; height:auto; max-height:80%; width:auto; left:0; }
+        }
         @media (prefers-reduced-motion:reduce) { .ms * { transition:none !important; } }
     </style>
 
-    <div class="ms-wrap">
-    <div class="ms">
+    <div class="ms-wrap" x-data="{ info: false }">
+    <div class="ms" x-bind:class="{ 'info-on': info }">
         {{-- Daftar kanal --}}
         <div class="ms-list">
             <div class="ms-list-h">
@@ -183,13 +203,15 @@
         <div class="ms-chat">
             @if ($head)
                 @php [$hl, $hc] = $md::statusTag($head->status); @endphp
-                <div class="ms-head">
+                <div class="ms-head clickable" role="button" tabindex="0" title="Lihat detail"
+                     x-on:click="info = !info" x-on:keydown.enter="info = !info">
                     <span class="ms-av">{{ $md::initial($head->name) }}</span>
                     <div style="min-width:0">
                         <b>{{ $head->name }}</b>
                         <small>{{ $head->label }} · {{ $owner ? 'Percakapan pribadi' : \Illuminate\Support\Str::limit($head->delivery_address ?: 'Alamat belum diisi', 60) }}</small>
                     </div>
                     <span class="ms-tag" style="background:{{ $tone[$hc] }};color:{{ $toneInk[$hc] }}">{{ $hl }}</span>
+                    <x-filament::icon icon="heroicon-o-chevron-left" class="chev" x-bind:class="{ 'open': info }" />
                 </div>
 
                 <div class="ms-msgs" wire:key="msgs-{{ $active }}-{{ count($messages) }}" wire:poll.5s
@@ -345,9 +367,12 @@
             @endif
         </div>
 
-        {{-- Panel info permintaan --}}
+        {{-- Panel info permintaan (tersembunyi; muncul saat header profil diklik) --}}
         @if ($head)
-            <aside class="ms-info">
+            <aside class="ms-info" x-show="info" x-cloak x-transition.opacity>
+                <button type="button" class="ms-info-x" aria-label="Tutup detail" x-on:click="info = false">
+                    <x-filament::icon icon="heroicon-o-x-mark" />
+                </button>
                 <span class="big">{{ $md::initial($head->name) }}</span>
                 <h3>{{ $head->name }}</h3>
                 <span class="ms-code">{{ $head->label }}</span>

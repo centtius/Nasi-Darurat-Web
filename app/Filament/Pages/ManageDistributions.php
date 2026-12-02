@@ -52,20 +52,21 @@ class ManageDistributions extends Page
     }
 
     protected function getHeaderActions(): array
-    {
-        return [
-            Action::make('export')
-                ->label('Ekspor Data Penyaluran')
-                ->icon('heroicon-o-arrow-down-tray')
-                ->color('gray')
-                ->action(fn () => $this->export()),
-            Action::make('create')
-                ->label('Buat Pengiriman Baru')
-                ->icon('heroicon-o-plus-circle')
-                ->color('gray')
-                ->url(fn () => DistributionResource::getUrl('create')),
-        ];
-    }
+{
+    return [
+        Action::make('create')
+            ->label('Buat Pengiriman Baru')
+            ->icon('heroicon-o-plus-circle')
+            ->color('primary')
+            ->extraAttributes(['style' => 'background:#00668f;color:#fff;'])
+            ->url(fn () => DistributionResource::getUrl('create')),
+        Action::make('export')
+            ->label('Ekspor Data Penyaluran')
+            ->icon('heroicon-o-arrow-down-tray')
+            ->color('gray')
+            ->action(fn () => $this->export()),
+    ];
+}
 
     public function updatedSearch(): void { $this->pageNo = 1; }
     public function updatedStatus(): void { $this->pageNo = 1; }

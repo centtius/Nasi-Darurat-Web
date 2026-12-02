@@ -14,6 +14,7 @@
         .fi-main:has(.ds) { padding-inline: clamp(1.25rem, 3.2vw, 3rem) !important; }
         .fi-header-heading { font-family: 'Inter', sans-serif; font-size: 1.75rem; font-weight: 700; letter-spacing: -.01em; line-height: 1.3; overflow-wrap: anywhere; }
         .fi-header-subheading { font-family: 'Inter', sans-serif; font-size: 1rem; line-height: 1.6; color: #4a524d; max-width: none !important; }
+        .fi-header .fi-btn[style*="#00668f"]:hover { background:#00506f !important; }
 
         .ds { --ink:#1a1f1c; --mut:#4a524d; --line:rgba(0,0,0,.07); --blue:#00668f; --blue-dk:#00506f; --butter:#f5e26b;
               --shadow:0 1px 2px rgba(26,31,28,.04), 0 6px 18px -8px rgba(26,31,28,.10);
