@@ -236,10 +236,18 @@
 
                                 @php
                                     $auto = in_array($m->body, ['Foto', 'Lokasi dibagikan'], true);
-                                    $hasMedia = $m->attachment_path || $m->latitude !== null;
+                                    $attachment = $m->attachment ?? null;
+                                    $hasMedia = $attachment || $m->attachment_path || $m->latitude !== null;
                                 @endphp
                                 <div class="ms-m-b {{ $hasMedia ? 'media' : '' }}">
-                                    @if ($m->attachment_path)
+                                    @if ($attachment)
+                                        <a href="{{ $attachment['url'] }}" target="_blank" rel="noopener">
+                                            @if (in_array($attachment['mime'], ['image/jpeg', 'image/png', 'image/webp'], true))
+                                                <img class="ms-pic" src="{{ $attachment['url'] }}" alt="{{ $attachment['name'] }}" loading="lazy">
+                                            @endif
+                                            <span style="display:block;overflow-wrap:anywhere">📎 {{ $attachment['name'] }} · {{ number_format($attachment['size'] / 1024, 0) }} KB</span>
+                                        </a>
+                                    @elseif ($m->attachment_path)
                                         @php $src = \Illuminate\Support\Facades\Storage::disk('public')->url($m->attachment_path); @endphp
                                         <a href="{{ $src }}" target="_blank" rel="noopener"><img class="ms-pic" src="{{ $src }}" alt="Foto lampiran" loading="lazy"></a>
                                     @endif
@@ -266,9 +274,9 @@
 
                 <div class="ms-foot"
                      x-data="{
-                        cam:false, stream:null, shot:null, blob:null, camErr:'', sending:false, locBusy:false, err:'',
+                        cam:false, stream:null, shot:null, blob:null, isImage:true, fileName:'', camErr:'', sending:false, locBusy:false, err:'',
                         async openCam() {
-                            this.camErr = ''; this.shot = null; this.blob = null; this.cam = true;
+                            this.camErr = ''; this.shot = null; this.blob = null; this.isImage = true; this.fileName = ''; this.cam = true;
                             try {
                                 this.stream = await navigator.mediaDevices.getUserMedia({ video:{ facingMode:'environment' }, audio:false });
                                 this.$nextTick(() => { this.$refs.video.srcObject = this.stream; });
@@ -294,6 +302,8 @@
                         },
                         pick(e) {
                             const f = e.target.files[0]; if (!f) return;
+                            if (f.size > 10 * 1024 * 1024) { this.err = 'Lampiran maksimal 10 MB.'; e.target.value = ''; return; }
+                            this.isImage = ['image/jpeg','image/png','image/webp'].includes(f.type); this.fileName = f.name;
                             this.blob = f; this.shot = URL.createObjectURL(f); this.camErr = ''; this.cam = true;
                             e.target.value = '';
                         },
@@ -303,7 +313,7 @@
                             this.sending = true;
                             this.$wire.upload('photo', f,
                                 () => { this.$wire.sendPhoto().then(() => this.closeCam()); },
-                                () => { this.sending = false; this.camErr = 'Gagal mengunggah foto. Maksimal 5 MB.'; }
+                                () => { this.sending = false; this.camErr = 'Gagal mengunggah foto. Maksimal 10 MB.'; }
                             );
                         },
                         sendLoc() {
@@ -329,12 +339,13 @@
                     @error('draft')<div class="ms-err">{{ $message }}</div>@enderror
 
                     <form class="ms-comp" wire:submit="send">
-                        @if (! $owner)<div class="ms-tools">
+                        <div class="ms-tools">
                             <button type="button" class="ms-tool" title="Ambil foto dengan kamera" aria-label="Kamera" x-on:click="openCam()"><x-filament::icon icon="heroicon-o-camera" /></button>
                             <button type="button" class="ms-tool" title="Pilih foto dari galeri" aria-label="Galeri" x-on:click="$refs.gal.click()"><x-filament::icon icon="heroicon-o-photo" /></button>
-                            <button type="button" class="ms-tool" title="Kirim lokasi saya" aria-label="Kirim lokasi" x-on:click="sendLoc()" x-bind:disabled="locBusy"><x-filament::icon icon="heroicon-o-map-pin" /></button>
-                            <input type="file" accept="image/*" hidden x-ref="gal" x-on:change="pick($event)">
-                        </div>@endif
+                            @if ($owner)<button type="button" class="ms-tool" title="Lampirkan dokumen (maks. 10 MB)" aria-label="Lampirkan file" x-on:click="$refs.file.click()"><x-filament::icon icon="heroicon-o-paper-clip" /></button><input type="file" accept=".jpg,.jpeg,.png,.webp,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip" hidden x-ref="file" x-on:change="pick($event)">@endif
+                            @if (! $owner)<button type="button" class="ms-tool" title="Kirim lokasi saya" aria-label="Kirim lokasi" x-on:click="sendLoc()" x-bind:disabled="locBusy"><x-filament::icon icon="heroicon-o-map-pin" /></button>@endif
+                            <input type="file" accept="image/jpeg,image/png,image/webp" hidden x-ref="gal" x-on:change="pick($event)">
+                        </div>
                         <textarea rows="1" wire:model="draft" aria-label="Balasan Operator" maxlength="2000" placeholder="Tulis balasan untuk {{ $head->name }}…"
                                   x-on:keydown.enter="if (!$event.shiftKey) { $event.preventDefault(); $wire.send(); }"></textarea>
                         <button type="submit" class="ms-send" wire:loading.attr="disabled" wire:target="send">
@@ -346,10 +357,10 @@
                     <template x-teleport="body">
                         <div class="msc-back" x-show="cam" x-cloak x-on:keydown.escape.window="closeCam()">
                             <div class="msc">
-                                <h4 x-text="shot ? 'Kirim foto ini?' : 'Ambil foto'"></h4>
+                                <h4 x-text="shot ? (isImage ? 'Kirim foto ini?' : 'Kirim file ini?') : 'Ambil foto'"></h4>
                                 <div class="msc-view">
                                     <video x-ref="video" autoplay playsinline muted x-show="!shot && !camErr"></video>
-                                    <img x-bind:src="shot" x-show="shot" alt="Pratinjau foto">
+                                    <img x-bind:src="shot" x-show="shot &amp;&amp; isImage" alt="Pratinjau foto"><div x-show="shot &amp;&amp; !isImage" style="padding:2rem;overflow-wrap:anywhere" x-text="fileName"></div>
                                     <div class="msc-err" x-show="camErr" x-text="camErr"></div>
                                 </div>
                                 <div class="msc-act">

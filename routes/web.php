@@ -13,6 +13,8 @@ use App\Http\Controllers\Web\IdentityDocumentController;
 use App\Http\Controllers\Web\UserController;
 use Illuminate\Support\Facades\Route;
 
+Route::get('chat-lampiran/{message}', \App\Http\Controllers\Web\ChatAttachmentController::class)->middleware('signed')->whereNumber('message')->name('chat.attachment');
+
 Route::get('/', fn () => redirect('/admin'));
 Route::view('donasi/selesai', 'payment-return');
 Route::view('donasi/gagal', 'payment-return');

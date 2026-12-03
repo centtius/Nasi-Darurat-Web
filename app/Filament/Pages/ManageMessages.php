@@ -91,6 +91,7 @@ class ManageMessages extends Page
     {
         $inbox = app(SupportInbox::class);
         $inbox->staff(auth()->user());
+        if ($this->photo) { $this->sendPhoto(); return; }
         $body = trim($this->draft);
         if ($body === '' || (! $this->thread && ! $this->owner)) {
             return;
@@ -124,7 +125,13 @@ class ManageMessages extends Page
     public function sendPhoto(): void
     {
         app(SupportInbox::class)->staff(auth()->user());
-        abort_if($this->owner !== null, 422, 'Lampiran belum tersedia untuk chat akun.');
+        if ($this->owner !== null) {
+            $this->validate(['photo' => ['required', ...\App\Support\ChatAttachment::rules()], 'draft' => ['nullable', 'string', 'max:2000']]);
+            app(SupportInbox::class)->send(auth()->user(), $this->owner, $this->channel, $this->draft, null, $this->photo);
+            $this->photo = null;
+            $this->draft = '';
+            return;
+        }
         if (! $this->photo || ! $this->thread) {
             return;
         }
@@ -211,7 +218,7 @@ class ManageMessages extends Page
             $active = 'account:'.$this->owner.':'.$this->channel;
         } else {
             $head = $this->thread ? $this->head($this->thread) : null;
-            $messages = $head ? $this->messages($this->thread) : [];
+            $messages = $head ? $this->requestMessages($this->thread) : [];
             $active = $this->thread ? 'request:'.$this->thread : null;
             if ($head) $head->label = self::code($head->id);
         }
@@ -296,7 +303,7 @@ class ManageMessages extends Page
             'id' => $message->id, 'body' => $message->body, 'created_at' => $message->created_at->toIso8601String(),
             'sender_id' => $message->sender_id, 'staff' => $message->sender_id !== $this->owner,
             'sender_name' => $names[$message->sender_id] ?? 'Pengguna',
-            'attachment_path' => null, 'latitude' => null, 'longitude' => null,
+            'attachment_path' => null, 'attachment' => \App\Support\ChatAttachment::payload($message), 'latitude' => null, 'longitude' => null,
         ])->all();
     }
 
@@ -311,7 +318,7 @@ class ManageMessages extends Page
         );
     }
 
-    private function messages(int $id): array
+    private function requestMessages(int $id): array
     {
         return DB::select(
             "SELECT m.id, m.body, m.created_at, m.sender_id, m.attachment_path, m.latitude, m.longitude,

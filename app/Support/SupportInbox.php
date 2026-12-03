@@ -34,7 +34,7 @@ class SupportInbox
             ->orderByDesc('id')->limit(100)->get()->reverse()->values();
     }
 
-    public function send(User $sender, int $owner, string $channel, string $body, ?string $clientId = null): SupportMessage
+    public function send(User $sender, int $owner, string $channel, string $body, ?string $clientId = null, ?\Illuminate\Http\UploadedFile $attachment = null): SupportMessage
     {
         $this->channel($channel);
         if ($sender->id !== $owner) {
@@ -43,7 +43,8 @@ class SupportInbox
         } elseif ($channel === 'donor') {
             abort_unless($sender->isDonor(), 403, 'Akses Donatur belum disetujui.');
         }
-        $body = trim($body);
+        if ($attachment) validator(['attachment' => $attachment], ['attachment' => ChatAttachment::rules()])->validate();
+        $body = trim($body) ?: ($attachment ? 'Lampiran: '.mb_substr($attachment->getClientOriginalName(), 0, 200) : '');
         if ($body === '' || mb_strlen($body) > 2000) {
             throw ValidationException::withMessages(['body' => 'Isi pesan wajib diisi, maksimal 2000 karakter.']);
         }
@@ -51,6 +52,7 @@ class SupportInbox
             $existing = SupportMessage::where('sender_id', $sender->id)->where('client_id', $clientId)->first();
             if ($existing) {
                 abort_unless($existing->user_id === $owner && $existing->channel === $channel && $existing->body === $body, 409);
+                abort_unless($existing->attachment_hash === ($attachment ? hash_file('sha256', $attachment->getRealPath()) : null), 409);
                 return $existing;
             }
         }
@@ -58,14 +60,26 @@ class SupportInbox
             'user_id' => $owner, 'channel' => $channel, 'sender_id' => $sender->id,
             'body' => $body, 'client_id' => $clientId,
         ];
-        return DB::transaction(function () use ($clientId, $sender, $attributes, $owner, $channel, $body) {
-        $message = $clientId
-            ? SupportMessage::firstOrCreate(['sender_id' => $sender->id, 'client_id' => $clientId], $attributes)
-            : SupportMessage::create($attributes);
-        abort_unless($message->user_id === $owner && $message->channel === $channel && $message->body === $body, 409);
-        if ($message->wasRecentlyCreated) app(FirebaseRelay::class)->record($owner, $sender->id, $channel, 'support:'.$message->id);
-        return $message;
-        });
+        $media = $attachment ? ChatAttachment::store($attachment) : [];
+        $attributes += $media;
+        try {
+            $message = DB::transaction(function () use ($clientId, $sender, $attributes, $owner, $channel, $body) {
+                $message = $clientId
+                    ? SupportMessage::firstOrCreate(['sender_id' => $sender->id, 'client_id' => $clientId], $attributes)
+                    : SupportMessage::create($attributes);
+                abort_unless($message->user_id === $owner && $message->channel === $channel && $message->body === $body, 409);
+                if ($message->wasRecentlyCreated) app(FirebaseRelay::class)->record($owner, $sender->id, $channel, 'support:'.$message->id);
+                return $message;
+            });
+            if ($media && $message->attachment_path !== $media['attachment_path']) {
+                \Illuminate\Support\Facades\Storage::disk('local')->delete($media['attachment_path']);
+                abort_unless($message->attachment_hash === ($media['attachment_hash'] ?? null), 409);
+            }
+            return $message;
+        } catch (\Throwable $error) {
+            if ($media) \Illuminate\Support\Facades\Storage::disk('local')->delete($media['attachment_path']);
+            throw $error;
+        }
     }
 
     public function read(User $reader, int $owner, string $channel, array $ids): void

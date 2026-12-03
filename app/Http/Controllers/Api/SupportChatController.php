@@ -56,8 +56,8 @@ class SupportChatController extends Controller
 
     private function send(Request $request, SupportInbox $inbox, int $owner, string $channel)
     {
-        $data = $request->validate(['body' => ['required', 'string', 'max:2000'], 'client_id' => ['nullable', 'uuid']]);
-        return response()->json(['data' => $inbox->send($request->user(), $owner, $channel, $data['body'], $data['client_id'] ?? null)->payload()], 201);
+        $data = $request->validate(['body' => ['nullable', 'required_without:attachment', 'string', 'max:2000'], 'attachment' => ['nullable', ...\App\Support\ChatAttachment::rules()], 'client_id' => ['nullable', 'uuid']]);
+        return response()->json(['data' => $inbox->send($request->user(), $owner, $channel, $data['body'] ?? '', $data['client_id'] ?? null, $request->file('attachment'))->payload()], 201);
     }
 
     private function read(Request $request, SupportInbox $inbox, int $owner, string $channel): array

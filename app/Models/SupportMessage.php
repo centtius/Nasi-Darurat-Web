@@ -20,6 +20,7 @@ class SupportMessage extends Model
             'sender_id' => (string) $this->sender_id,
             'sender_role' => $this->sender_id == $this->user_id ? 'user' : 'admin',
             'content' => $this->body,
+            'attachment' => \App\Support\ChatAttachment::payload($this),
             'channel' => $this->channel,
             'created_at' => $this->created_at->toIso8601String(),
             'status' => $this->read_at ? 'read' : 'sent',
