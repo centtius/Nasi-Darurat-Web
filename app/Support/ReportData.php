@@ -20,6 +20,24 @@ class ReportData
         // Dates are immutable and represent the selected calendar days in WIB.
     }
 
+    /** Earliest recorded activity in WIB, for the unfiltered report. */
+    public static function firstDate(CarbonImmutable $now): CarbonImmutable
+    {
+        $donations = DB::table('donations')->where('status', 'confirmed');
+        $gateway = Schema::hasColumns('donations', ['paid_at', 'type']);
+        if ($gateway) $donations->where('type', 'money');
+        $dates = array_filter([
+            $donations->min(DB::raw($gateway ? 'COALESCE(paid_at, reviewed_at)' : 'reviewed_at')),
+            DB::table('distributions')->min('disbursed_at'),
+            DB::table('assistance_requests')->min('created_at'),
+        ]);
+        $first = $now;
+        foreach ($dates as $date) {
+            $candidate = CarbonImmutable::parse($date, 'UTC')->setTimezone(self::TZ);
+            if ($candidate->lessThan($first)) $first = $candidate;
+        }
+        return $first->max(CarbonImmutable::parse('2000-01-01', self::TZ))->startOfDay();
+    }
     private function between(Builder $query, string|Expression $column): Builder
     {
         $start = $this->start->startOfDay()->utc();

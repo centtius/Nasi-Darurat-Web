@@ -84,6 +84,24 @@ class ReportsTest extends TestCase
         return new ReportData(CarbonImmutable::parse('2026-10-01', ReportData::TZ), CarbonImmutable::parse('2026-10-31', ReportData::TZ));
     }
 
+    public function test_default_report_includes_previous_month_and_month_filter_still_works(): void
+    {
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-03 10:00:00', ReportData::TZ));
+        try {
+            foreach ([[650000, '2026-11-30 12:00:00'], [50000, '2026-12-01 12:00:00']] as [$amount, $at]) {
+                DB::table('donations')->insert(['donor_id' => 1, 'payment_destination_id' => 1, 'amount' => $amount,
+                    'status' => 'confirmed', 'reviewed_at' => $at, 'created_at' => $at]);
+            }
+            $this->actingAs($this->admin());
+            Livewire::test(Reports::class)->assertSet('from', '2026-11-30')
+                ->assertViewHas('summary', fn ($s) => $s['income'] === 700000.0 && $s['operational'] === 35000.0 && $s['net'] === 665000.0)
+                ->call('preset', 'month')->assertSet('from', '2026-12-01')
+                ->assertViewHas('summary', fn ($s) => $s['income'] === 50000.0)
+                ->call('preset', 'all')->assertViewHas('summary', fn ($s) => $s['income'] === 700000.0);
+        } finally {
+            CarbonImmutable::setTestNow();
+        }
+    }
     private function fixtures(): void
     {
         DB::table('profiles')->insert(['user_id' => 1, 'full_name' => '=HYPERLINK("https://invalid.test")']);

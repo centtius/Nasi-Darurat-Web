@@ -26,6 +26,20 @@ class DashboardDonationTotalsTest extends TestCase
         }
     }
 
+    public function test_trend_headline_is_the_actual_period_total_not_the_padded_axis_limit(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-03 10:00:00', 'Asia/Jakarta'));
+        foreach ([[650000, '2026-11-30 12:00:00'], [50000, '2026-12-01 12:00:00']] as [$amount, $at]) {
+            DB::table('donations')->insert(['type' => 'money', 'status' => 'confirmed', 'amount' => $amount, 'paid_at' => $at]);
+        }
+        DB::table('donations')->insert(['type' => 'money', 'status' => 'awaiting_payment', 'amount' => 900000, 'paid_at' => '2026-12-02 12:00:00']);
+        $page = new Dashboard;
+        $this->assertSame(700000.0, $page->trend()['total']);
+        $this->assertSame('Rp 700 rb', $page->trend()['top_label']);
+        $this->assertSame(50000.0, $page->stats()['income']);
+        $page->range = 'bulanan';
+        $this->assertSame(700000.0, $page->trend()['total']);
+    }
     protected function tearDown(): void
     {
         Carbon::setTestNow();

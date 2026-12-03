@@ -145,6 +145,7 @@
             </form>
             <div class="rp-presets">
                 <span>Pilihan cepat</span>
+                <button type="button" wire:click="preset('all')">Semua periode</button>
                 <button type="button" wire:click="preset('month')">Bulan ini</button>
                 <button type="button" wire:click="preset('previous')">Bulan lalu</button>
                 <button type="button" wire:click="preset('quarter')">Tiga bulan terakhir</button>
@@ -153,6 +154,7 @@
             </div>
         </section>
 
+        <p class="rp-muted">Periode laporan: <strong>{{ $period }}</strong>. Angka mengikuti rentang tanggal yang dipilih.</p>
         {{-- Baris atas: kartu ringkasan --}}
         <div class="dn-cards">
             @foreach ($cards as [$title, $value, $hint, $icon, $tone])

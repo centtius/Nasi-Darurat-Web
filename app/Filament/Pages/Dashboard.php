@@ -107,6 +107,10 @@ class Dashboard extends BaseDashboard
             $queryFrom = $first->copy()->subDays(7); // untuk pembanding minggu lalu
         }
 
+        if (DB::getDriverName() !== 'pgsql') {
+            $fmt = $monthly ? "strftime('%Y-%m', datetime(" . self::PAID_AT . ", '+7 hours'))"
+                : "date(" . self::PAID_AT . ", '+7 hours')";
+        }
         $rows = $this->inRange(
             DB::table('donations')->where('status', 'confirmed')->where('type', 'money'),
             self::PAID_AT, $queryFrom, $end
@@ -160,7 +164,8 @@ class Dashboard extends BaseDashboard
             'area'        => $line . " L{$last[0]},{$base} L{$pts[0][0]},{$base} Z",
             'last'        => $last,
             'grid'        => [$top, ($top + $base) / 2, $base],
-            'top_label'   => $hasData ? $this->rpShort($max) : null,
+            'top_label'   => $hasData ? $this->rpShort(array_sum($values)) : null,
+            'total'       => array_sum($values),
             'change'      => $change,
             'change_text' => $changeLabel,
             'avg'         => array_sum($values) / $count,
@@ -285,6 +290,10 @@ class Dashboard extends BaseDashboard
     /** Rentang setengah-terbuka [from, to) dengan zona waktu eksplisit. */
     private function inRange($query, string $column, Carbon $from, Carbon $to)
     {
+        if (DB::getDriverName() !== 'pgsql') {
+            return $query->whereRaw("{$column} >= ?", [$from->copy()->utc()->format('Y-m-d H:i:s')])
+                ->whereRaw("{$column} < ?", [$to->copy()->utc()->format('Y-m-d H:i:s')]);
+        }
         return $query
             ->whereRaw("{$column} >= CAST(? AS timestamptz)", [$from->toIso8601String()])
             ->whereRaw("{$column} < CAST(? AS timestamptz)", [$to->toIso8601String()]);

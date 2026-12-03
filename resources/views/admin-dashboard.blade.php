@@ -160,7 +160,7 @@
 
                 @if ($t['has_data'])
                     <div class="ndd-meta">
-                        <div class="ndd-peak">{{ $t['top_label'] }}<small>Batas atas grafik</small></div>
+                        <div class="ndd-peak">{{ $t['top_label'] }}<small>Total donasi {{ $range === 'bulanan' ? '6 bulan terakhir' : '7 hari terakhir' }}</small></div>
                         @if ($t['change'] !== null)
                             <span class="ndd-chg {{ $t['change'] >= 0 ? 'ndd-up' : 'ndd-down' }}">
                                 {{ $t['change'] >= 0 ? '↗ +' : '↘ ' }}{{ number_format($t['change'], 1, ',', '.') }}% {{ $t['change_text'] }}

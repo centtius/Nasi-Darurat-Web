@@ -47,12 +47,12 @@ class Reports extends Page
     {
         $this->guard();
         $now = CarbonImmutable::now(ReportData::TZ);
-        $this->from = $this->from ?: $now->startOfMonth()->toDateString();
+        $this->from = $this->from ?: ReportData::firstDate($now)->toDateString();
         $this->until = $this->until ?: $now->toDateString();
         try {
             $this->validatePeriod($this->from, $this->until);
         } catch (ValidationException) {
-            $this->from = $now->startOfMonth()->toDateString();
+            $this->from = ReportData::firstDate($now)->toDateString();
             $this->until = $now->toDateString();
         }
         $this->draftFrom = $this->from;
@@ -114,6 +114,7 @@ class Reports extends Page
     {
         $now = CarbonImmutable::now(ReportData::TZ);
         [$start, $end] = match ($period) {
+            'all' => [ReportData::firstDate($now), $now],
             'previous' => [$now->subMonthNoOverflow()->startOfMonth(), $now->subMonthNoOverflow()->endOfMonth()],
             'quarter' => [$now->subMonthsNoOverflow(2)->startOfMonth(), $now],
             'year' => [$now->startOfYear(), $now],

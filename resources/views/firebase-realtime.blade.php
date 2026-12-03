@@ -1,8 +1,8 @@
 @if(auth()->check() && config('firebase.enabled') && auth()->user()->account_status === 'active')
 <div id="nd-firebase-notifications" style="position:fixed;right:20px;bottom:18px;z-index:50;background:white;border:1px solid #ddd;border-radius:14px;padding:10px 14px;box-shadow:0 3px 14px #0001;font-size:13px">
-    <a href="{{ url('/admin/pesan') }}">Pesan <span id="nd-chat-unread"></span></a>
-    <button id="nd-enable-push" type="button" style="margin-left:12px;color:#00668f">Aktifkan notifikasi</button>
-    <span id="nd-push-status" role="status"></span>
+    <a id="nd-chat-open" href="{{ url('/admin/pesan') }}">Pesan <span id="nd-chat-unread" hidden></span></a>
+    <button id="nd-enable-push" hidden type="button" style="margin-left:12px;color:#00668f">Aktifkan notifikasi</button>
+    <span id="nd-push-status" hidden role="status"></span>
 </div>
 <script type="module">
 const owner=@json((string) auth()->id());
@@ -51,6 +51,7 @@ try {
       if(payload.data?.account_id!==owner)return;
       unread().catch(()=>{});window.Livewire?.dispatch('chat-updated');
       status.textContent='Ada pesan baru.';
+      if(window.FilamentNotification)new window.FilamentNotification().title('Pesan baru').body('Ada pesan baru di Nasi Darurat. Buka menu Pesan untuk membacanya.').success().send();
     });
     async function enable() {
       if(!data.vapid_key)throw new Error('Konfigurasi notifikasi browser belum lengkap.');
@@ -60,6 +61,13 @@ try {
       await register(messaging,{vapidKey:data.vapid_key,serviceWorkerRegistration:sw});
     }
     button.onclick=()=>enable().catch(e=>{status.textContent=e.message;});
+    // Preserve notification permission setup through the visible Pesan shortcut.
+    document.getElementById('nd-chat-open').addEventListener('click',event=>{
+      if(Notification.permission!=='default' || !data.vapid_key)return;
+      event.preventDefault();
+      const destination=event.currentTarget.href;
+      enable().catch(e=>{status.textContent=e.message;}).finally(()=>{window.location.assign(destination);});
+    });
     if(Notification.permission==='granted')enable().catch(e=>{status.textContent=e.message;});
   } else {button.hidden=true;status.textContent='Notifikasi HP tetap tersedia di Android.';}
   // Remove this browser from the server before the existing logout form submits.
