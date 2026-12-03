@@ -64,6 +64,10 @@ class OperationalAlerts
         $monthStart = self::now()->startOfMonth();
         $nextMonth = $monthStart->copy()->addMonth();
 
+        $timestamp = DB::getDriverName() === 'pgsql' ? 'CAST(? AS timestamptz)' : '?';
+        $format = DB::getDriverName() === 'pgsql' ? 'Y-m-d\TH:i:sP' : 'Y-m-d H:i:s';
+        $startBinding = DB::getDriverName() === 'pgsql' ? $monthStart->format($format) : $monthStart->copy()->utc()->format($format);
+        $endBinding = DB::getDriverName() === 'pgsql' ? $nextMonth->format($format) : $nextMonth->copy()->utc()->format($format);
         return DB::select(
             "SELECT u.user_id, u.used
              FROM (
@@ -79,8 +83,8 @@ class OperationalAlerts
                            SELECT 1 FROM assistance_reviews r
                            WHERE r.request_id = ar.id AND r.is_current
                              AND r.review_type = 'normal' AND r.decision = 'approved'
-                             AND r.reviewed_at >= CAST(? AS timestamptz)
-                             AND r.reviewed_at < CAST(? AS timestamptz)
+                             AND r.reviewed_at >= {$timestamp}
+                             AND r.reviewed_at < {$timestamp}
                        )
                  ) allocations
                  GROUP BY user_id HAVING COUNT(*) >= ?
@@ -101,7 +105,7 @@ class OperationalAlerts
                    )
              )
              ORDER BY u.used DESC, u.user_id",
-            [$month, $monthStart->toIso8601String(), $nextMonth->toIso8601String(), self::monthlyLimit(), $month]
+            [$month, $startBinding, $endBinding, self::monthlyLimit(), $month]
         );
     }
 

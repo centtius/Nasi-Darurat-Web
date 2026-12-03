@@ -79,6 +79,7 @@ class FirebaseGateway
         ]]);
         if (! $response->successful()) throw new RuntimeException('firebase-firestore-'.$response->status());
         if (! $delivery->notify) return;
+        if (str_starts_with($delivery->event_key, 'quota-review:') && ! app(\App\Support\QuotaReviewAlerts::class)->enabled((int) $delivery->user_id)) return;
         $devices = DB::table('firebase_devices')->where('user_id', $delivery->user_id)->get();
         // Keep the event retryable if approval happens before device registration.
         if ($devices->isEmpty()) throw new RuntimeException('firebase-device-unavailable');
@@ -91,6 +92,14 @@ class FirebaseGateway
         $data = ['event_id' => $delivery->id, 'channel' => $delivery->channel,
             'account_id' => (string) $delivery->user_id, 'kind' => $approved ? 'donor_approved' : 'chat'];
         if ($approved) $data['type'] = 'donor_approved';
+        if ($staffTarget && str_starts_with($delivery->event_key, 'quota-review:')) {
+            $requestId = (int) (explode(':', $delivery->event_key)[2] ?? 0);
+            $ownerId = DB::table('assistance_requests')->where('id', $requestId)->value('user_id');
+            $title = 'Pengajuan melewati batas bulanan';
+            $body = 'Ada pengajuan bantuan tambahan yang memerlukan tinjauan batas permintaan.';
+            $data['kind'] = 'quota_review';
+            $data['url'] = \App\Filament\Pages\ReviewQuotaLimit::getUrl(['user' => $ownerId]);
+        }
         $sent = false;
         foreach ($devices as $device) {
             $message = [

@@ -133,6 +133,7 @@ class AssistanceReviewService
                 'updated_at' => now(),
             ]);
 
+            app(\App\Support\QuotaReviewAlerts::class)->syncForUser((int) $request->user_id);
             return $review;
         });
     }

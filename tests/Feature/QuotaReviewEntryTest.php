@@ -29,7 +29,7 @@ class QuotaReviewEntryTest extends TestCase
             'CREATE TABLE assistance_policy (id INTEGER PRIMARY KEY, monthly_request_limit INTEGER, max_request_cost REAL)',
             'CREATE TABLE assistance_requests (id INTEGER PRIMARY KEY, user_id INTEGER, assistance_type TEXT, need_description TEXT, reason TEXT, delivery_address TEXT, requested_amount REAL, status TEXT, quota_month TEXT, cancelled_at TEXT, deleted_at TEXT, created_at TEXT, updated_at TEXT)',
             'CREATE TABLE assistance_reviews (id INTEGER PRIMARY KEY, request_id INTEGER, review_type TEXT, decision TEXT, exception_month TEXT, is_current INTEGER, approved_budget REAL, reviewed_by INTEGER, review_note TEXT, reviewed_at TEXT, created_at TEXT, updated_at TEXT)',
-            'CREATE TABLE notifications (id INTEGER PRIMARY KEY, user_id INTEGER, type TEXT, title TEXT, body TEXT, data TEXT, created_at TEXT, updated_at TEXT)',
+            'CREATE TABLE notifications (id INTEGER PRIMARY KEY, user_id INTEGER, type TEXT, title TEXT, body TEXT, data TEXT, read_at TEXT, created_at TEXT, updated_at TEXT)',
         ] as $sql) DB::statement($sql);
         DB::table('users')->insert([
             ['id' => 1, 'email' => 'recipient@example.test', 'staff_role' => null, 'app_role' => 'recipient', 'account_status' => 'active'],

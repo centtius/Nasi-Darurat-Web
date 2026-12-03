@@ -44,7 +44,8 @@ class AssistanceQuota
                     ->where('r.is_current', true)
                     ->where('r.review_type', 'normal')
                     ->where('r.decision', 'approved')
-                    ->whereRaw('r.reviewed_at >= CAST(? AS timestamptz)', [$monthStart->toIso8601String()]);
+                    ->where('r.reviewed_at', '>=', DB::getDriverName() === 'pgsql' ? $monthStart->toIso8601String() : $monthStart->copy()->utc()->format('Y-m-d H:i:s'))
+                    ->where('r.reviewed_at', '<', DB::getDriverName() === 'pgsql' ? $monthStart->copy()->addMonth()->toIso8601String() : $monthStart->copy()->addMonth()->utc()->format('Y-m-d H:i:s'));
             })
             ->count();
 

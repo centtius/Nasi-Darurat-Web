@@ -49,6 +49,7 @@ class ReviewQuotaLimit extends Page
         $this->guard();
         $first = OA::quotaUsers()[0]->user_id ?? null;
         $this->user ??= $first !== null ? (int) $first : null;
+        if ($this->user !== null) app(\App\Support\QuotaReviewAlerts::class)->read(auth()->user(), owner: $this->user);
     }
 
     public function urlFor(?int $userId): string

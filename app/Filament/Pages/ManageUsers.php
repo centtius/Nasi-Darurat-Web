@@ -344,7 +344,6 @@ WHERE " . $this->managedAccounts('u');
 
                 return [
                     'date' => OA::fmt($q->created_at, 'd M Y'),
-                    'url' => \App\Filament\Resources\AssistanceRequestResource::getUrl('view', ['record' => $q->id]),
                     'type' => OA::typeLabel($q->assistance_type),
                     'text' => mb_strimwidth((string) $q->need_description, 0, 60, '…'),
                     'status' => $label, 'tone' => $tone,

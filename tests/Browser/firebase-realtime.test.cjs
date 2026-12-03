@@ -31,8 +31,9 @@ async function boot(permission) {
   ];
   const context = {
     firebaseModules: modules,
+    CustomEvent: class { constructor(type) { this.type = type; } },
     document: {getElementById: id => nodes[id], querySelectorAll: () => []},
-    window: {Livewire: {dispatch: name => state.events.push(name)}, FilamentNotification: Toast,
+    window: {dispatchEvent: event => state.events.push(event.type), Livewire: {dispatch: name => state.events.push(name)}, FilamentNotification: Toast,
       location: {assign: destination => state.navigations.push(destination)}},
     Notification: {permission, requestPermission: async () => 'granted'},
     navigator: {serviceWorker: {register: async () => ({})}},
@@ -77,4 +78,59 @@ test('first-time permission can still be granted through Pesan before navigation
   assert.equal(prevented, true);
   assert.equal(state.registered, 1);
   assert.deepEqual(state.navigations, ['/admin/pesan']);
+});
+test('quota push refreshes quota alerts instead of showing a chat notification', async () => {
+  const state = await boot('granted');
+  state.receive({data: {account_id: '1', kind: 'quota_review'}});
+  assert.ok(state.events.includes('nd-quota-refresh'));
+  assert.equal(state.toasts.length, 0);
+});
+
+test('browser push click opens review URL and rejects foreign destinations', async () => {
+  const source = fs.readFileSync(path.join(__dirname, '../../public/firebase-messaging-sw.js'), 'utf8');
+  const opened = [];
+  let click;
+  vm.runInNewContext(source, {
+    importScripts() {}, firebase: {initializeApp() {}, messaging() {}}, URL,
+    self: {location: {origin: 'https://server.test'}, addEventListener: (_, cb) => { click = cb; }},
+    clients: {openWindow: async url => opened.push(url)},
+  });
+  async function tap(data) {
+    let finished;
+    click({notification: {data, close() {}}, stopImmediatePropagation() {}, waitUntil: promise => { finished = promise; }});
+    await finished;
+  }
+  await tap({FCM_MSG: {data: {url: 'https://server.test/admin/tinjau-batas-permintaan?user=1'}}});
+  await tap({url: 'https://foreign.test/admin/tinjau-batas-permintaan?user=1'});
+  await tap({});
+  assert.deepEqual(opened, ['https://server.test/admin/tinjau-batas-permintaan?user=1', '/admin/pesan', '/admin/pesan']);
+});
+
+test('quota widget refreshes persistent alerts and shows each toast once', async () => {
+  const source = fs.readFileSync(path.join(__dirname, '../../resources/views/admin-quota-notifications.blade.php'), 'utf8');
+  let expression = source.match(/x-data="([\s\S]*?)" x-on:nd-quota-refresh/)[1]
+    .replaceAll("@js(route('admin.quota-notifications.refresh'))", "'/admin/notifikasi-kuota/periksa'")
+    .replaceAll('@js(csrf_token())', "'test-csrf'")
+    .replaceAll('{{ auth()->id() }}', '2');
+  const seen = new Map();
+  const toasts = [];
+  let payload = {unread: 1, data: [{id: 9, title: 'Kuota', body: 'Perlu ditinjau', url: '/admin/tinjau-batas-permintaan?user=1'}]};
+  class Toast {
+    title(value) { this.heading = value; return this; }
+    body() { return this; } warning() { return this; } actions() { return this; }
+    send() { toasts.push(this.heading); }
+  }
+  class Action { label() { return this; } url() { return this; } }
+  const widget = vm.runInNewContext(`(${expression})`, {
+    window: {FilamentNotification: Toast, FilamentNotificationAction: Action},
+    sessionStorage: {getItem: key => seen.get(key), setItem: (key, value) => seen.set(key, value)},
+    fetch: async () => ({ok: true, json: async () => payload}),
+  });
+  await widget.refresh();
+  await widget.refresh();
+  assert.equal(widget.count, 1);
+  assert.deepEqual(toasts, ['Kuota']);
+  payload = {unread: 0, data: []};
+  await widget.refresh();
+  assert.equal(widget.count, 0);
 });

@@ -51,15 +51,14 @@ class DonorUserVisibilityTest extends TestCase
         $this->assertSame('donor',User::findOrFail(1)->app_role);
     }
 
-    public function test_donor_profile_keeps_request_history_and_link_to_review(): void
+    public function test_donor_profile_keeps_history_without_detail_or_proof_actions(): void
     {
         $page=new ManageUsers();$page->user=1;$detail=$page->detail();
         $this->assertFalse($detail['missing']);$this->assertSame('Ohim Uji',$detail['name']);
         $this->assertSame(1,$detail['count']);
-        $this->assertStringContainsString('/admin/assistance-requests/99',$detail['requests'][0]['url']);
         Livewire::test(ManageUsers::class)->set('user',1)->assertSee('Ohim Uji')
-            ->assertSee('Akses Donatur disetujui')->assertSee('Detail Pengajuan')
-            ->assertSee('/admin/assistance-requests/99',false);
+            ->assertSee('Akses Donatur disetujui')->assertDontSee('Detail Pengajuan')
+            ->assertDontSee('/admin/assistance-requests/99',false);
     }
 
     public function test_switching_back_to_recipient_does_not_hide_or_duplicate_approved_donor(): void

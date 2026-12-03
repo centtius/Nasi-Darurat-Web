@@ -109,6 +109,22 @@ class DonorChatPushTest extends TestCase
             && !isset($r['message']['data']['body']));
         $this->assertDatabaseHas('firebase_deliveries',['user_id'=>2,'notify'=>0]);
     }
+    public function test_quota_push_targets_admin_and_links_to_owner_review(): void
+    {
+        DB::statement('CREATE TABLE assistance_requests (id INTEGER PRIMARY KEY, user_id INTEGER)');
+        DB::table('assistance_requests')->insert(['id' => 44, 'user_id' => 1]);
+        DB::table('firebase_devices')->insert(['id' => 2, 'user_id' => 2, 'target_encrypted' => Crypt::encryptString('admin-fid')]);
+        $this->fakeDelivery();
+        app(FirebaseRelay::class)->record(2, 1, 'recipient', 'quota-review:2026-12-01:44', true, true);
+        $row = DB::table('firebase_deliveries')->sole();
+        app(FirebaseRelay::class)->deliver($row->id);
+        $this->assertNull(DB::table('firebase_deliveries')->value('last_error'));
+        Http::assertSent(fn ($r) => str_contains($r->url(), 'fcm.googleapis.com')
+            && $r['message']['data']['kind'] === 'quota_review'
+            && $r['message']['data']['account_id'] === '2'
+            && str_contains($r['message']['data']['url'], 'tinjau-batas-permintaan?user=1')
+            && $r['message']['fid'] === 'admin-fid');
+    }
     public function test_event_waits_for_device_registration_instead_of_being_lost(): void
     {
         $this->fakeDelivery(); $this->approve();

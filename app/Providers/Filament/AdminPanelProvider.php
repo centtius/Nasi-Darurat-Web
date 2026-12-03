@@ -82,6 +82,7 @@ class AdminPanelProvider extends PanelProvider
             // CSS & JS tema ada di resources/views/admin-theme.blade.php
             ->renderHook(PanelsRenderHook::HEAD_END, fn () => view('admin-theme'))
             ->renderHook(PanelsRenderHook::BODY_END, fn () => view('firebase-realtime'))
+            ->renderHook(PanelsRenderHook::BODY_END, fn () => view('admin-quota-notifications'))
 
             // Tombol Logout di dasar sidebar
             ->renderHook(PanelsRenderHook::SIDEBAR_NAV_END, fn () => $this->logoutBlock())

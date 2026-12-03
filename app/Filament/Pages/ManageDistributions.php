@@ -60,6 +60,10 @@ class ManageDistributions extends Page
             ->color('primary')
             ->extraAttributes(['style' => 'background:#00668f;color:#fff;'])
             ->url(fn () => DistributionResource::getUrl('create')),
+        Action::make('requests')
+            ->label('Daftar Permintaan Bantuan')
+            ->icon('heroicon-o-clipboard-document-list')
+            ->url(fn () => \App\Filament\Resources\AssistanceRequestResource::getUrl('index')),
         Action::make('export')
             ->label('Ekspor Data Penyaluran')
             ->icon('heroicon-o-arrow-down-tray')
@@ -134,7 +138,7 @@ class ManageDistributions extends Page
         $page = min(max(1, $this->pageNo), $last);
 
         $rows = DB::select(
-            'SELECT d.id, d.status, d.assistance_amount, d.shipping_fee, d.transfer_fee, d.operator_proof_path,
+            'SELECT d.id, d.request_id, d.status, d.assistance_amount, d.shipping_fee, d.transfer_fee, d.operator_proof_path,
                     d.disbursed_at, d.completed_at, d.stopped_at, d.created_at,
                     ' . self::STATE . " AS state,
                     COALESCE(NULLIF(r.recipient_name, ''), p.full_name, 'Tanpa nama') AS name,

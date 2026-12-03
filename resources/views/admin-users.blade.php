@@ -275,16 +275,16 @@
             <p>Catatan permohonan logistik dan bantuan darurat terkini{{ $d['count'] > count($d['requests']) ? ' (menampilkan ' . count($d['requests']) . ' dari ' . $d['count'] . ')' : '' }}.</p>
             <div class="us-wrap">
                 <table class="us-table">
-                    <thead><tr><th>Tanggal</th><th>Jenis Bantuan</th><th style="text-align:right">Status</th><th>Aksi</th></tr></thead>
+                    <thead><tr><th>Tanggal</th><th>Jenis Bantuan</th><th style="text-align:right">Status</th></tr></thead>
                     <tbody>
                     @forelse ($d['requests'] as $q)
                         <tr>
                             <td style="white-space:nowrap">{{ $q['date'] }}</td>
                             <td>{{ $q['type'] }}@if ($q['text']) <span style="color:#666"> — {{ $q['text'] }}</span>@endif</td>
-                            <td style="text-align:right"><span class="us-tag t-{{ $q['tone'] }}">{{ $q['status'] }}</span></td><td><a class="us-eye" href="{{ $q['url'] }}">Detail Pengajuan</a></td>
+                            <td style="text-align:right"><span class="us-tag t-{{ $q['tone'] }}">{{ $q['status'] }}</span></td>
                         </tr>
                     @empty
-                        <tr><td colspan="4" class="us-empty">Belum ada permintaan bantuan.</td></tr>
+                        <tr><td colspan="3" class="us-empty">Belum ada permintaan bantuan.</td></tr>
                     @endforelse
                     </tbody>
                 </table>

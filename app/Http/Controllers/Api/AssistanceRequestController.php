@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\AssistanceRequest;
+use App\Support\QuotaReviewAlerts;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -64,26 +65,33 @@ class AssistanceRequestController extends Controller
             'requested_provider.required_if' => 'Penyedia pengiriman wajib diisi untuk pengiriman eksternal.',
         ]);
 
-        $assistance = AssistanceRequest::forceCreate([
-            'user_id' => $request->user()->id,
-            'assistance_type' => $data['assistance_type'],
-            'aid_category' => $data['aid_category'] ?? null,
-            'need_description' => $data['need_description'],
-            'reason' => $data['reason'],
-            'recipient_name' => $data['recipient_name'],
-            'contact_phone' => $data['contact_phone'],
-            'fulfillment_method' => $data['fulfillment_method'],
-            'requested_provider' => $data['fulfillment_method'] === 'external_delivery' ? $data['requested_provider'] : null,
-            'requested_amount' => $isMoney ? $data['requested_amount'] : null,
-            'recipient_payment_channel' => $isMoney ? $data['recipient_payment_channel'] : null,
-            'recipient_payment_provider' => $isMoney ? $data['recipient_payment_provider'] : null,
-            'recipient_account_number' => $isMoney ? $data['recipient_account_number'] : null,
-            'recipient_account_name' => $isMoney ? $data['recipient_account_name'] : null,
-            'delivery_address' => $isMoney ? null : $data['delivery_address'],
-            'latitude' => $isMoney ? null : ($data['latitude'] ?? null),
-            'longitude' => $isMoney ? null : ($data['longitude'] ?? null),
-            'status' => 'pending',
-        ]);
+        $assistance = DB::transaction(function () use ($request, $data, $isMoney) {
+            DB::table('users')->where('id', $request->user()->id)->lockForUpdate()->firstOrFail();
+            $assistance = AssistanceRequest::forceCreate([
+                'user_id' => $request->user()->id,
+                'assistance_type' => $data['assistance_type'],
+                'aid_category' => $data['aid_category'] ?? null,
+                'need_description' => $data['need_description'],
+                'reason' => $data['reason'],
+                'recipient_name' => $data['recipient_name'],
+                'contact_phone' => $data['contact_phone'],
+                'fulfillment_method' => $data['fulfillment_method'],
+                'requested_provider' => $data['fulfillment_method'] === 'external_delivery' ? $data['requested_provider'] : null,
+                'requested_amount' => $isMoney ? $data['requested_amount'] : null,
+                'recipient_payment_channel' => $isMoney ? $data['recipient_payment_channel'] : null,
+                'recipient_payment_provider' => $isMoney ? $data['recipient_payment_provider'] : null,
+                'recipient_account_number' => $isMoney ? $data['recipient_account_number'] : null,
+                'recipient_account_name' => $isMoney ? $data['recipient_account_name'] : null,
+                'delivery_address' => $isMoney ? null : $data['delivery_address'],
+                'latitude' => $isMoney ? null : ($data['latitude'] ?? null),
+                'longitude' => $isMoney ? null : ($data['longitude'] ?? null),
+                'status' => 'pending',
+            ]);
+
+            app(QuotaReviewAlerts::class)->syncForUser((int) $assistance->user_id);
+
+            return $assistance;
+        });
 
         return response()->json($assistance->refresh(), 201);
     }

@@ -1,0 +1,163 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Filament\Pages\ManageDistributions;
+use App\Filament\Resources\AssistanceRequestResource;
+use App\Models\AssistanceRequest;
+use App\Models\User;
+use App\Services\AssistanceReviewService;
+use App\Support\OperationalAlerts;
+use App\Support\QuotaReviewAlerts;
+use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
+
+class QuotaNotificationTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // A separate in-memory connection: never migrate or write the team database.
+        config(['database.default' => 'quota_review_test',
+            'database.connections.quota_review_test' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => ''],
+            'firebase.enabled' => false]);
+        foreach ([
+            'CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT, staff_role TEXT, app_role TEXT, account_status TEXT, deleted_at TEXT)',
+            'CREATE TABLE profiles (user_id INTEGER, full_name TEXT, phone TEXT)',
+            'CREATE TABLE identity_documents (user_id INTEGER, nik TEXT)',
+            'CREATE TABLE assistance_policy (id INTEGER PRIMARY KEY, monthly_request_limit INTEGER, max_request_cost REAL)',
+            'CREATE TABLE assistance_requests (id INTEGER PRIMARY KEY, user_id INTEGER, assistance_type TEXT, need_description TEXT, reason TEXT, delivery_address TEXT, requested_amount REAL, status TEXT, quota_month TEXT, cancelled_at TEXT, deleted_at TEXT, created_at TEXT, updated_at TEXT)',
+            'CREATE TABLE assistance_reviews (id INTEGER PRIMARY KEY, request_id INTEGER, review_type TEXT, decision TEXT, exception_month TEXT, is_current INTEGER, approved_budget REAL, reviewed_by INTEGER, review_note TEXT, reviewed_at TEXT, created_at TEXT, updated_at TEXT)',
+            'CREATE TABLE notifications (id INTEGER PRIMARY KEY, user_id INTEGER, type TEXT, title TEXT, body TEXT, data TEXT, read_at TEXT, created_at TEXT, updated_at TEXT)',
+        ] as $sql) {
+            DB::statement($sql);
+        }
+        DB::table('users')->insert([
+            ['id' => 1, 'email' => 'recipient@example.test', 'staff_role' => null, 'app_role' => 'recipient', 'account_status' => 'active'],
+            ['id' => 2, 'email' => 'admin@example.test', 'staff_role' => 'super_admin', 'app_role' => 'recipient', 'account_status' => 'active'],
+        ]);
+        DB::table('assistance_policy')->insert(['id' => 1, 'monthly_request_limit' => 3, 'max_request_cost' => 30000]);
+        $month = now('Asia/Jakarta')->startOfMonth()->toDateString();
+        for ($id = 1; $id <= 4; $id++) {
+            DB::table('assistance_requests')->insert(['id' => $id, 'user_id' => 1, 'assistance_type' => 'money',
+                'need_description' => 'Obat mendesak', 'reason' => 'Memerlukan obat hari ini', 'requested_amount' => 15000,
+                'status' => $id <= 3 ? 'completed' : 'pending', 'quota_month' => $id <= 3 ? $month : null,
+                'created_at' => now()->toDateTimeString(), 'updated_at' => now()->toDateTimeString()]);
+        }
+        DB::statement('CREATE TABLE firebase_deliveries (id TEXT PRIMARY KEY, user_id INTEGER, event_key TEXT, channel TEXT, notify INTEGER, attempts INTEGER, created_at TEXT, updated_at TEXT, UNIQUE(user_id,event_key))');
+        DB::statement('CREATE TABLE admin_notification_preferences (user_id INTEGER, assistance_request INTEGER)');
+        foreach (['aid_category', 'recipient_name', 'contact_phone', 'fulfillment_method', 'requested_provider', 'recipient_payment_channel', 'recipient_payment_provider', 'recipient_account_number', 'recipient_account_name', 'latitude', 'longitude'] as $column) {
+            DB::statement('ALTER TABLE assistance_requests ADD COLUMN '.$column.' TEXT');
+        }
+        config(['firebase.enabled' => true, 'firebase.deliver_immediately' => false]);
+        $this->actingAs(User::findOrFail(2));
+    }
+
+    public function test_extra_request_alert_is_deduplicated_persistent_and_links_to_owner_review(): void
+    {
+        $alerts = app(QuotaReviewAlerts::class);
+        $alerts->syncForUser(1);
+        $alerts->syncForUser(1);
+        $this->assertDatabaseCount('notifications', 1);
+        $this->assertDatabaseCount('firebase_deliveries', 1);
+        $this->assertDatabaseHas('firebase_deliveries', ['user_id' => 2, 'notify' => 1]);
+        $items = $alerts->forAdmin(User::findOrFail(2));
+        $this->assertCount(1, $items);
+        $this->assertSame(4, $items[0]['request_id']);
+        $this->assertStringContainsString('user=1', $items[0]['url']);
+        $this->postJson('/admin/notifikasi-kuota/periksa')->assertOk()->assertJsonPath('unread', 1);
+        $this->postJson('/admin/notifikasi-kuota/'.$items[0]['id'].'/baca')->assertOk();
+        $this->assertEmpty($alerts->forAdmin(User::findOrFail(2)));
+        $this->assertSame('pending', AssistanceRequest::findOrFail(4)->status);
+        $this->assertDatabaseCount('assistance_reviews', 0);
+    }
+
+    public function test_actual_api_submission_after_three_used_slots_creates_admin_alert(): void
+    {
+        DB::table('assistance_requests')->where('id', 4)->delete();
+        Sanctum::actingAs(User::findOrFail(1));
+        $id = $this->postJson('/api/assistance-requests', [
+            'assistance_type' => 'money', 'need_description' => 'Obat darurat', 'reason' => 'Membutuhkan obat',
+            'recipient_name' => 'Penerima Uji', 'contact_phone' => '08123456789', 'fulfillment_method' => 'transfer',
+            'requested_amount' => 15000, 'recipient_payment_channel' => 'bank_transfer', 'recipient_payment_provider' => 'BNI',
+            'recipient_account_number' => '1234567890', 'recipient_account_name' => 'Penerima Uji',
+        ])->assertCreated()->assertJsonPath('status', 'pending')->json('id');
+        $this->assertDatabaseCount('notifications', 1);
+        $data = json_decode(DB::table('notifications')->value('data'), true);
+        $this->assertSame((int) $id, $data['request_id']);
+    }
+
+    public function test_third_normal_approval_alerts_for_an_already_waiting_extra_request(): void
+    {
+        DB::table('assistance_requests')->where('id', 3)->update(['quota_month' => null, 'status' => 'pending']);
+        app(AssistanceReviewService::class)->review(AssistanceRequest::findOrFail(3), User::findOrFail(2), 'normal', 'approved', 15000, null);
+        $this->assertCount(1, app(QuotaReviewAlerts::class)->forAdmin(User::findOrFail(2)));
+        $data = json_decode(DB::table('notifications')->where('type', QuotaReviewAlerts::TYPE)->value('data'), true);
+        $this->assertSame(4, $data['request_id']);
+    }
+
+    public function test_below_limit_and_cancelled_requests_do_not_raise_alerts(): void
+    {
+        DB::table('assistance_requests')->where('id', 3)->delete();
+        app(QuotaReviewAlerts::class)->syncForUser(1);
+        $this->assertDatabaseCount('notifications', 0);
+        DB::table('assistance_policy')->update(['monthly_request_limit' => 2]);
+        DB::table('assistance_requests')->where('id', 4)->update(['status' => 'cancelled', 'cancelled_at' => now()]);
+        app(QuotaReviewAlerts::class)->syncForUser(1);
+        $this->assertDatabaseCount('notifications', 0);
+    }
+
+    public function test_preference_is_respected_and_alerts_disappear_when_request_is_resolved(): void
+    {
+        DB::table('admin_notification_preferences')->insert(['user_id' => 2, 'assistance_request' => 0]);
+        $alerts = app(QuotaReviewAlerts::class);
+        $alerts->syncForUser(1);
+        $this->assertDatabaseCount('notifications', 0);
+        DB::table('admin_notification_preferences')->update(['assistance_request' => 1]);
+        $alerts->syncForUser(1);
+        $this->assertCount(1, $alerts->forAdmin(User::findOrFail(2)));
+        DB::table('assistance_requests')->where('id', 4)->update(['status' => 'rejected']);
+        $this->assertEmpty($alerts->forAdmin(User::findOrFail(2)));
+    }
+
+    public function test_user_cannot_read_admin_notifications_and_other_admin_cannot_mark_them_read(): void
+    {
+        app(QuotaReviewAlerts::class)->syncForUser(1);
+        $id = DB::table('notifications')->value('id');
+        $this->actingAs(User::findOrFail(1));
+        $this->postJson('/admin/notifikasi-kuota/periksa')->assertForbidden();
+        $this->postJson('/admin/notifikasi-kuota/'.$id.'/baca')->assertForbidden();
+        DB::table('users')->insert(['id' => 3, 'email' => 'other-admin@example.test', 'staff_role' => 'super_admin', 'app_role' => 'recipient', 'account_status' => 'active']);
+        $this->actingAs(User::findOrFail(3));
+        $this->postJson('/admin/notifikasi-kuota/'.$id.'/baca')->assertOk();
+        $this->assertNull(DB::table('notifications')->where('id', $id)->value('read_at'));
+    }
+
+    public function test_old_month_alert_is_not_shown_after_month_rollover(): void
+    {
+        $alerts = app(QuotaReviewAlerts::class);
+        $alerts->syncForUser(1);
+        $this->assertCount(1, $alerts->forAdmin(User::findOrFail(2)));
+        Carbon::setTestNow(OperationalAlerts::now()->addMonthNoOverflow());
+        try {
+            $alerts->syncForUser(1);
+            $this->assertEmpty($alerts->forAdmin(User::findOrFail(2)));
+            $this->assertDatabaseCount('notifications', 1);
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    public function test_custom_limit_and_distribution_request_entry(): void
+    {
+        DB::table('assistance_policy')->update(['monthly_request_limit' => 2]);
+        DB::table('assistance_requests')->where('id', 3)->delete();
+        app(QuotaReviewAlerts::class)->syncForUser(1);
+        $this->assertStringContainsString('2 bantuan', DB::table('notifications')->value('body'));
+        $method = new \ReflectionMethod(ManageDistributions::class, 'getHeaderActions');
+        $action = collect($method->invoke(new ManageDistributions))->first(fn ($a) => $a->getName() === 'requests');
+        $this->assertSame(AssistanceRequestResource::getUrl('index'), $action->getUrl());
+    }
+}

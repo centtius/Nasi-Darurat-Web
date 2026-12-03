@@ -35,6 +35,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
         ->middleware(['guest', 'throttle:5,1'])->name('login.submit');
 
     Route::middleware(['auth', 'active', 'staff.role:super_admin'])->group(function () {
+        Route::post('notifikasi-kuota/periksa', [\App\Http\Controllers\Web\QuotaNotificationController::class, 'refresh'])->middleware('throttle:20,1')->name('quota-notifications.refresh');
+        Route::post('notifikasi-kuota/{notification}/baca', [\App\Http\Controllers\Web\QuotaNotificationController::class, 'read'])->whereNumber('notification')->name('quota-notifications.read');
         Route::get('penyaluran/{distribution}/bukti-penyaluran', \App\Http\Controllers\Web\DistributionProofController::class)->name('distribution-proof');
         Route::controller(\App\Http\Controllers\Web\ReceiptReviewController::class)->name('receipts.')->group(function () {
             Route::get('penyaluran/{distribution}/bukti', 'show')->name('show');

@@ -49,6 +49,7 @@ try {
     });
     onMessage(messaging,payload=>{
       if(payload.data?.account_id!==owner)return;
+      if(payload.data?.kind==='quota_review'){window.dispatchEvent(new CustomEvent('nd-quota-refresh'));return;}
       unread().catch(()=>{});window.Livewire?.dispatch('chat-updated');
       status.textContent='Ada pesan baru.';
       if(window.FilamentNotification)new window.FilamentNotification().title('Pesan baru').body('Ada pesan baru di Nasi Darurat. Buka menu Pesan untuk membacanya.').success().send();
