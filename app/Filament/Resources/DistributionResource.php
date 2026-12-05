@@ -32,8 +32,10 @@ class DistributionResource extends Resource
 
     public static function eligibleRequests(): Builder
     {
-        return AssistanceRequest::active()->where('status', 'approved')->whereNull('cancelled_at')
-            ->whereHas('currentReview', fn (Builder $q) => $q->where('decision', 'approved')->where('approved_budget', '>', 0))
+        return AssistanceRequest::active()->whereNull('cancelled_at')
+            ->where(fn (Builder $q) => $q->where(fn (Builder $q) => $q->where('status', 'pending')->whereDoesntHave('currentReview'))
+                ->orWhere(fn (Builder $q) => $q->where('status', 'approved')
+                    ->whereHas('currentReview', fn (Builder $q) => $q->where('decision', 'approved')->where('approved_budget', '>', 0))))
             ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('distributions')->whereColumn('distributions.request_id', 'assistance_requests.id'));
     }
 
@@ -56,17 +58,17 @@ class DistributionResource extends Resource
 
         return $form->schema([
             Forms\Components\Section::make('Pengajuan bantuan')->schema([
-                Forms\Components\Select::make('request_id')->label('Pengajuan yang disetujui')
+                Forms\Components\Select::make('request_id')->label('Permintaan bantuan')
                     ->required()->searchable()->live()->disabledOn('edit')
                     ->options(fn () => static::eligibleRequests()->latest('created_at')->limit(30)->get()->mapWithKeys(fn ($r) => [$r->id => static::requestLabel($r)])->all())
                     ->getSearchResultsUsing(fn (string $search) => static::eligibleRequests()->where(function ($q) use ($search) {
                         $q->where('recipient_name', 'like', '%'.$search.'%')->orWhere('need_description', 'like', '%'.$search.'%');
                     })->limit(30)->get()->mapWithKeys(fn ($r) => [$r->id => static::requestLabel($r)])->all())
                     ->getOptionLabelUsing(fn ($value) => ($r = AssistanceRequest::find($value)) ? static::requestLabel($r) : null)
-                    ->helperText('Hanya pengajuan yang sudah disetujui dan belum memiliki penyaluran. Setelah dibuat, pengajuan mulai diproses.')
+                    ->helperText('Permintaan langsung dapat diatur tanpa persetujuan terpisah. Pengajuan di atas kuota tetap melalui tinjauan batas permintaan.')
                     ->afterStateUpdated(function ($state, Forms\Set $set) {
                         $request = AssistanceRequest::with('currentReview')->find($state);
-                        $set('assistance_amount', $request?->currentReview?->approved_budget);
+                        $set('assistance_amount', $request?->currentReview?->approved_budget ?? ($request?->assistance_type === 'money' ? $request->requested_amount : null));
                         $set('shipping_fee', 0);
                         $set('transfer_fee', 0);
                     })->columnSpanFull(),
@@ -76,14 +78,17 @@ class DistributionResource extends Resource
                     ->content(fn (Forms\Get $get) => $selected($get)?->delivery_address ?: 'Sesuai rekening tujuan pengajuan untuk bantuan transfer.'),
                 Forms\Components\Placeholder::make('method')->label('Metode penyaluran')
                     ->content(fn (Forms\Get $get) => static::methodLabel($selected($get)?->fulfillment_method)),
-                Forms\Components\Placeholder::make('review')->label('Persetujuan')
-                    ->content(fn (Forms\Get $get) => $selected($get)?->currentReview?->decision === 'approved' ? 'Disetujui; mengikuti persetujuan pengajuan.' : 'Belum ada pengajuan dipilih.'),
+                Forms\Components\Placeholder::make('review')->label('Alur permintaan')
+                    ->content(fn (Forms\Get $get) => $selected($get)?->currentReview?->decision === 'approved' ? 'Alokasi tercatat; siap diatur penyalurannya.' : ($selected($get) ? 'Permintaan masuk langsung; atur penyaluran tanpa ACC terpisah.' : 'Belum ada permintaan dipilih.')),
             ])->columns(2),
             Forms\Components\Section::make('Rincian penyaluran')->schema([
                 Forms\Components\Placeholder::make('officer')->label('Petugas penyaluran')
                     ->content(fn (?Distribution $record) => $record ? (User::find($record->operator_id)?->email ?? 'Petugas tercatat') : (auth()->user()?->email ?? 'Akun yang sedang login')),
                 Forms\Components\TextInput::make('assistance_amount')->label('Nominal bantuan')->prefix('Rp')
-                    ->disabled()->dehydrated(false)->helperText('Otomatis mengikuti anggaran yang disetujui.'),
+                    ->numeric()->minValue(0.01)->required()
+                    ->disabled(fn (Forms\Get $get, ?Distribution $record) => $record !== null || $selected($get)?->currentReview !== null)
+                    ->dehydrated(fn (Forms\Get $get, ?Distribution $record) => $record === null && $selected($get)?->currentReview === null)
+                    ->helperText('Isi alokasi bantuan sesuai kebutuhan dan batas biaya pada Pengaturan. Alokasi yang sudah tercatat tidak dapat ditimpa.'),
                 Forms\Components\TextInput::make('shipping_fee')->label('Biaya pengiriman')->prefix('Rp')->numeric()->minValue(0)->default(0)
                     ->disabled(fn (Forms\Get $get, ?Distribution $record) => $selected($get)?->fulfillment_method !== 'ranger' || ($record && $record->status !== 'preparing'))
                     ->helperText('Pengiriman eksternal: ongkir diisi otomatis setelah pemesanan Biteship.'),

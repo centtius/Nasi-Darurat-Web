@@ -4,15 +4,10 @@ namespace App\Filament\Resources\AssistanceRequestResource\Pages;
 
 use App\Filament\Pages\ReviewQuotaLimit;
 use App\Filament\Resources\AssistanceRequestResource;
-use App\Models\AssistanceRequest;
+use App\Filament\Resources\DistributionResource;
 use App\Services\AssistanceQuota;
-use App\Services\AssistanceReviewService;
 use App\Support\OperationalAlerts;
 use Filament\Actions\Action;
-use Filament\Forms\Components\Select;
-use Filament\Forms\Components\Textarea;
-use Filament\Forms\Components\TextInput;
-use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Support\Enums\MaxWidth;
 use Filament\Support\Facades\FilamentView;
@@ -53,45 +48,11 @@ class ViewAssistanceRequest extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
-            Action::make('review')
-                ->label('Tinjau Pengajuan')
-                ->icon('heroicon-o-check-circle')
-                ->color('primary')
-                ->visible(fn (): bool => $this->canReviewNormally())
-                ->form([
-                    Select::make('decision')
-                        ->label('Keputusan')
-                        ->options(['approved' => 'Setujui', 'rejected' => 'Tolak'])
-                        ->live()
-                        ->required(),
-                    TextInput::make('approved_budget')
-                        ->label('Anggaran disetujui (Rp)')
-                        ->numeric()
-                        ->minValue(1)
-                        ->visible(fn ($get): bool => $get('decision') === 'approved')
-                        ->required(fn ($get): bool => $get('decision') === 'approved'),
-                    Textarea::make('review_note')
-                        ->label('Catatan')
-                        ->maxLength(2000)
-                        ->visible(fn ($get): bool => $get('decision') === 'rejected')
-                        ->required(fn ($get): bool => $get('decision') === 'rejected'),
-                ])
-                ->action(function (array $data): void {
-                    /** @var AssistanceRequest $record */
-                    $record = $this->getRecord();
-
-                    app(AssistanceReviewService::class)->review(
-                        $record,
-                        auth()->user(),
-                        'normal',
-                        $data['decision'],
-                        isset($data['approved_budget']) ? (float) $data['approved_budget'] : null,
-                        $data['review_note'] ?? null,
-                    );
-
-                    $this->record->refresh();
-                    Notification::make()->title('Keputusan pengajuan tersimpan.')->success()->send();
-                }),
+            Action::make('manageDistribution')
+                ->label('Atur Penyaluran')
+                ->icon('heroicon-o-truck')
+                ->url(fn () => DistributionResource::getUrl('create', ['request_id' => $this->getRecord()->id]))
+                ->visible(fn (): bool => $this->canReviewNormally()),
             Action::make('quotaException')
                 ->label('Tinjau Pengecualian Kuota')
                 ->icon('heroicon-o-archive-box')
@@ -115,9 +76,9 @@ class ViewAssistanceRequest extends ViewRecord
     private function canReviewNormally(): bool
     {
         return auth()->user()?->staff_role === 'super_admin'
-            && $this->getRecord()->status === 'pending'
-            && app(AssistanceQuota::class)->reserved((int) $this->getRecord()->user_id)
-                < OperationalAlerts::monthlyLimit();
+            && DistributionResource::eligibleRequests()->whereKey($this->getRecord()->id)->exists()
+            && ($this->getRecord()->status === 'approved' || app(AssistanceQuota::class)->reserved((int) $this->getRecord()->user_id)
+                < OperationalAlerts::monthlyLimit());
     }
 
     private function needsQuotaExceptionReview(): bool

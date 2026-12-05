@@ -14,14 +14,8 @@ class QuotaReviewAlerts
 
     public function enabled(int $admin): bool
     {
-        if (! Schema::hasTable('admin_notification_preferences')) {
-            return true;
-        }
-        $value = DB::table('admin_notification_preferences')->where('user_id', $admin)->value('assistance_request');
-
-        return $value === null || (bool) $value;
+        return AdminNotificationSettings::enabled($admin, 'assistance_request');
     }
-
     public function waiting(int $user)
     {
         $month = OperationalAlerts::now()->startOfMonth()->toDateString();

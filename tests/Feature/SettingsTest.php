@@ -130,16 +130,15 @@ class SettingsTest extends TestCase
         $this->actingAs($admin);
 
         Livewire::test(Settings::class)
-            ->set('newDonorApplication', false)
-            ->set('incomingDonation', true)
+            ->assertSee('Tinjauan batas kuota')->assertSee('Pesan masuk')
+            ->assertDontSee('Pengajuan donatur baru')->assertDontSee('Donasi masuk')->assertDontSee('Penyaluran bantuan')
             ->set('assistanceRequest', false)
-            ->set('aidDistribution', true)
             ->set('incomingMessage', false)
             ->call('savePreferences');
 
         $this->assertDatabaseHas('admin_notification_preferences', [
             'user_id' => $admin->id,
-            'new_donor_application' => false,
+            'new_donor_application' => true,
             'incoming_donation' => true,
             'assistance_request' => false,
             'aid_distribution' => true,
@@ -147,7 +146,6 @@ class SettingsTest extends TestCase
         ]);
 
         Livewire::test(Settings::class)
-            ->assertSet('newDonorApplication', false)
             ->assertSet('assistanceRequest', false)
             ->assertSet('incomingMessage', false);
     }
@@ -172,6 +170,16 @@ class SettingsTest extends TestCase
         ]);
     }
 
+    public function test_profile_cancel_does_not_save_and_invalid_policy_is_rejected(): void
+    {
+        $admin = $this->admin();
+        $this->actingAs($admin);
+        Livewire::test(Settings::class)->call('startProfileEdit')->set('name', 'Tidak disimpan')
+            ->call('cancelProfileEdit')->assertSet('editingProfile', false)->assertSet('name', 'Admin Darurat');
+        Livewire::test(Settings::class)->set('monthlyRequestLimit', 0)->set('maxRequestCost', '-1')
+            ->call('saveAssistancePolicy')->assertHasErrors(['monthlyRequestLimit', 'maxRequestCost']);
+        $this->assertDatabaseHas('assistance_policy', ['id' => 1, 'monthly_request_limit' => 3, 'max_request_cost' => 30000]);
+    }
     public function test_non_super_admin_cannot_access_settings(): void
     {
         $recipient = User::query()->create(['email' => 'recipient@example.test', 'password' => 'password-lama']);

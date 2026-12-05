@@ -48,6 +48,66 @@ class DistributionFormTest extends TestCase
         Storage::fake('local');
     }
 
+    private function regularRequest(): void
+    {
+        DB::table('assistance_reviews')->delete();
+        DB::table('assistance_requests')->where('id', 1)->update(['status' => 'pending']);
+    }
+
+    public function test_regular_request_is_managed_without_a_separate_approval(): void
+    {
+        $this->regularRequest();
+        $this->assertTrue(DistributionResource::eligibleRequests()->whereKey(1)->exists());
+        $incoming = (new \App\Filament\Pages\ManageDistributions)->incomingRequests();
+        $this->assertSame(1, $incoming[0]['id']);
+        $this->assertFalse($incoming[0]['over']);
+        Livewire::test(CreateDistribution::class)->fillForm(['request_id' => 1, 'assistance_amount' => 25000])
+            ->call('create')->assertHasNoErrors();
+        $record = Distribution::sole();
+        $this->assertSame(25000.0, (float) $record->assistance_amount);
+        $this->assertDatabaseHas('assistance_requests', ['id' => 1, 'status' => 'processing']);
+        $this->assertDatabaseHas('assistance_reviews', ['request_id' => 1, 'reviewed_by' => 2, 'approved_budget' => 25000]);
+    }
+
+    public function test_pending_request_over_quota_still_requires_exception_review(): void
+    {
+        $this->regularRequest();
+        $this->exhaustQuota();
+        $incoming = (new \App\Filament\Pages\ManageDistributions)->incomingRequests();
+        $this->assertTrue($incoming[0]['over']);
+        $this->assertStringContainsString('tinjau-batas-permintaan', $incoming[0]['url']);
+        try {
+            $this->create(['assistance_amount' => 15000]);
+            $this->fail('Quota bypass was allowed.');
+        } catch (ValidationException) {
+            $this->assertDatabaseCount('distributions', 0);
+            $this->assertDatabaseCount('assistance_reviews', 0);
+            $this->assertDatabaseHas('assistance_requests', ['id' => 1, 'status' => 'pending']);
+        }
+    }
+
+    public function test_direct_allocation_respects_policy_and_requested_amount(): void
+    {
+        $this->regularRequest();
+        DB::table('assistance_requests')->where('id', 1)->update(['assistance_type' => 'money', 'requested_amount' => 15000, 'fulfillment_method' => 'transfer']);
+        foreach ([40000, 16000, 0, -1] as $amount) {
+            try {
+                $this->create(['assistance_amount' => $amount]);
+                $this->fail('Invalid allocation accepted.');
+            } catch (ValidationException) {
+                $this->assertDatabaseCount('distributions', 0);
+                $this->assertDatabaseCount('assistance_reviews', 0);
+            }
+        }
+        $this->assertSame('15000.00', $this->create(['assistance_amount' => 15000])->assistance_amount);
+    }
+
+    public function test_request_detail_offers_management_instead_of_approve_or_reject_form(): void
+    {
+        $this->regularRequest();
+        Livewire::test(\App\Filament\Resources\AssistanceRequestResource\Pages\ViewAssistanceRequest::class, ['record' => 1])
+            ->assertActionExists('manageDistribution')->assertActionDoesNotExist('review');
+    }
     private function create(array $extra = []): Distribution
     {
         return app(DistributionService::class)->create(User::findOrFail(2), ['request_id' => 1, ...$extra]);
@@ -64,7 +124,7 @@ class DistributionFormTest extends TestCase
     public function test_form_uses_approved_request_and_creates_automatic_fields(): void
     {
         Livewire::test(CreateDistribution::class)
-            ->assertSee('Pengajuan yang disetujui')->assertSee('Nominal bantuan')->assertDontSee('Review id')->assertDontSee('Operator id')
+            ->assertSee('Permintaan bantuan')->assertSee('Nominal bantuan')->assertDontSee('Review id')->assertDontSee('Operator id')
             ->fillForm(['request_id' => 1])->call('create')->assertHasNoFormErrors();
         $this->assertDatabaseHas('distributions', ['request_id' => 1, 'review_id' => 10, 'operator_id' => 2, 'assistance_amount' => 30000, 'status' => 'preparing']);
         $this->assertDatabaseHas('assistance_requests', ['id' => 1, 'status' => 'processing', 'quota_month' => now('Asia/Jakarta')->startOfMonth()->toDateString()]);

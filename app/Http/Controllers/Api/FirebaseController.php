@@ -16,6 +16,7 @@ class FirebaseController extends Controller
         return response()->json(['data' => [
             'token' => $firebase->customToken($request->user()->id),
             'uid' => 'user_'.$request->user()->id,
+            'preferences' => ['incoming_message' => $request->user()->staff_role !== 'super_admin' || \App\Support\AdminNotificationSettings::enabled($request->user()->id, 'incoming_message')],
             'config' => config('firebase.web'), 'vapid_key' => config('firebase.vapid_key'),
         ]])->header('Cache-Control', 'no-store, private');
     }

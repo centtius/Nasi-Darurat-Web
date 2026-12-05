@@ -85,6 +85,10 @@ class FirebaseGateway
         if ($devices->isEmpty()) throw new RuntimeException('firebase-device-unavailable');
         $approved = str_starts_with($delivery->event_key, 'donor-approved:');
         $staffTarget = DB::table('users')->where('id', $delivery->user_id)->whereNotNull('staff_role')->exists();
+        if ($staffTarget && str_starts_with($delivery->event_key, 'support:') &&
+            ! \App\Support\AdminNotificationSettings::enabled((int) $delivery->user_id, 'incoming_message')) return;
+        if ($staffTarget && str_starts_with($delivery->event_key, 'request-chat:') &&
+            ! \App\Support\AdminNotificationSettings::enabled((int) $delivery->user_id, 'incoming_message')) return;
         $title = $approved ? 'Akses Donatur Aktif! 🎉' : ($staffTarget ? 'Pesan baru dari pengguna Nasi Darurat' : 'Pesan baru dari Admin Nasi Darurat');
         $body = $approved
             ? 'Pengajuanmu sudah disetujui. Kamu sekarang dapat menggunakan fitur Donatur.'

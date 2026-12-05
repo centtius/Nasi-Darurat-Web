@@ -87,9 +87,19 @@ class ManageDistributions extends Page
             's' => $this->stats(),
             'l' => $this->listing(),
             'methods' => $this->methods(),
+            'incoming' => $this->incomingRequests(),
         ];
     }
 
+    public function incomingRequests(): array
+    {
+        return DistributionResource::eligibleRequests()->with('currentReview')->orderBy('created_at')->limit(20)->get()
+            ->map(function ($request) {
+                $over = $request->status === 'pending' && app(\App\Services\AssistanceQuota::class)->reserved((int) $request->user_id) >= \App\Support\OperationalAlerts::monthlyLimit();
+                return ['id' => $request->id, 'name' => $request->recipient_name, 'need' => $request->need_description,
+                    'over' => $over, 'url' => $over ? \App\Filament\Pages\ReviewQuotaLimit::getUrl(['user' => $request->user_id]) : DistributionResource::getUrl('create', ['request_id' => $request->id])];
+            })->all();
+    }
     // ------------------------------------------------------------------ data
 
     private function stats(): object

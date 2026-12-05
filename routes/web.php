@@ -53,7 +53,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('firebase/session', [\App\Http\Controllers\Api\FirebaseController::class, 'session']);
         Route::post('firebase/device', [\App\Http\Controllers\Api\FirebaseController::class, 'device']);
         Route::get('firebase/inbox', function (Request $request, \App\Support\SupportInbox $inbox) {
-            return ['unread' => $inbox->threads($request->user())->sum('unread')];
+            return ['unread' => $inbox->threads($request->user())->sum('unread'), 'preferences' => ['incoming_message' => \App\Support\AdminNotificationSettings::enabled($request->user()->id, 'incoming_message')]];
         });
         // Bookmarks for the former separate inbox open the single Pesan page.
         Route::get('pesan-aplikasi', function (Request $request) {

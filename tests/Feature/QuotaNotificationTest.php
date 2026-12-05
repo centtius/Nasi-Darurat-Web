@@ -6,7 +6,9 @@ use App\Filament\Pages\ManageDistributions;
 use App\Filament\Resources\AssistanceRequestResource;
 use App\Models\AssistanceRequest;
 use App\Models\User;
+use App\Services\AssistanceQuota;
 use App\Services\AssistanceReviewService;
+use App\Services\DistributionService;
 use App\Support\OperationalAlerts;
 use App\Support\QuotaReviewAlerts;
 use Carbon\Carbon;
@@ -148,6 +150,29 @@ class QuotaNotificationTest extends TestCase
         } finally {
             Carbon::setTestNow();
         }
+    }
+
+    public function test_regular_api_request_can_go_straight_to_distribution_without_review_action(): void
+    {
+        DB::table('assistance_requests')->delete();
+        DB::statement('ALTER TABLE assistance_requests ADD COLUMN processing_started_at TEXT');
+        DB::statement('CREATE TABLE distributions (id INTEGER PRIMARY KEY,request_id INTEGER UNIQUE,review_id INTEGER,operator_id INTEGER,assistance_amount REAL,shipping_fee REAL,transfer_fee REAL,status TEXT,created_at TEXT,updated_at TEXT)');
+        Sanctum::actingAs(User::findOrFail(1));
+        $id = $this->postJson('/api/assistance-requests', [
+            'assistance_type' => 'money', 'need_description' => 'Makan hari ini', 'reason' => 'Kebutuhan makan',
+            'recipient_name' => 'Penerima Uji', 'contact_phone' => '08123456789', 'fulfillment_method' => 'transfer',
+            'requested_amount' => 15000, 'recipient_payment_channel' => 'bank_transfer', 'recipient_payment_provider' => 'BNI',
+            'recipient_account_number' => '1234567890', 'recipient_account_name' => 'Penerima Uji',
+        ])->assertCreated()->json('id');
+        $this->assertDatabaseCount('assistance_reviews', 0);
+        $this->actingAs(User::findOrFail(2));
+        $this->assertSame((int) $id, (new ManageDistributions)->incomingRequests()[0]['id']);
+        $distribution = app(DistributionService::class)->create(User::findOrFail(2), ['request_id' => $id, 'assistance_amount' => 15000]);
+        $this->assertSame('preparing', $distribution->status);
+        $this->assertDatabaseHas('assistance_requests', ['id' => $id, 'status' => 'processing']);
+        $this->assertDatabaseCount('assistance_reviews', 1);
+        $this->assertSame(1, app(AssistanceQuota::class)->used(1));
+        $this->assertDatabaseMissing('notifications', ['type' => 'assistance.review']);
     }
 
     public function test_custom_limit_and_distribution_request_entry(): void

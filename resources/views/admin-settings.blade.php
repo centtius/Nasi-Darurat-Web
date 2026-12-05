@@ -123,10 +123,7 @@
                     @unless($preferencesReady)<div class="nds-migration">Penyimpanan persisten belum aktif. Jalankan migration yang disertakan setelah meninjau perubahan database.</div>@endunless
                     <div class="nds-pref-list">
                         @foreach([
-                            ['newDonorApplication','Pengajuan donatur baru','Pendaftaran donatur yang menunggu pemeriksaan.'],
-                            ['incomingDonation','Donasi masuk','Donasi baru yang tercatat di sistem.'],
-                            ['assistanceRequest','Permintaan bantuan','Pengajuan bantuan baru dari penerima.'],
-                            ['aidDistribution','Penyaluran bantuan','Perubahan penting pada proses penyaluran.'],
+                            ['assistanceRequest','Tinjauan batas kuota','Notifikasi pengajuan tambahan setelah kuota bulanan habis.'],
                             ['incomingMessage','Pesan masuk','Pesan baru dari pengguna Nasi Darurat.'],
                         ] as [$property,$label,$description])
                             <div class="nds-pref"><div><strong>{{ $label }}</strong><span>{{ $description }}</span></div><button type="button" class="nds-switch" role="switch" aria-label="{{ $label }}" aria-checked="{{ $this->{$property} ? 'true' : 'false' }}" wire:click="$toggle('{{ $property }}')"></button></div>
@@ -160,7 +157,7 @@
                     <div class="nds-head">
                         <div class="nds-title">
                             <span class="nds-title-icon yellow"><x-filament::icon icon="heroicon-o-adjustments-horizontal" /></span>
-                            <div><h2 id="assistance-policy-title">Aturan Kuota Bantuan</h2><p class="nds-sub">Batas berlaku untuk pengajuan baru dari APK dan pemeriksaan admin.</p></div>
+                            <div><h2 id="assistance-policy-title">Aturan Kuota Bantuan</h2><p class="nds-sub">Permintaan reguler langsung dapat dikelola. Pengajuan di atas kuota memerlukan tinjauan khusus.</p></div>
                         </div>
                     </div>
                     <form wire:submit="saveAssistancePolicy">

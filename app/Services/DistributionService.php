@@ -27,12 +27,35 @@ class DistributionService
             DB::table('users')->where('id', $owner)->lockForUpdate()->firstOrFail();
             $request = AssistanceRequest::active()->lockForUpdate()->findOrFail($data['request_id']);
             $review = $request->currentReview()->lockForUpdate()->first();
-            if ($request->status !== 'approved' || $request->cancelled_at || ! $review ||
-                $review->decision !== 'approved' || (float) $review->approved_budget <= 0) {
-                throw ValidationException::withMessages(['request_id' => 'Pilih pengajuan yang masih disetujui dan memiliki anggaran persetujuan.']);
+            if ($request->cancelled_at || ! in_array($request->status, ['pending', 'approved'], true) ||
+                ($review && $review->decision !== 'approved')) {
+                throw ValidationException::withMessages(['request_id' => 'Permintaan ini tidak dapat dibuatkan penyaluran.']);
             }
             if (Distribution::where('request_id', $request->id)->exists()) {
                 throw ValidationException::withMessages(['request_id' => 'Penyaluran untuk pengajuan ini sudah dibuat.']);
+            }
+            if (! $review) {
+                $quota = app(AssistanceQuota::class);
+                $policy = DB::table('assistance_policy')->where('id', 1)->first();
+                $limit = (int) ($policy?->monthly_request_limit ?: 3);
+                if ($quota->reserved((int) $request->user_id) >= $limit) {
+                    throw ValidationException::withMessages(['request_id' => 'Kuota bulanan habis. Buka Tinjau Batas Permintaan untuk pengajuan tambahan.']);
+                }
+                $max = (float) ($policy?->max_request_cost ?: 30000);
+                $values = validator($data, ['assistance_amount' => 'required|numeric|min:0.01|max:'.$max])->validate();
+                if ($request->assistance_type === 'money' && (float) $values['assistance_amount'] > (float) $request->requested_amount) {
+                    throw ValidationException::withMessages(['assistance_amount' => 'Nominal penyaluran tidak boleh melebihi nominal yang diminta.']);
+                }
+                // Audit the real admin's allocation action; there is no separate approval step.
+                $review = $request->reviews()->create([
+                    'review_type' => 'normal', 'decision' => 'approved', 'is_current' => true,
+                    'approved_budget' => $values['assistance_amount'], 'reviewed_by' => $actor->id,
+                    'reviewed_at' => now(),
+                ]);
+                $request->forceFill(['status' => 'approved'])->save();
+            }
+            if ((float) $review->approved_budget <= 0) {
+                throw ValidationException::withMessages(['assistance_amount' => 'Nominal penyaluran harus lebih dari nol.']);
             }
             $this->startProcessing($request, $review);
             $fees = $this->fees($request, $data);
@@ -41,6 +64,7 @@ class DistributionService
                 'assistance_amount' => $review->approved_budget, ...$fees, 'status' => 'preparing',
             ]);
 
+            app(\App\Support\QuotaReviewAlerts::class)->syncForUser((int) $request->user_id);
             return $distribution;
         });
     }

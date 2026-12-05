@@ -125,6 +125,29 @@ class DonorChatPushTest extends TestCase
             && str_contains($r['message']['data']['url'], 'tinjau-batas-permintaan?user=1')
             && $r['message']['fid'] === 'admin-fid');
     }
+    public function test_chat_preference_mutes_admin_push_but_preserves_realtime_and_recipient_notifications(): void
+    {
+        DB::statement('CREATE TABLE admin_notification_preferences (user_id INTEGER, incoming_message INTEGER)');
+        DB::table('admin_notification_preferences')->insert(['user_id' => 2, 'incoming_message' => 0]);
+        app(FirebaseRelay::class)->record(1, 1, 'recipient', 'support:98');
+        $this->assertDatabaseHas('firebase_deliveries', ['user_id' => 2, 'event_key' => 'support:98', 'notify' => 0]);
+        $this->assertDatabaseHas('firebase_deliveries', ['user_id' => 3, 'event_key' => 'support:98', 'notify' => 1]);
+        app(FirebaseRelay::class)->record(1, 2, 'recipient', 'support:99');
+        $this->assertDatabaseHas('firebase_deliveries', ['user_id' => 1, 'event_key' => 'support:99', 'notify' => 1]);
+    }
+
+    public function test_queued_chat_rechecks_preference_at_delivery_time(): void
+    {
+        DB::statement('CREATE TABLE admin_notification_preferences (user_id INTEGER, incoming_message INTEGER)');
+        app(FirebaseRelay::class)->record(1, 1, 'recipient', 'support:100');
+        DB::table('firebase_devices')->insert(['id' => 2, 'user_id' => 2, 'target_encrypted' => Crypt::encryptString('admin-fid')]);
+        DB::table('admin_notification_preferences')->insert(['user_id' => 2, 'incoming_message' => 0]);
+        $this->fakeDelivery();
+        $row = DB::table('firebase_deliveries')->where('user_id', 2)->sole();
+        app(FirebaseRelay::class)->deliver($row->id);
+        Http::assertNotSent(fn ($r) => str_contains($r->url(), 'fcm.googleapis.com'));
+        $this->assertNotNull(DB::table('firebase_deliveries')->where('id', $row->id)->value('delivered_at'));
+    }
     public function test_event_waits_for_device_registration_instead_of_being_lost(): void
     {
         $this->fakeDelivery(); $this->approve();

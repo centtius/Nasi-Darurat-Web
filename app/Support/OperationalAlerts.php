@@ -167,7 +167,7 @@ class OperationalAlerts
     public static function status(?string $s): array
     {
         return [
-            'pending'    => ['Menunggu Persetujuan', 'yellow'],
+            'pending'    => ['Permintaan Masuk', 'yellow'],
             'approved'   => ['Disetujui', 'blue'],
             'rejected'   => ['Ditolak', 'red'],
             'processing' => ['Diproses', 'blue'],

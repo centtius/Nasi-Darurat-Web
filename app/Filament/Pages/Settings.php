@@ -38,13 +38,7 @@ class Settings extends Page
 
     public string $newPasswordConfirmation = '';
 
-    public bool $newDonorApplication = true;
-
-    public bool $incomingDonation = true;
-
     public bool $assistanceRequest = true;
-
-    public bool $aidDistribution = true;
 
     public bool $incomingMessage = true;
 
@@ -166,14 +160,12 @@ class Settings extends Page
         AdminNotificationPreference::updateOrCreate(
             ['user_id' => $user->id],
             [
-                'new_donor_application' => $this->newDonorApplication,
-                'incoming_donation' => $this->incomingDonation,
                 'assistance_request' => $this->assistanceRequest,
-                'aid_distribution' => $this->aidDistribution,
                 'incoming_message' => $this->incomingMessage,
             ],
         );
 
+        $this->dispatch('nd-notification-preferences', incoming_message: $this->incomingMessage);
         $this->notify('Preferensi notifikasi berhasil disimpan.');
     }
 
@@ -271,10 +263,7 @@ class Settings extends Page
             return;
         }
 
-        $this->newDonorApplication = $preference->new_donor_application;
-        $this->incomingDonation = $preference->incoming_donation;
         $this->assistanceRequest = $preference->assistance_request;
-        $this->aidDistribution = $preference->aid_distribution;
         $this->incomingMessage = $preference->incoming_message;
     }
 

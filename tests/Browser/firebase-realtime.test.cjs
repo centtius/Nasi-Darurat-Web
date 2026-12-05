@@ -5,7 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const template = fs.readFileSync(path.join(__dirname, '../../resources/views/firebase-realtime.blade.php'), 'utf8');
 
-async function boot(permission) {
+async function boot(permission, incomingMessage = true) {
   const state = {toasts: [], registered: 0, devices: 0, navigations: [], events: []};
   const nodes = Object.fromEntries(['nd-push-status','nd-enable-push','nd-chat-unread','nd-chat-open'].map(id => [id, {
     hidden: id !== 'nd-chat-open', href: '/admin/pesan',
@@ -33,14 +33,14 @@ async function boot(permission) {
     firebaseModules: modules,
     CustomEvent: class { constructor(type) { this.type = type; } },
     document: {getElementById: id => nodes[id], querySelectorAll: () => []},
-    window: {dispatchEvent: event => state.events.push(event.type), Livewire: {dispatch: name => state.events.push(name)}, FilamentNotification: Toast,
+    window: {addEventListener() {}, dispatchEvent: event => state.events.push(event.type), Livewire: {dispatch: name => state.events.push(name)}, FilamentNotification: Toast,
       location: {assign: destination => state.navigations.push(destination)}},
     Notification: {permission, requestPermission: async () => 'granted'},
     navigator: {serviceWorker: {register: async () => ({})}},
     fetch: async url => ({ok: true, json: async () => {
       if (url.endsWith('/session')) return {data: {config: {}, uid: 'account-1', token: 'test', vapid_key: 'test'}};
       if (url.endsWith('/device')) { state.devices++; return {}; }
-      return {unread: 2};
+      return {unread: 2, preferences: {incoming_message: incomingMessage}};
     }}),
   };
   let script = template.match(/<script type="module">([\s\S]*?)<\/script>/)[1];
@@ -61,9 +61,9 @@ test('existing permission auto-registers and own-account foreground messages sti
   const state = await boot('granted');
   assert.equal(state.registered, 1);
   assert.equal(state.devices, 1);
-  state.receive({data: {account_id: 'other'}});
+  await state.receive({data: {account_id: 'other'}});
   assert.equal(state.toasts.length, 0);
-  state.receive({data: {account_id: '1'}});
+  await state.receive({data: {account_id: '1'}});
   assert.equal(state.toasts.length, 1);
   assert.equal(state.toasts[0].heading, 'Pesan baru');
   assert.ok(state.events.includes('chat-updated'));
@@ -81,7 +81,7 @@ test('first-time permission can still be granted through Pesan before navigation
 });
 test('quota push refreshes quota alerts instead of showing a chat notification', async () => {
   const state = await boot('granted');
-  state.receive({data: {account_id: '1', kind: 'quota_review'}});
+  await state.receive({data: {account_id: '1', kind: 'quota_review'}});
   assert.ok(state.events.includes('nd-quota-refresh'));
   assert.equal(state.toasts.length, 0);
 });
@@ -133,4 +133,10 @@ test('quota widget refreshes persistent alerts and shows each toast once', async
   payload = {unread: 0, data: []};
   await widget.refresh();
   assert.equal(widget.count, 0);
+});
+test('disabled message preference suppresses toast while realtime refresh remains active', async () => {
+  const state = await boot('granted', false);
+  await state.receive({data: {account_id: '1'}});
+  assert.equal(state.toasts.length, 0);
+  assert.ok(state.events.includes('chat-updated'));
 });

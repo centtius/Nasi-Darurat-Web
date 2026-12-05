@@ -15,10 +15,11 @@ class FirebaseRelay
         if (! config('firebase.enabled')) return;
         $staff = $ownerOnly ? [] : User::where('staff_role', 'super_admin')->where('account_status', 'active')->pluck('id')->all();
         foreach (array_unique([$owner, ...$staff]) as $target) {
+            $allowed = ! in_array($target, $staff) || AdminNotificationSettings::enabled((int) $target, str_starts_with($eventKey, 'quota-review:') ? 'assistance_request' : 'incoming_message');
             $id = (string) Str::uuid();
             $created = DB::table('firebase_deliveries')->insertOrIgnore([
                 'id' => $id, 'user_id' => $target, 'event_key' => $eventKey,
-                'channel' => $channel, 'notify' => $notify && $target !== $sender,
+                'channel' => $channel, 'notify' => $notify && $target !== $sender && $allowed,
                 'attempts' => 0, 'created_at' => now(), 'updated_at' => now(),
             ]);
             if ($created && config('firebase.deliver_immediately')) DB::afterCommit(fn () => $this->deliver($id));

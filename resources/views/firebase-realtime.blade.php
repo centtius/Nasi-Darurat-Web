@@ -8,6 +8,8 @@
 const owner=@json((string) auth()->id());
 const status=document.getElementById('nd-push-status'), button=document.getElementById('nd-enable-push');
 const csrf=@json(csrf_token());
+let incomingMessageEnabled = true;
+window.addEventListener('nd-notification-preferences', event => { incomingMessageEnabled = event.detail.incoming_message !== false; });
 async function api(path,body={}) {
   const r=await fetch('/admin/firebase/'+path,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','Accept':'application/json','X-CSRF-TOKEN':csrf},body:JSON.stringify(body)});
   if(!r.ok) throw new Error('Server belum dapat menyambungkan Firebase.');
@@ -17,6 +19,7 @@ async function unread() {
   const r=await fetch('/admin/firebase/inbox',{headers:{Accept:'application/json'},credentials:'same-origin'});
   if(!r.ok) return;
   const v=await r.json(); document.getElementById('nd-chat-unread').textContent=v.unread ? `(${v.unread} baru)` : '';
+  return v;
 }
 try {
   status.textContent='Menghubungkan...';
@@ -27,6 +30,7 @@ try {
     import('https://www.gstatic.com/firebasejs/13.3.0/firebase-messaging.js')
   ]);
   const {data}=await api('session');
+  incomingMessageEnabled = data.preferences?.incoming_message !== false;
   const app=initializeApp(data.config,'nasi-darurat-admin');
   const auth=getAuth(app); await setPersistence(auth,inMemoryPersistence);
   await signInWithCustomToken(auth,data.token);
@@ -47,10 +51,12 @@ try {
       try{await api('device',{target:value,platform:'web'});target=value;button.textContent='Notifikasi aktif';}
       catch{status.textContent='Perangkat belum terdaftar. Coba aktifkan lagi.';}
     });
-    onMessage(messaging,payload=>{
+    onMessage(messaging,async payload=>{
       if(payload.data?.account_id!==owner)return;
       if(payload.data?.kind==='quota_review'){window.dispatchEvent(new CustomEvent('nd-quota-refresh'));return;}
-      unread().catch(()=>{});window.Livewire?.dispatch('chat-updated');
+      window.Livewire?.dispatch('chat-updated');
+      const current = await unread().catch(()=>null);
+      if((current?.preferences?.incoming_message ?? incomingMessageEnabled) === false)return;
       status.textContent='Ada pesan baru.';
       if(window.FilamentNotification)new window.FilamentNotification().title('Pesan baru').body('Ada pesan baru di Nasi Darurat. Buka menu Pesan untuk membacanya.').success().send();
     });

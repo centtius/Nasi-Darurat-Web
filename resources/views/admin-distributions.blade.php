@@ -126,6 +126,18 @@
             </div>
         </div>
 
+        <section class="ds-panel" style="padding:20px;margin-bottom:20px" aria-label="Permintaan bantuan masuk">
+            <h3 style="font-size:18px;font-weight:700">Permintaan Bantuan Masuk</h3>
+            <p>Permintaan reguler langsung dapat diatur penyalurannya tanpa tahap ACC. Tinjauan khusus tetap berlaku jika kuota habis.</p>
+            @forelse ($incoming as $request)
+                <div style="display:flex;align-items:center;gap:16px;justify-content:space-between;padding:12px 0;border-bottom:1px solid #eee">
+                    <div><strong>{{ $request['name'] }} · #{{ $request['id'] }}</strong><p>{{ \Illuminate\Support\Str::limit($request['need'], 100) }}</p></div>
+                    <a class="ds-act" href="{{ $request['url'] }}">{{ $request['over'] ? 'Tinjau Batas Permintaan' : 'Atur Penyaluran' }}</a>
+                </div>
+            @empty
+                <p>Belum ada permintaan yang menunggu pengaturan penyaluran.</p>
+            @endforelse
+        </section>
         {{-- Filter + Tabel dalam satu panel --}}
         <div class="ds-panel">
             <div class="ds-bar">
