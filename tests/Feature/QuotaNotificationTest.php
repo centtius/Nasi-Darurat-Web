@@ -166,7 +166,7 @@ class QuotaNotificationTest extends TestCase
         ])->assertCreated()->json('id');
         $this->assertDatabaseCount('assistance_reviews', 0);
         $this->actingAs(User::findOrFail(2));
-        $this->assertSame((int) $id, (new ManageDistributions)->incomingRequests()[0]['id']);
+        \Livewire\Livewire::test(\App\Livewire\AssistanceRequestsTable::class)->assertCanSeeTableRecords([AssistanceRequest::findOrFail($id)]);
         $distribution = app(DistributionService::class)->create(User::findOrFail(2), ['request_id' => $id, 'assistance_amount' => 15000]);
         $this->assertSame('preparing', $distribution->status);
         $this->assertDatabaseHas('assistance_requests', ['id' => $id, 'status' => 'processing']);
@@ -175,7 +175,7 @@ class QuotaNotificationTest extends TestCase
         $this->assertDatabaseMissing('notifications', ['type' => 'assistance.review']);
     }
 
-    public function test_custom_limit_and_distribution_request_entry(): void
+    public function test_custom_limit_and_distribution_has_no_separate_request_button(): void
     {
         DB::table('assistance_policy')->update(['monthly_request_limit' => 2]);
         DB::table('assistance_requests')->where('id', 3)->delete();
@@ -183,6 +183,6 @@ class QuotaNotificationTest extends TestCase
         $this->assertStringContainsString('2 bantuan', DB::table('notifications')->value('body'));
         $method = new \ReflectionMethod(ManageDistributions::class, 'getHeaderActions');
         $action = collect($method->invoke(new ManageDistributions))->first(fn ($a) => $a->getName() === 'requests');
-        $this->assertSame(AssistanceRequestResource::getUrl('index'), $action->getUrl());
+        $this->assertNull($action);
     }
 }

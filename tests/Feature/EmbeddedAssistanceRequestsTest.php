@@ -1,0 +1,86 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Filament\Pages\ManageDistributions;
+use App\Filament\Resources\AssistanceRequestResource;
+use App\Livewire\AssistanceRequestsTable;
+use App\Models\AssistanceRequest;
+use App\Models\User;
+use Filament\Facades\Filament;
+use Illuminate\Support\Facades\DB;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+class EmbeddedAssistanceRequestsTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['database.default' => 'embedded_requests_test', 'database.connections.embedded_requests_test' => [
+            'driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '',
+        ], 'firebase.enabled' => false]);
+        foreach ([
+            'CREATE TABLE users (id INTEGER PRIMARY KEY,email TEXT,password TEXT,staff_role TEXT,app_role TEXT,account_status TEXT,deleted_at TEXT,remember_token TEXT,created_at TEXT,updated_at TEXT)',
+            'CREATE TABLE profiles (user_id INTEGER,full_name TEXT)',
+            'CREATE TABLE assistance_policy (id INTEGER PRIMARY KEY,monthly_request_limit INTEGER,max_request_cost REAL)',
+            'CREATE TABLE assistance_requests (id INTEGER PRIMARY KEY,user_id INTEGER,recipient_name TEXT,contact_phone TEXT,assistance_type TEXT,need_description TEXT,requested_amount REAL,status TEXT,quota_month TEXT,deleted_at TEXT,cancelled_at TEXT,delivery_address TEXT,fulfillment_method TEXT,created_at TEXT,updated_at TEXT)',
+            'CREATE TABLE assistance_reviews (id INTEGER PRIMARY KEY,request_id INTEGER,is_current INTEGER,decision TEXT,review_type TEXT,reviewed_at TEXT,exception_month TEXT)',
+            'CREATE TABLE distributions (id INTEGER PRIMARY KEY,request_id INTEGER,assistance_amount REAL,shipping_fee REAL,transfer_fee REAL,status TEXT,operator_proof_path TEXT,stopped_at TEXT,completed_at TEXT,disbursed_at TEXT,created_at TEXT)',
+        ] as $sql) {
+            DB::statement($sql);
+        }
+        DB::table('users')->insert([
+            ['id' => 1, 'email' => 'recipient@example.test', 'staff_role' => null, 'app_role' => 'recipient', 'account_status' => 'active'],
+            ['id' => 2, 'email' => 'admin@example.test', 'staff_role' => 'super_admin', 'app_role' => 'recipient', 'account_status' => 'active'],
+        ]);
+        DB::table('assistance_policy')->insert(['id' => 1, 'monthly_request_limit' => 3, 'max_request_cost' => 30000]);
+        for ($id = 1; $id <= 26; $id++) {
+            DB::table('assistance_requests')->insert(['id' => $id, 'user_id' => 1,
+                'recipient_name' => $id === 1 ? 'Penerima Khusus' : 'Penerima '.$id, 'contact_phone' => '0800000'.$id,
+                'assistance_type' => $id % 2 === 0 ? 'money' : 'staples', 'need_description' => 'Kebutuhan '.$id,
+                'requested_amount' => 15000, 'status' => $id === 2 ? 'processing' : ($id === 3 ? 'cancelled' : 'pending'),
+                'created_at' => sprintf('2026-12-01 00:00:%02d', $id)]);
+        }
+        $this->actingAs(User::findOrFail(2));
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+    }
+
+    public function test_table_is_embedded_on_management_page_without_the_old_button_or_compact_list(): void
+    {
+        $response = $this->get(ManageDistributions::getUrl())->assertOk()
+            ->assertSeeLivewire(AssistanceRequestsTable::class)->assertDontSee('Permintaan Bantuan Masuk');
+        foreach (['Tanggal', 'Penerima', 'Jenis', 'Kebutuhan', 'Nominal', 'Status', 'Jatah Bulanan', 'Detail'] as $column) {
+            $response->assertSee($column);
+        }
+        $actions = (new \ReflectionMethod(ManageDistributions::class, 'getHeaderActions'))->invoke(new ManageDistributions);
+        $this->assertNull(collect($actions)->first(fn ($a) => $a->getName() === 'requests'));
+    }
+
+    public function test_search_filters_and_pagination_use_the_full_request_list(): void
+    {
+        $component = Livewire::test(AssistanceRequestsTable::class);
+        $this->assertSame(26, $component->instance()->getFilteredTableQuery()->count());
+        $component->searchTable('Penerima Khusus')->assertCanSeeTableRecords([AssistanceRequest::findOrFail(1)])
+            ->assertCanNotSeeTableRecords([AssistanceRequest::findOrFail(2)]);
+        $component->searchTable('')->filterTable('status', 'processing')
+            ->assertCanSeeTableRecords([AssistanceRequest::findOrFail(2)])
+            ->assertCanNotSeeTableRecords([AssistanceRequest::findOrFail(1)]);
+        $component->resetTableFilters()->filterTable('assistance_type', 'staples');
+        $this->assertSame(13, $component->instance()->getFilteredTableQuery()->count());
+        $component->resetTableFilters()->set('tableRecordsPerPage', 10)->call('gotoPage', 3, 'requestsPage')
+            ->assertCanSeeTableRecords([AssistanceRequest::findOrFail(1)]);
+    }
+
+    public function test_detail_links_to_the_existing_request_page(): void
+    {
+        Livewire::test(AssistanceRequestsTable::class)->searchTable('Penerima Khusus')
+            ->assertSee(AssistanceRequestResource::getUrl('view', ['record' => 1]), false);
+    }
+
+    public function test_recipient_cannot_mount_the_table(): void
+    {
+        $this->actingAs(User::findOrFail(1));
+        Livewire::test(AssistanceRequestsTable::class)->assertForbidden();
+    }
+}

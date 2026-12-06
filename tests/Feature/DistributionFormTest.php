@@ -66,9 +66,8 @@ class DistributionFormTest extends TestCase
     {
         $this->regularRequest();
         $this->assertTrue(DistributionResource::eligibleRequests()->whereKey(1)->exists());
-        $incoming = (new \App\Filament\Pages\ManageDistributions)->incomingRequests();
-        $this->assertSame(1, $incoming[0]['id']);
-        $this->assertFalse($incoming[0]['over']);
+        Livewire::test(\App\Livewire\AssistanceRequestsTable::class)
+            ->assertCanSeeTableRecords([\App\Models\AssistanceRequest::findOrFail(1)]);
         Livewire::test(CreateDistribution::class)->fillForm(['request_id' => 1, 'assistance_amount' => 25000])
             ->call('create')->assertHasNoErrors();
         $record = Distribution::sole();
@@ -81,9 +80,8 @@ class DistributionFormTest extends TestCase
     {
         $this->regularRequest();
         $this->exhaustQuota();
-        $incoming = (new \App\Filament\Pages\ManageDistributions)->incomingRequests();
-        $this->assertTrue($incoming[0]['over']);
-        $this->assertStringContainsString('tinjau-batas-permintaan', $incoming[0]['url']);
+        Livewire::test(\App\Filament\Resources\AssistanceRequestResource\Pages\ViewAssistanceRequest::class, ['record' => 1])
+            ->assertActionVisible('quotaException')->assertActionHidden('manageDistribution');
         try {
             $this->create(['assistance_amount' => 15000]);
             $this->fail('Quota bypass was allowed.');
