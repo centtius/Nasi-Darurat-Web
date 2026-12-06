@@ -54,6 +54,14 @@ class DistributionFormTest extends TestCase
         DB::table('assistance_requests')->where('id', 1)->update(['status' => 'pending']);
     }
 
+    public function test_admin_can_open_distribution_forms_from_the_management_page(): void
+    {
+        $record = $this->create();
+        $this->get(DistributionResource::getUrl('create'))->assertOk()->assertSee('Kembali ke Penyaluran');
+        $this->get(DistributionResource::getUrl('edit', ['record' => $record, 'action' => 'disburse']))
+            ->assertOk()->assertSee('Kembali ke Penyaluran');
+    }
+
     public function test_regular_request_is_managed_without_a_separate_approval(): void
     {
         $this->regularRequest();

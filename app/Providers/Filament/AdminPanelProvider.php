@@ -90,7 +90,7 @@ class AdminPanelProvider extends PanelProvider
             // Tombol "Kembali ke Penyaluran" di atas judul (form Ubah & Buat penyaluran)
             ->renderHook(
                 PanelsRenderHook::PAGE_START,
-                fn () => view('admin.distribution-back'),
+                fn () => view('admin-distributions-back'),
                 scopes: [EditDistribution::class, CreateDistribution::class],
             )
 

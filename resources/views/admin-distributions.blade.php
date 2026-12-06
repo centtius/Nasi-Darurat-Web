@@ -202,18 +202,28 @@
                                     <td class="ds-eta"><b>{{ $tLabel }}</b><span>{{ $tText }}</span></td>
                                     <td>
                                         <div class="ds-acts">
-                                            <a class="ds-act" href="{{ \App\Filament\Resources\AssistanceRequestResource::getUrl('view', ['record' => $r->request_id]) }}">Detail Pengajuan</a>
-                                            @if ($proof)<a class="ds-act" href="{{ $proof }}" target="_blank" rel="noopener">Bukti Penyaluran</a>@endif
-                                            @if ($r->fulfillment_method === 'external_delivery')
-                                                <a class="ds-act" href="{{ route('admin.shipping.show', $r->id) }}">Pengiriman Biteship</a>
-                                            @endif
-                                            <a class="ds-act" href="{{ route('admin.receipts.show', $r->id) }}">Bukti penerimaan</a>
-                                            @if ($r->state === 'selesai' && ! $proof)
-                                                <a class="ds-act" href="{{ $proof ?: $edit }}" @if($proof) target="_blank" @endif>Lihat Bukti <x-filament::icon icon="heroicon-o-arrow-top-right-on-square" /></a>
-                                            @elseif ($r->state === 'gagal')
-                                                <a class="ds-act ds-act-bad" href="{{ $edit }}">Tindak Lanjuti <x-filament::icon icon="heroicon-o-arrow-right" /></a>
+                                            @if (in_array($r->assistance_type, ['money', 'cash'], true) || $r->fulfillment_method === 'transfer')
+                                                @if ($proof)
+                                                    <a class="ds-act" href="{{ $proof }}" target="_blank" rel="noopener">Bukti pengiriman dana</a>
+                                                @elseif ($r->status === 'preparing')
+                                                    <a class="ds-act" href="{{ \App\Filament\Resources\DistributionResource::getUrl('edit', ['record' => $r->id, 'action' => 'disburse']) }}">Unggah bukti pengiriman dana</a>
+                                                @else
+                                                    <span>Bukti pengiriman dana belum tersedia</span>
+                                                @endif
                                             @else
-                                                <a class="ds-act" href="{{ $edit }}">Lacak Status <x-filament::icon icon="heroicon-o-arrow-top-right-on-square" /></a>
+                                                <a class="ds-act" href="{{ \App\Filament\Resources\AssistanceRequestResource::getUrl('view', ['record' => $r->request_id]) }}">Detail Pengajuan</a>
+                                                @if ($proof)<a class="ds-act" href="{{ $proof }}" target="_blank" rel="noopener">Bukti Penyaluran</a>@endif
+                                                @if ($r->fulfillment_method === 'external_delivery')
+                                                    <a class="ds-act" href="{{ route('admin.shipping.show', $r->id) }}">Pengiriman Biteship</a>
+                                                @endif
+                                                <a class="ds-act" href="{{ route('admin.receipts.show', $r->id) }}">Bukti penerimaan</a>
+                                                @if ($r->state === 'selesai' && ! $proof)
+                                                    <a class="ds-act" href="{{ $proof ?: $edit }}" @if($proof) target="_blank" @endif>Lihat Bukti <x-filament::icon icon="heroicon-o-arrow-top-right-on-square" /></a>
+                                                @elseif ($r->state === 'gagal')
+                                                    <a class="ds-act ds-act-bad" href="{{ $edit }}">Tindak Lanjuti <x-filament::icon icon="heroicon-o-arrow-right" /></a>
+                                                @else
+                                                    <a class="ds-act" href="{{ $edit }}">Lacak Status <x-filament::icon icon="heroicon-o-arrow-top-right-on-square" /></a>
+                                                @endif
                                             @endif
                                         </div>
                                     </td>
