@@ -94,7 +94,7 @@ class ReportsTest extends TestCase
             }
             $this->actingAs($this->admin());
             Livewire::test(Reports::class)->assertSet('from', '2026-11-30')
-                ->assertViewHas('summary', fn ($s) => $s['income'] === 700000.0 && $s['operational'] === 35000.0 && $s['net'] === 665000.0)
+                ->assertViewHas('summary', fn ($s) => $s['income'] === 700000.0 && $s['operational'] === 0.0 && $s['operational_reserve'] === 35000.0 && $s['remaining'] === 700000.0)
                 ->call('preset', 'month')->assertSet('from', '2026-12-01')
                 ->assertViewHas('summary', fn ($s) => $s['income'] === 50000.0)
                 ->call('preset', 'all')->assertViewHas('summary', fn ($s) => $s['income'] === 700000.0);
@@ -265,5 +265,174 @@ class ReportsTest extends TestCase
         $this->assertTrue(class_exists(DonationController::class));
         $this->assertTrue(class_exists(XenditWebhookController::class));
         $this->assertInstanceOf(HasMany::class, (new Donation)->items());
+    }
+    private function costSchema(): void
+    {
+        (require database_path('migrations/2026_12_07_000001_create_report_cost_items.php'))->up();
+        DB::table('users')->insert(['id' => 99, 'email' => 'cost-admin@example.test', 'staff_role' => 'super_admin', 'account_status' => 'active']);
+        $this->actingAs($this->admin());
+    }
+
+    private function distributionDetail(): array
+    {
+        return ['distribution_id' => 2, 'items' => [
+            ['category' => 'assistance', 'description' => 'Paket makanan', 'quantity' => 20, 'unit' => 'porsi', 'unit_price' => 1000],
+            ['category' => 'shipping', 'description' => 'Pengantaran kurir', 'quantity' => 1, 'unit' => 'perjalanan', 'unit_price' => 5000],
+        ]];
+    }
+
+    public function test_itemization_and_actual_operational_costs_reconcile_without_double_counting(): void
+    {
+        $this->fixtures();
+        $this->costSchema();
+        $service = app(\App\Support\ReportCosts::class);
+        $service->record($this->distributionDetail(), false);
+        $service->record(['spent_date' => '2026-10-15', 'items' => [
+            ['category' => 'operational', 'description' => 'Kemasan', 'quantity' => 70, 'unit' => 'buah', 'unit_price' => 1000],
+        ]], true);
+        $report = $this->report();
+        $s = $report->summary();
+        $this->assertSame(51000.0, $s['expense']);
+        $this->assertSame(70000.0, $s['operational']);
+        $this->assertSame(121000.0, $s['total_expense']);
+        $this->assertSame(-90999.25, $s['remaining']);
+        $this->assertEquals($s['total_expense'], array_sum(array_column($report->costItems(), 'amount')));
+        $this->assertSame(121000.0, $report->trend()[0]['total_expense']);
+        $this->assertSame(20, collect($report->costItems())->firstWhere('description', 'Paket makanan')['quantity']);
+        $service->record($this->distributionDetail(), false);
+        $this->assertSame(3, DB::table('report_cost_items')->count()); // Replacing details does not duplicate expense.
+        Livewire::test(Reports::class, ['from' => '2026-10-01', 'until' => '2026-10-31'])
+            ->assertSee('Rincian Penggunaan Dana')->assertSee('20 porsi')->assertSee('Kekurangan Dana Periode');
+    }
+
+    public function test_itemization_refuses_mismatched_totals_and_unpaid_distributions_atomically(): void
+    {
+        $this->fixtures(); $this->costSchema();
+        foreach ([['distribution_id' => 3] + $this->distributionDetail(), ['items' => [
+            ['category' => 'assistance', 'description' => 'Salah nominal', 'quantity' => 1, 'unit' => 'paket', 'unit_price' => 999],
+        ]] + $this->distributionDetail()] as $data) {
+            try { app(\App\Support\ReportCosts::class)->record($data, false); $this->fail('Invalid detail accepted'); }
+            catch (\Illuminate\Validation\ValidationException $e) { $this->assertNotEmpty($e->errors()); }
+        }
+        $this->assertSame(0, DB::table('report_cost_items')->count());
+    }
+
+    public function test_legacy_expenses_have_no_invented_quantity_and_operational_dates_use_wib(): void
+    {
+        $this->fixtures(); $this->costSchema();
+        $this->assertNull($this->report()->costItems()[0]['quantity']);
+        $this->assertFalse($this->report()->costItems()[0]['itemized']);
+        foreach (['2026-10-01', '2026-11-01'] as $date) app(\App\Support\ReportCosts::class)->record([
+            'spent_date' => $date, 'items' => [['category' => 'operational', 'description' => 'Operasional', 'quantity' => 1, 'unit' => 'paket', 'unit_price' => '100.25']]], true);
+        $this->assertSame(100.25, $this->report()->summary()['operational']);
+        $this->assertSame('2026-09-30 17:00:00', DB::table('report_cost_items')->orderBy('id')->value('spent_at'));
+    }
+
+    public function test_only_admin_can_record_costs_and_invalid_values_cannot_be_booked(): void
+    {
+        $this->fixtures(); $this->costSchema();
+        foreach ([0, -1, 1.5] as $quantity) {
+            try { app(\App\Support\ReportCosts::class)->record(['spent_date' => '2026-10-01', 'items' => [
+                ['category' => 'operational', 'description' => 'Belanja', 'quantity' => $quantity, 'unit' => 'buah', 'unit_price' => 1000]]], true);
+                $this->fail('Invalid quantity accepted'); }
+            catch (\Illuminate\Validation\ValidationException $e) { $this->assertNotEmpty($e->errors()); }
+        }
+        auth()->user()->staff_role = null;
+        try { app(\App\Support\ReportCosts::class)->record($this->distributionDetail(), false); $this->fail('Recipient booked costs'); }
+        catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) { $this->assertSame(403, $e->getStatusCode()); }
+        $this->assertSame(0, DB::table('report_cost_items')->count());
+    }
+
+    public function test_published_cost_snapshot_protects_private_paths_and_keeps_original_receipt(): void
+    {
+        $this->fixtures(); $this->costSchema();
+        Schema::create('published_reports', function (Blueprint $t) { $t->id(); $t->date('period_from'); $t->date('period_until'); $t->text('payload'); $t->integer('published_by'); $t->timestamps(); });
+        Schema::create('donor_applications', function (Blueprint $t) { $t->id(); $t->integer('user_id'); $t->string('status'); });
+        \Illuminate\Support\Facades\Storage::fake('local');
+        app(\App\Support\ReportCosts::class)->record($this->distributionDetail() + ['proof' => \Illuminate\Http\UploadedFile::fake()->createWithContent('nota.pdf', '%PDF-1.4 receipt')], false);
+        $page = new Reports(); $page->from = '2026-10-01'; $page->until = '2026-10-31'; $page->publishToDonors();
+        $snapshot = json_decode(DB::table('published_reports')->value('payload'), true);
+        $this->assertSame(2, $snapshot['schema_version']);
+        $this->assertStringNotContainsString('Penerima contoh', json_encode($snapshot));
+        // Later edits leave the report and its receipt immutable.
+        app(\App\Support\ReportCosts::class)->record($this->distributionDetail(), false);
+        $this->assertSame($snapshot, json_decode(DB::table('published_reports')->value('payload'), true));
+        DB::table('users')->insert(['id' => 3, 'email' => 'cost-donor@example.test', 'app_role' => 'donor', 'account_status' => 'active']);
+        DB::table('donor_applications')->insert(['user_id' => 3, 'status' => 'approved']);
+        \Laravel\Sanctum\Sanctum::actingAs(User::find(3));
+        $response = $this->getJson('/api/published-reports')->assertOk();
+        $this->assertStringNotContainsString('report-proofs/', $response->getContent());
+        $proof = collect($response->json('data.0.cost_items'))->firstWhere('proof_url');
+        $this->assertNotEmpty($proof['proof_url']);
+        $this->get($proof['proof_url'])->assertOk()->assertHeader('X-Content-Type-Options', 'nosniff');
+        $this->get(route('report.proof', ['report' => 1, 'item' => 2]))->assertForbidden();
+        auth()->user()->app_role = 'recipient';
+        $this->getJson('/api/published-reports')->assertForbidden();
+    }
+    private function publicationSchema(): void
+    {
+        Schema::create('published_reports', function (Blueprint $t) { $t->id(); $t->date('period_from'); $t->date('period_until'); $t->text('payload'); $t->integer('published_by'); $t->timestamps(); });
+    }
+
+    private function inlineDraft(): array
+    {
+        return ['add_distribution' => true, 'distribution' => $this->distributionDetail(),
+            'add_operational' => true, 'operational' => ['spent_date' => '2026-10-15', 'items' => [
+                ['category' => 'operational', 'description' => 'Kemasan', 'quantity' => 80, 'unit' => 'buah', 'unit_price' => 500],
+            ]], 'void_ids' => []];
+    }
+
+    public function test_inline_costs_save_only_on_publish_and_header_has_two_actions(): void
+    {
+        $this->fixtures(); $this->costSchema(); $this->publicationSchema();
+        $page = Livewire::test(Reports::class, ['from' => '2026-10-01', 'until' => '2026-10-31'])
+            ->assertActionExists('export')->assertActionExists('exportCsv')
+            ->assertActionDoesNotExist('recordOperational')->assertActionDoesNotExist('itemizeDistribution')->assertActionDoesNotExist('voidOperational')
+            ->assertSee('Isi rincian laporan')->set('costDraft', $this->inlineDraft());
+        $this->assertSame(0, DB::table('report_cost_items')->count());
+        $page->call('exportCsv')->assertFileDownloaded('laporan-nasi-darurat-2026-10-01_2026-10-31.csv');
+        $this->assertSame(0, DB::table('report_cost_items')->count());
+        $this->assertSame(0, DB::table('published_reports')->count());
+        $page->call('publishToDonors')->assertHasNoErrors()->assertSee('80 buah')->assertSee('20 porsi');
+        $this->assertSame(40000.0, $this->report()->summary()['operational']);
+        $this->assertSame(91000.0, $this->report()->summary()['total_expense']);
+        $payload = json_decode(DB::table('published_reports')->value('payload'), true);
+        $this->assertSame(91000, $payload['summary']['total_expense']);
+        $this->assertSame(5, count($payload['cost_items']));
+        $page->call('publishToDonors')->assertHasNoErrors();
+        $this->assertSame(3, DB::table('report_cost_items')->count()); // Cleared draft cannot book again.
+        $id = DB::table('report_cost_items')->whereNull('distribution_id')->value('id');
+        $page->set('costDraft', ['add_distribution' => false, 'add_operational' => false, 'void_ids' => [$id]])
+            ->call('publishToDonors')->assertHasNoErrors();
+        $this->assertSame(0.0, $this->report()->summary()['operational']);
+        $this->assertNotNull(DB::table('report_cost_items')->where('id', $id)->value('voided_at'));
+        $this->assertEquals(99, DB::table('report_cost_items')->where('id', $id)->value('voided_by'));
+    }
+
+    public function test_invalid_inline_cost_rolls_back_other_details_and_keeps_draft(): void
+    {
+        $this->fixtures(); $this->costSchema(); $this->publicationSchema();
+        $draft = $this->inlineDraft();
+        $draft['operational']['items'][0]['unit_price'] = -1;
+        Livewire::test(Reports::class, ['from' => '2026-10-01', 'until' => '2026-10-31'])
+            ->set('costDraft', $draft)->call('publishToDonors')->assertHasErrors()
+            ->assertSet('costDraft.add_distribution', true);
+        $this->assertSame(0, DB::table('report_cost_items')->count());
+        $this->assertSame(0, DB::table('published_reports')->count());
+    }
+
+    public function test_failed_publication_rolls_back_costs_and_cleans_uploaded_receipt(): void
+    {
+        $this->fixtures(); $this->costSchema();
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $draft = $this->inlineDraft();
+        $draft['distribution']['proof'] = \Illuminate\Http\UploadedFile::fake()->createWithContent('nota.pdf', '%PDF-1.4 receipt');
+        // The missing publication table simulates a write failure after cost recording.
+        $page = new Reports(); $page->from = '2026-10-01'; $page->until = '2026-10-31';
+        $page->form->fill($draft);
+        try { $page->publishToDonors(); $this->fail('Publication should fail'); }
+        catch (\Illuminate\Database\QueryException $e) { $this->assertStringContainsString('published_reports', $e->getMessage()); }
+        $this->assertSame(0, DB::table('report_cost_items')->count());
+        $this->assertSame([], \Illuminate\Support\Facades\Storage::disk('local')->allFiles('report-proofs'));
     }
 }

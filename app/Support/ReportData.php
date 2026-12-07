@@ -31,6 +31,10 @@ class ReportData
             DB::table('distributions')->min('disbursed_at'),
             DB::table('assistance_requests')->min('created_at'),
         ]);
+        if (Schema::hasTable('report_cost_items')) {
+            $operationalDate = DB::table('report_cost_items')->whereNull('distribution_id')->whereNull('voided_at')->min('spent_at');
+            if ($operationalDate) $dates[] = $operationalDate;
+        }
         $first = $now;
         foreach ($dates as $date) {
             $candidate = CarbonImmutable::parse($date, 'UTC')->setTimezone(self::TZ);
@@ -74,13 +78,58 @@ class ReportData
         return $this->between(DB::table('distributions as d')->whereNotNull('d.disbursed_at'), 'd.disbursed_at');
     }
 
+    public function operationalRows(): Builder
+    {
+        return $this->between(DB::table('report_cost_items')->whereNull('distribution_id')->where('category', 'operational')->whereNull('voided_at'), 'spent_at');
+    }
+
+    /** Legacy distributions remain explicit lump sums until an admin records their quantities. */
+    public function costItems(): array
+    {
+        $items = [];
+        $available = Schema::hasTable('report_cost_items');
+        foreach ($this->distributionRows()->get() as $distribution) {
+            $details = $available ? DB::table('report_cost_items')->where('distribution_id', $distribution->id)->get() : collect();
+            foreach (['assistance' => 'assistance_amount', 'shipping' => 'shipping_fee', 'transfer' => 'transfer_fee'] as $category => $column) {
+                $group = $details->where('category', $category);
+                // Never let stale itemization change the authoritative booked cost.
+                if ($group->isNotEmpty() && (int) round($group->sum('amount') * 100) === (int) round($distribution->$column * 100)) {
+                    foreach ($group as $item) $items[] = $this->costRow($item, 'ND-DEL-'.$distribution->id);
+                } elseif ((float) $distribution->$column > 0) {
+                    $items[] = ['category' => $category, 'category_label' => ReportCosts::LABELS[$category],
+                        'description' => ReportCosts::LABELS[$category].' — '.self::label($distribution->assistance_type),
+                        'quantity' => null, 'unit' => null, 'unit_price' => null, 'amount' => (float) $distribution->$column,
+                        'date' => self::date($distribution->event_at), 'reference' => 'ND-DEL-'.$distribution->id,
+                        'itemized' => false, 'proof_path' => null];
+                }
+            }
+        }
+        if ($available) foreach ($this->operationalRows()->orderBy('spent_at')->get() as $item) {
+            $items[] = $this->costRow($item, 'ND-OP-'.$item->id);
+        }
+        return $items;
+    }
+
+    private function costRow(object $item, string $reference): array
+    {
+        return ['id' => $item->id, 'category' => $item->category, 'category_label' => ReportCosts::LABELS[$item->category],
+            'description' => $item->description, 'quantity' => (int) $item->quantity, 'unit' => $item->unit,
+            'unit_price' => (float) $item->unit_price, 'amount' => (float) $item->amount,
+            'date' => self::date($item->spent_at), 'reference' => $reference, 'itemized' => true, 'proof_path' => $item->proof_path];
+    }
+
     public function summary(): array
     {
         $income = $this->donations()->selectRaw('COUNT(*) AS total, COUNT(DISTINCT donor_id) AS people, COALESCE(SUM(amount), 0) AS amount')->first();
         $out = $this->distributions()->join('assistance_requests as r', 'r.id', '=', 'd.request_id')
             ->selectRaw('COUNT(*) AS total, COUNT(DISTINCT r.user_id) AS people, COALESCE(SUM(d.assistance_amount), 0) AS assistance, COALESCE(SUM(d.shipping_fee), 0) AS shipping, COALESCE(SUM(d.transfer_fee), 0) AS transfer')->first();
 
+        $operational = Schema::hasTable('report_cost_items') ? (float) $this->operationalRows()->sum('amount') : 0.0;
         return [
+            'operational' => $operational,
+            'operational_reserve' => round((float) $income->amount * 0.05, 2),
+            'total_expense' => round((float) $out->assistance + (float) $out->shipping + (float) $out->transfer + $operational, 2),
+            'remaining' => round((float) $income->amount - (float) $out->assistance - (float) $out->shipping - (float) $out->transfer - $operational, 2),
             'income' => (float) $income->amount, 'donations' => (int) $income->total, 'donors' => (int) $income->people,
             'assistance' => (float) $out->assistance, 'shipping' => (float) $out->shipping, 'transfer' => (float) $out->transfer,
             'expense' => (float) $out->assistance + (float) $out->shipping + (float) $out->transfer,
@@ -134,10 +183,11 @@ class ReportData
             : "strftime('%%Y-%%m', %s, '+7 hours')";
         $income = $this->donations()->selectRaw(sprintf($month, $this->donationTime()).' AS month, SUM(d.amount) AS amount')->groupBy('month')->pluck('amount', 'month');
         $expense = $this->distributions()->selectRaw(sprintf($month, 'd.disbursed_at').' AS month, SUM(d.assistance_amount + d.shipping_fee + d.transfer_fee) AS amount')->groupBy('month')->pluck('amount', 'month');
+        $operational = Schema::hasTable('report_cost_items') ? $this->operationalRows()->selectRaw(sprintf($month, 'spent_at').' AS month, SUM(amount) AS amount')->groupBy('month')->pluck('amount', 'month') : collect();
         $rows = [];
         for ($date = $this->start->startOfMonth(); $date <= $this->end; $date = $date->addMonth()) {
             $key = $date->format('Y-m');
-            $rows[] = ['label' => $date->locale('id')->translatedFormat('M Y'), 'income' => (float) ($income[$key] ?? 0), 'expense' => (float) ($expense[$key] ?? 0)];
+            $rows[] = ['label' => $date->locale('id')->translatedFormat('M Y'), 'income' => (float) ($income[$key] ?? 0), 'expense' => (float) ($expense[$key] ?? 0), 'operational' => (float) ($operational[$key] ?? 0), 'total_expense' => (float) ($expense[$key] ?? 0) + (float) ($operational[$key] ?? 0)];
         }
 
         return $rows;
@@ -207,7 +257,14 @@ class ReportData
             $write([$label, $s[$key]]);
         }
         $write([]);
-        $write(['TREN BULANAN', 'Donasi terverifikasi (Rp)', 'Biaya penyaluran (Rp)']);
+        $write([]);
+        $write(['RINCIAN PENGGUNAAN DANA']);
+        $write(['Tanggal (WIB)', 'Referensi', 'Kategori', 'Uraian', 'Jumlah', 'Satuan', 'Harga satuan (Rp)', 'Total (Rp)', 'Kelengkapan']);
+        foreach ($this->costItems() as $row) $write([$row['date'], $row['reference'], $row['category_label'], $row['description'], $row['quantity'], $row['unit'], $row['unit_price'], $row['amount'], $row['itemized'] ? 'Dirinci' : 'Belum dirinci']);
+        $write(['Operasional aktual (Rp)', $s['operational']]);
+        $write(['Total pengeluaran (Rp)', $s['total_expense']]);
+        $write([$s['remaining'] >= 0 ? 'Sisa dana periode (Rp)' : 'Kekurangan dana periode (Rp)', abs($s['remaining'])]);
+        $write(['TREN BULANAN', 'Donasi terverifikasi (Rp)', 'Biaya penyaluran (Rp)', 'Operasional aktual (Rp)', 'Total pengeluaran (Rp)']);
         foreach ($this->trend() as $row) {
             $write(array_values($row));
         }

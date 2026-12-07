@@ -35,14 +35,14 @@
         }
         $pie = implode(', ', $pieStops);
 
-        $chartMax = max(1, ...array_column($trend, 'net'), ...array_column($trend, 'expense'));
+        $chartMax = max(1, ...array_column($trend, 'income'), ...array_column($trend, 'total_expense'));
 
         // [judul, nilai, keterangan, ikon, warna]
         $cards = [
             ['Donasi Terverifikasi', $money($summary['income']), $number($summary['donations']).' donasi dari '.$number($summary['donors']).' donatur', 'heroicon-o-banknotes', 'green'],
-            ['Biaya Operasional', $money($summary['operational']), $rate.'% dari donasi terverifikasi', 'heroicon-o-cog-6-tooth', 'orange'],
-            ['Dana Bersih Donasi', $money($summary['net']), 'Setelah dipotong '.$rate.'% biaya operasional', 'heroicon-o-arrow-down-left', 'blue'],
-            ['Dana Tersalurkan', $money($summary['expense']), $number($summary['distributions']).' pencairan kepada '.$number($summary['recipients']).' penerima', 'heroicon-o-truck', 'yellow'],
+            ['Biaya Operasional', $money($summary['operational']), 'Pengeluaran operasional yang dicatat', 'heroicon-o-cog-6-tooth', 'orange'],
+            [$summary['remaining'] >= 0 ? 'Sisa Dana Periode' : 'Kekurangan Dana Periode', $money(abs($summary['remaining'])), 'Dana masuk dikurangi pengeluaran tercatat', 'heroicon-o-arrow-down-left', 'blue'],
+            ['Total Pengeluaran', $money($summary['total_expense']), $number($summary['distributions']).' pencairan kepada '.$number($summary['recipients']).' penerima', 'heroicon-o-truck', 'yellow'],
         ];
     @endphp
 
@@ -166,7 +166,7 @@
             @endforeach
         </div>
 
-        {{-- Baris grafik: status pengajuan (kiri) + dana bersih dan dana tersalurkan per bulan (kanan) --}}
+        {{-- Baris grafik: status pengajuan (kiri) + dana masuk dan pengeluaran per bulan (kanan) --}}
         <div class="rp-charts">
             <section class="us-sec" aria-labelledby="report-statuses">
                 <h3 id="report-statuses">Status Pengajuan Bantuan</h3>
@@ -193,27 +193,27 @@
             <section class="us-sec" aria-labelledby="report-trend">
                 <div class="rp-chart-head">
                     <div>
-                        <h3 id="report-trend">Dana Bersih dan Dana Tersalurkan per Bulan</h3>
-                        <p class="rp-muted">Dana bersih adalah donasi terverifikasi setelah dipotong {{ $rate }}% biaya operasional, sedangkan dana tersalurkan adalah bantuan yang telah dicairkan.</p>
+                        <h3 id="report-trend">Dana Masuk dan Pengeluaran per Bulan</h3>
+                        <p class="rp-muted">Pengeluaran meliputi bantuan yang dicairkan, kurir, transfer, dan operasional aktual. Cadangan 5% tidak dianggap sebagai belanja.</p>
                     </div>
-                    <div class="rp-legend"><span><i class="rp-dot"></i>Dana bersih</span><span><i class="rp-dot expense"></i>Dana tersalurkan</span></div>
+                    <div class="rp-legend"><span><i class="rp-dot"></i>Dana masuk</span><span><i class="rp-dot expense"></i>Pengeluaran</span></div>
                 </div>
-                @if ($summary['income'] > 0 || $summary['expense'] > 0)
+                @if ($summary['income'] > 0 || $summary['total_expense'] > 0)
                     <div class="rp-scroll"><div class="rp-chart" aria-hidden="true">
                         @foreach ($trend as $month)
-                            <div class="rp-month" title="{{ $month['label'] }}: dana bersih {{ $money($month['net']) }}, dana tersalurkan {{ $money($month['expense']) }}">
-                                <div class="rp-bars"><i style="height:{{ round($month['net'] / $chartMax * 150, 1) }}px"></i><i class="expense" style="height:{{ round($month['expense'] / $chartMax * 150, 1) }}px"></i></div>
+                            <div class="rp-month" title="{{ $month['label'] }}: dana masuk {{ $money($month['income']) }}, pengeluaran {{ $money($month['total_expense']) }}">
+                                <div class="rp-bars"><i style="height:{{ round($month['income'] / $chartMax * 150, 1) }}px"></i><i class="expense" style="height:{{ round($month['total_expense'] / $chartMax * 150, 1) }}px"></i></div>
                                 <span>{{ $month['label'] }}</span>
-                                <small>{{ $money($month['net']) }}</small>
+                                <small>{{ $money($month['income']) }}</small>
                             </div>
                         @endforeach
                     </div></div>
                     <table class="rp-sr">
-                        <caption>Dana bersih dan dana tersalurkan per bulan</caption>
-                        <thead><tr><th scope="col">Bulan</th><th scope="col">Donasi terverifikasi</th><th scope="col">Biaya operasional</th><th scope="col">Dana bersih</th><th scope="col">Dana tersalurkan</th></tr></thead>
+                        <caption>Dana masuk dan pengeluaran per bulan</caption>
+                        <thead><tr><th scope="col">Bulan</th><th scope="col">Donasi terverifikasi</th><th scope="col">Biaya operasional</th><th scope="col">Dana setelah operasional</th><th scope="col">Total pengeluaran</th></tr></thead>
                         <tbody>
                         @foreach ($trend as $month)
-                            <tr><td>{{ $month['label'] }}</td><td>{{ $money($month['income']) }}</td><td>{{ $money($month['operational']) }}</td><td>{{ $money($month['net']) }}</td><td>{{ $money($month['expense']) }}</td></tr>
+                            <tr><td>{{ $month['label'] }}</td><td>{{ $money($month['income']) }}</td><td>{{ $money($month['operational']) }}</td><td>{{ $money($month['net']) }}</td><td>{{ $money($month['total_expense']) }}</td></tr>
                         @endforeach
                         </tbody>
                     </table>
@@ -223,9 +223,38 @@
             </section>
         </div>
 
+        <section class="us-sec" aria-label="Rincian penggunaan dana">
+            <h3>Rincian Penggunaan Dana</h3>
+            <p class="rp-muted">Biaya penyaluran dijelaskan tanpa dihitung dua kali. Data lama yang belum memiliki jumlah dan harga satuan ditandai belum dirinci.</p>
+            <p class="rp-muted">Sisa dana periode bukan saldo rekening: saldo awal, pengembalian dana, dan biaya yang belum dicatat tidak termasuk. Cadangan operasional 5%: {{ $money($summary['operational_reserve']) }}; bukan pengeluaran aktual.</p>
+            @unless ($costsReady)<p class="rp-error">Jalankan migrasi rincian biaya pada server untuk mengaktifkan pencatatan.</p>@endunless
+            @if ($costsReady)
+                <div style="margin:20px 0" wire:key="report-cost-draft">
+                    <h4 style="font-weight:700;margin-bottom:8px">Isi rincian laporan</h4>
+                    <p class="rp-muted" style="margin-bottom:16px">Aktifkan bagian yang ingin diisi. Isian disimpan saat Kirim ke Donatur. Ekspor Data hanya mengunduh catatan yang sudah tersimpan. Uraian dan nota akan dilihat donatur; tutupi informasi pribadi.</p>
+                    {{ $this->form }}
+                </div>
+            @endif
+            <h4 style="font-weight:700;margin:16px 0">Pengeluaran yang sudah tersimpan</h4>
+            <div class="us-table-wrap"><table class="us-table">
+                <thead><tr><th>Tanggal / Referensi</th><th>Kategori / Uraian</th><th>Jumlah</th><th>Harga satuan</th><th>Total</th><th>Bukti</th></tr></thead>
+                <tbody>
+                @forelse ($costItems as $item)
+                    <tr><td>{{ $item['date'] }}<div class="us-sub">{{ $item['reference'] }}</div></td>
+                        <td><strong>{{ $item['category_label'] }}</strong><div>{{ $item['description'] }}</div></td>
+                        <td>{{ $item['itemized'] ? $item['quantity'].' '.$item['unit'] : 'Belum dirinci' }}</td>
+                        <td>{{ $item['itemized'] ? $money($item['unit_price']) : '—' }}</td><td>{{ $money($item['amount']) }}</td>
+                        <td>@if (!empty($item['proof_path']))<a href="{{ route('admin.report-cost-proof', ['item' => $item['id']]) }}" target="_blank" rel="noopener">Lihat nota</a>@else Belum dilampirkan @endif</td>
+                    </tr>
+                @empty <tr><td colspan="6">Belum ada pengeluaran tercatat pada periode ini.</td></tr>
+                @endforelse
+                </tbody>
+                <tfoot><tr><th colspan="4">Total pengeluaran</th><th>{{ $money($summary['total_expense']) }}</th><th></th></tr></tfoot>
+            </table></div>
+        </section>
         <section class="us-sec" aria-labelledby="report-detail">
             <h3 id="report-detail">Rincian Transaksi</h3>
-            <p class="rp-muted">Rincian berikut digunakan untuk mencocokkan angka ringkasan dengan transaksi sumbernya. Nominal donasi belum dipotong {{ $rate }}% biaya operasional.</p>
+            <p class="rp-muted">Rincian berikut digunakan untuk mencocokkan angka ringkasan dengan transaksi sumbernya. Nominal donasi ditampilkan utuh; operasional aktual dirinci sebagai pengeluaran tersendiri.</p>
             <div class="rp-tabs" role="group" aria-label="Jenis rincian">
                 <button type="button" wire:click="selectDetail('donations')" aria-pressed="{{ $this->detail === 'donations' ? 'true' : 'false' }}">Donasi Terverifikasi</button>
                 <button type="button" wire:click="selectDetail('distributions')" aria-pressed="{{ $this->detail === 'distributions' ? 'true' : 'false' }}">Penyaluran Dicairkan</button>
@@ -271,5 +300,8 @@
                 <div class="us-pg">
                     <button type="button" wire:click="goTo({{ $page - 1 }})" {{ $page <= 1 ? 'disabled' : '' }}>‹ Sebelumnya</button>
                     <button type="button" wire:click="goTo({{ $page + 1 }})" {{ $page >= $last ? 'disabled' : '' }}>Berikutnya ›</button>
+                </div>
+            </div>
+        </section>
     </div>
 </x-filament-panels::page>

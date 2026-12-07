@@ -15,6 +15,8 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('chat-lampiran/{message}', \App\Http\Controllers\Web\ChatAttachmentController::class)->middleware('signed')->whereNumber('message')->name('chat.attachment');
 
+Route::get('laporan-bukti/{report}/{item}', \App\Http\Controllers\Web\ReportProofController::class)->middleware(['signed', 'throttle:60,1'])->whereNumber('report')->whereNumber('item')->name('report.proof');
+
 Route::get('/', fn () => redirect('/admin'));
 Route::view('donasi/selesai', 'payment-return');
 Route::view('donasi/gagal', 'payment-return');
@@ -35,6 +37,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         ->middleware(['guest', 'throttle:5,1'])->name('login.submit');
 
     Route::middleware(['auth', 'active', 'staff.role:super_admin'])->group(function () {
+        Route::get('laporan/bukti-biaya/{item}', function (int $item) { return \App\Http\Controllers\Web\ReportProofController::file(\Illuminate\Support\Facades\DB::table('report_cost_items')->where('id', $item)->value('proof_path')); })->whereNumber('item')->name('report-cost-proof');
         Route::post('notifikasi-kuota/periksa', [\App\Http\Controllers\Web\QuotaNotificationController::class, 'refresh'])->middleware('throttle:20,1')->name('quota-notifications.refresh');
         Route::post('notifikasi-kuota/{notification}/baca', [\App\Http\Controllers\Web\QuotaNotificationController::class, 'read'])->whereNumber('notification')->name('quota-notifications.read');
         Route::get('penyaluran/{distribution}/bukti-penyaluran', \App\Http\Controllers\Web\DistributionProofController::class)->name('distribution-proof');
@@ -45,7 +48,9 @@ Route::prefix('admin')->name('admin.')->group(function () {
         });
         Route::controller(\App\Http\Controllers\Web\ShippingController::class)
             ->prefix('penyaluran/{distribution}/biteship')->name('shipping.')->group(function () {
-                Route::get('/', 'show')->name('show');
+                Route::get('laporan-bukti/{report}/{item}', \App\Http\Controllers\Web\ReportProofController::class)->middleware(['signed', 'throttle:60,1'])->whereNumber('report')->whereNumber('item')->name('report.proof');
+
+Route::get('/', 'show')->name('show');
                 Route::post('/ongkir', 'quote')->middleware('throttle:20,1')->name('quote');
                 Route::post('/pesan', 'book')->middleware('throttle:6,1')->name('book');
                 Route::post('/lacak', 'track')->middleware('throttle:20,1')->name('track');

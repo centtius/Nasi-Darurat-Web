@@ -47,11 +47,7 @@ Route::middleware(['auth:sanctum', 'active', 'mobile.account'])->group(function 
 
     Route::get('donations', [DonationController::class, 'index']);
     Route::get('donations/summary', [DonationController::class, 'summary']);
-    Route::get('published-reports', function (\Illuminate\Http\Request $request) {
-        abort_unless($request->user()->isDonor(), 403);
-        return ['data' => \Illuminate\Support\Facades\DB::table('published_reports')->latest('id')->limit(12)
-            ->pluck('payload')->map(fn ($payload) => json_decode($payload, true))];
-    });
+    Route::get('published-reports', \App\Http\Controllers\Api\PublishedReportController::class);
     Route::post('donations/money', [DonationController::class, 'storeMoney']);
     Route::post('donations/goods', [DonationController::class, 'storeGoods']);
     Route::get('donations/{donation}', [DonationController::class, 'show'])->whereNumber('donation');

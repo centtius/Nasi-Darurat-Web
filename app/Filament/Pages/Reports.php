@@ -2,13 +2,25 @@
 
 namespace App\Filament\Pages;
 
+use App\Support\ReportCosts;
 use App\Support\ReportData;
 use App\Support\ReviewPageHelpers;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Repeater;
+use Filament\Forms\Components\Section;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
+use Filament\Forms\Form;
+use Filament\Forms\Get;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Url;
 
@@ -16,7 +28,7 @@ class Reports extends Page
 {
     use ReviewPageHelpers;
 
-    /** Potongan biaya operasional dari donasi terverifikasi (5%). */
+    /** Cadangan operasional 5%; tidak otomatis dibukukan sebagai pengeluaran. */
     public const OPERATIONAL_RATE = 0.05;
 
     protected static ?string $slug = 'laporan';
@@ -43,6 +55,8 @@ class Reports extends Page
 
     public string $draftUntil = '';
 
+    public array $costDraft = [];
+
     public function mount(): void
     {
         $this->guard();
@@ -57,6 +71,7 @@ class Reports extends Page
         }
         $this->draftFrom = $this->from;
         $this->draftUntil = $this->until;
+        $this->form->fill();
         $this->detail = in_array($this->detail, ['donations', 'distributions'], true) ? $this->detail : 'donations';
     }
 
@@ -74,7 +89,7 @@ class Reports extends Page
                 ->color('primary')
                 ->requiresConfirmation()
                 ->modalHeading('Kirim laporan ke donatur?')
-                ->modalDescription('Ringkasan, penyaluran, perjalanan pengajuan, dan grafik bulanan untuk periode yang sedang tampil akan bisa dilihat di aplikasi donatur. Rincian transaksi tidak ikut terkirim.')
+                ->modalDescription('Ringkasan dan rincian penggunaan dana beserta bukti biaya akan terbit di aplikasi donatur. Pastikan uraian dan nota tidak memuat identitas atau alamat penerima.')
                 ->modalSubmitActionLabel('Kirim')
                 ->action(fn () => $this->publishToDonors()),
 
@@ -84,6 +99,47 @@ class Reports extends Page
                 ->color('gray')
                 ->action(fn () => $this->exportCsv()),
         ];
+    }
+
+    public function form(Form $form): Form
+    {
+        return $form->statePath('costDraft')->schema([
+            Toggle::make('add_distribution')->label('Isi / perbarui rincian penyaluran')->live()->default(false),
+            Section::make('Rincian penyaluran')->statePath('distribution')
+                ->description('Total rincian harus sama dengan bantuan, kurir, dan transfer yang sudah dicairkan.')
+                ->schema(fn () => $this->costForm(false))->visible(fn (Get $get) => (bool) $get('add_distribution')),
+            Toggle::make('add_operational')->label('Isi biaya operasional baru')->live()->default(false),
+            Section::make('Biaya operasional aktual')->statePath('operational')
+                ->description('Isi belanja yang benar-benar dibayar pada periode laporan. Bukan cadangan 5%.')
+                ->schema(fn () => $this->costForm(true))->visible(fn (Get $get) => (bool) $get('add_operational')),
+            Select::make('void_ids')->label('Catatan operasional yang perlu dibatalkan (opsional)')->multiple()->searchable()
+                ->helperText('Pilih hanya catatan yang keliru. Pembatalan diproses saat Kirim ke Donatur; jejak audit dan laporan terdahulu tetap tersimpan.')
+                ->options(fn () => Schema::hasTable('report_cost_items') ? $this->report()->operationalRows()->latest('id')->get()
+                    ->mapWithKeys(fn ($i) => [$i->id => 'ND-OP-'.$i->id.' | '.$i->description.' | '.ReportData::rp($i->amount)])->all() : []),
+        ]);
+    }
+
+    protected function costForm(bool $operational): array
+    {
+        $this->guard();
+        $fields = $operational
+            ? [DatePicker::make('spent_date')->label('Tanggal pengeluaran (WIB)')->default(min($this->until, now('Asia/Jakarta')->toDateString()))->minDate($this->from)->maxDate(min($this->until, now('Asia/Jakarta')->toDateString()))->required()]
+            : [Select::make('distribution_id')->label('Penyaluran yang sudah dicairkan')->required()->searchable()
+                ->options(fn () => DB::table('distributions')->whereNotNull('disbursed_at')->latest('disbursed_at')->limit(100)->get()
+                    ->mapWithKeys(fn ($d) => [$d->id => 'ND-DEL-'.$d->id.' | Bantuan '.ReportData::rp($d->assistance_amount).' | Kurir '.ReportData::rp($d->shipping_fee).' | Transfer '.ReportData::rp($d->transfer_fee)])->all())
+                ->getSearchResultsUsing(fn (string $search) => DB::table('distributions')->whereNotNull('disbursed_at')->where('id', (int) preg_replace('/\D/', '', $search))->get()
+                    ->mapWithKeys(fn ($d) => [$d->id => 'ND-DEL-'.$d->id.' | Bantuan '.ReportData::rp($d->assistance_amount).' | Kurir '.ReportData::rp($d->shipping_fee).' | Transfer '.ReportData::rp($d->transfer_fee)])->all())];
+        $fields[] = Repeater::make('items')->label('Rincian penggunaan dana')->minItems(1)->maxItems(50)->defaultItems(1)->schema([
+            Select::make('category')->label('Kategori')->options($operational ? ['operational' => 'Operasional'] : array_diff_key(ReportCosts::LABELS, ['operational' => true]))->default($operational ? 'operational' : 'assistance')->required(),
+            TextInput::make('description')->label('Uraian publik (contoh: paket makanan / kemasan)')->maxLength(200)->required(),
+            TextInput::make('quantity')->label('Jumlah')->integer()->minValue(1)->maxValue(100000)->default(1)->required(),
+            TextInput::make('unit')->label('Satuan (porsi, buah, perjalanan)')->maxLength(30)->required(),
+            TextInput::make('unit_price')->label('Harga per satuan')->prefix('Rp')->numeric()->minValue(0.01)->maxValue(1000000000)->required(),
+        ])->columns(2);
+        $fields[] = FileUpload::make('proof')->label('Nota / bukti biaya (opsional)')->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp', 'application/pdf'])->maxSize(10240)->storeFiles(false)
+            ->helperText('Bukti akan dapat dibuka donatur setelah laporan diterbitkan. Tutupi NIK, alamat, nomor rekening dan informasi pribadi.');
+
+        return $fields;
     }
 
     private function validatePeriod(string $from, string $until): void
@@ -147,22 +203,17 @@ class Reports extends Page
     }
 
     /**
-     * Tambahkan potongan operasional (5%) ke ringkasan dan tren bulanan.
-     * Per bulan: operasional = 5% dari donasi masuk, bersih = donasi masuk - operasional.
+     * Biaya operasional berasal dari pengeluaran aktual yang dicatat admin.
+     * Cadangan 5% bukan pengeluaran dan tidak dikurangkan lagi.
      *
      * @return array{0: array, 1: array}
      */
     private function withOperational(ReportData $report): array
     {
-        $cut = fn ($income) => round((float) $income * self::OPERATIONAL_RATE, 2);
-
         $summary = $report->summary();
-        $summary['operational'] = $cut($summary['income']);
-        $summary['net'] = round((float) $summary['income'] - $summary['operational'], 2);
-
-        $trend = array_map(function ($month) use ($cut) {
-            $month['operational'] = $cut($month['income']);
-            $month['net'] = round((float) $month['income'] - $month['operational'], 2);
+        $summary['net'] = round($summary['income'] - $summary['operational'], 2);
+        $trend = array_map(function ($month) {
+            $month['net'] = round($month['income'] - $month['operational'], 2);
 
             return $month;
         }, $report->trend());
@@ -180,7 +231,7 @@ class Reports extends Page
         $page = min(max(1, $this->pageNo), $last);
 
         return [
-            'summary' => $summary, 'trend' => $trend,
+            'summary' => $summary, 'trend' => $trend, 'costItems' => $report->costItems(), 'costsReady' => Schema::hasTable('report_cost_items'),
             'statuses' => $report->requestStatuses(), 'rows' => $query->forPage($page, 10)->get(),
             'total' => $total, 'page' => $page, 'last' => $last,
             'rate' => (int) round(self::OPERATIONAL_RATE * 100),
@@ -190,32 +241,65 @@ class Reports extends Page
 
     /**
      * Kirim laporan ke aplikasi donatur.
-     * Hanya data agregat yang disimpan: rincian transaksi (donationRows / distributionRows),
+     * Rincian biaya publik dan nota diterbitkan sebagai snapshot; identitas pada transaksi sumber,
      * nama donatur, dan nama penerima sengaja tidak disertakan demi privasi.
      */
     public function publishToDonors(): void
     {
         $report = $this->report();
-        [$summary, $trend] = $this->withOperational($report);
-
-        $payload = [
-            'period' => ['from' => $this->from, 'until' => $this->until],
-            'operational_rate' => self::OPERATIONAL_RATE,
-            'summary' => $summary,
-            'needs' => $report->needs(),
-            'statuses' => $report->requestStatuses(),
-            'trend' => $trend,
-        ];
-        DB::table('published_reports')->insert([
-            'period_from' => $this->from,
-            'period_until' => $this->until,
-            'payload' => json_encode($payload, JSON_UNESCAPED_UNICODE),
-            'published_by' => auth()->id(),
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
-
-        Notification::make()->title('Laporan terkirim ke aplikasi donatur')->success()->send();
+        $draft = Schema::hasTable('report_cost_items') ? $this->form->getState() : [];
+        $paths = [];
+        try {
+            DB::transaction(function () use ($report, $draft, &$paths) {
+                $service = app(ReportCosts::class);
+                if (! empty($draft['add_operational'])) {
+                    validator(['costDraft' => $draft], ['costDraft.operational.spent_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.$this->from, 'before_or_equal:'.$this->until]])->validate();
+                }
+                foreach (['distribution' => false, 'operational' => true] as $key => $operational) {
+                    if (empty($draft['add_'.$key])) {
+                        continue;
+                    }
+                    $data = $draft[$key] ?? [];
+                    if (! $operational && ! $report->distributions()->where('d.id', $data['distribution_id'] ?? 0)->exists()) {
+                        throw ValidationException::withMessages(['costDraft.distribution.distribution_id' => 'Pilih penyaluran yang dicairkan pada periode laporan.']);
+                    }
+                    try {
+                        $path = $service->record($data, $operational);
+                        if ($path) {
+                            $paths[] = $path;
+                        }
+                    } catch (ValidationException $e) {
+                        $messages = [];
+                        foreach ($e->errors() as $field => $errors) {
+                            $messages['costDraft.'.$key.'.'.$field] = $errors;
+                        }
+                        throw ValidationException::withMessages($messages);
+                    }
+                }
+                foreach ($draft['void_ids'] ?? [] as $id) {
+                    abort_unless($report->operationalRows()->where('id', (int) $id)->exists(), 422);
+                    $service->voidOperational((int) $id);
+                }
+                [$summary, $trend] = $this->withOperational($report);
+                $payload = [
+                    'period' => ['from' => $this->from, 'until' => $this->until], 'schema_version' => 2,
+                    'operational_rate' => self::OPERATIONAL_RATE, 'cost_items' => $report->costItems(),
+                    'summary' => $summary, 'needs' => $report->needs(), 'statuses' => $report->requestStatuses(), 'trend' => $trend,
+                ];
+                DB::table('published_reports')->insert([
+                    'period_from' => $this->from, 'period_until' => $this->until,
+                    'payload' => json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+                    'published_by' => auth()->id(), 'created_at' => now(), 'updated_at' => now(),
+                ]);
+            });
+        } catch (\Throwable $e) {
+            if ($paths) {
+                Storage::disk('local')->delete($paths);
+            }
+            throw $e;
+        }
+        $this->form->fill();
+        Notification::make()->title('Rincian disimpan dan laporan terkirim ke aplikasi donatur')->success()->send();
     }
 
     public function exportCsv()
