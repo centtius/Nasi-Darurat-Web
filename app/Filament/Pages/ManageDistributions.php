@@ -17,17 +17,25 @@ class ManageDistributions extends Page
     protected static bool $shouldRegisterNavigation = false;
     protected static ?string $title = 'Manajemen Penyaluran & Pengiriman';
 
-    private const PER_PAGE = 6;
+    private const PER_PAGE = 10;
 
-    private const FROM = 'FROM distributions d
-        JOIN assistance_requests r ON r.id = d.request_id
+    /** Satu baris = satu pengajuan (penyaluran bisa belum ada). */
+    private const FROM = 'FROM assistance_requests r
+        LEFT JOIN distributions d ON d.request_id = r.id
         LEFT JOIN profiles p ON p.user_id = r.user_id';
 
+    /**
+     * !! SESUAIKAN nilai r.status dengan enum di database kamu !!
+     * Urutan penting: tahap penyaluran (d.*) menimpa status pengajuan.
+     */
     private const STATE = "CASE
-        WHEN d.stopped_at IS NOT NULL THEN 'gagal'
+        WHEN d.stopped_at IS NOT NULL THEN 'batal'
         WHEN d.completed_at IS NOT NULL THEN 'selesai'
-        WHEN d.disbursed_at IS NOT NULL THEN 'jalan'
-        ELSE 'siap' END";
+        WHEN d.id IS NOT NULL THEN 'proses'
+        WHEN r.cancelled_at IS NOT NULL OR r.status IN ('cancelled','canceled','rejected') THEN 'batal'
+        WHEN r.status = 'pending' THEN 'masuk'
+        WHEN r.status = 'approved' THEN 'disetujui'
+        ELSE 'proses' END";
 
     #[Url(as: 'q')]
     public string $search = '';
@@ -48,25 +56,25 @@ class ManageDistributions extends Page
 
     public function getSubheading(): ?string
     {
-        return 'Pantau distribusi paket pangan dan bantuan darurat dari persiapan hingga diterima penerima.';
+        return 'Pantau pengajuan bantuan dari permintaan masuk hingga diterima penerima.';
     }
 
     protected function getHeaderActions(): array
-{
-    return [
-        Action::make('create')
-            ->label('Buat Pengiriman Baru')
-            ->icon('heroicon-o-plus-circle')
-            ->color('primary')
-            ->extraAttributes(['style' => 'background:#00668f;color:#fff;'])
-            ->url(fn () => DistributionResource::getUrl('create')),
-        Action::make('export')
-            ->label('Ekspor Data Penyaluran')
-            ->icon('heroicon-o-arrow-down-tray')
-            ->color('gray')
-            ->action(fn () => $this->export()),
-    ];
-}
+    {
+        return [
+            Action::make('create')
+                ->label('Buat Pengiriman Baru')
+                ->icon('heroicon-o-plus-circle')
+                ->color('primary')
+                ->extraAttributes(['style' => 'background:#00668f;color:#fff;'])
+                ->url(fn () => DistributionResource::getUrl('create')),
+            Action::make('export')
+                ->label('Ekspor Data Penyaluran')
+                ->icon('heroicon-o-arrow-down-tray')
+                ->color('gray')
+                ->action(fn () => $this->export()),
+        ];
+    }
 
     public function updatedSearch(): void { $this->pageNo = 1; }
     public function updatedStatus(): void { $this->pageNo = 1; }
@@ -92,13 +100,11 @@ class ManageDistributions extends Page
     {
         return DB::selectOne(
             "SELECT COUNT(*) AS total,
-                    COUNT(*) FILTER (WHERE s = 'jalan')   AS jalan,
+                    COUNT(*) FILTER (WHERE s = 'masuk')   AS masuk,
+                    COUNT(*) FILTER (WHERE s IN ('disetujui','proses')) AS aktif,
                     COUNT(*) FILTER (WHERE s = 'selesai') AS selesai,
-                    COUNT(*) FILTER (WHERE s = 'gagal')   AS gagal,
-                    COUNT(*) FILTER (WHERE s = 'siap')    AS siap,
-                    COUNT(*) FILTER (WHERE created_at >= ?) AS minggu
-             FROM (SELECT " . self::STATE . " AS s, d.created_at FROM distributions d) t",
-            [now()->subDays(7)]
+                    COUNT(*) FILTER (WHERE s = 'batal')   AS batal
+             FROM (SELECT " . self::STATE . " AS s " . self::FROM . ") t"
         );
     }
 
@@ -110,10 +116,10 @@ class ManageDistributions extends Page
 
         if ($this->search !== '') {
             $like = '%' . trim($this->search) . '%';
-            $sql .= ' AND (r.recipient_name ILIKE ? OR p.full_name ILIKE ? OR r.delivery_address ILIKE ? OR CAST(d.id AS text) ILIKE ?)';
+            $sql .= ' AND (r.recipient_name ILIKE ? OR p.full_name ILIKE ? OR r.delivery_address ILIKE ? OR CAST(r.id AS text) ILIKE ?)';
             array_push($b, $like, $like, $like, $like);
         }
-        if (in_array($this->status, ['siap', 'jalan', 'selesai', 'gagal'], true)) {
+        if (array_key_exists($this->status, self::STATES)) {
             $sql .= ' AND ' . self::STATE . ' = ?';
             $b[] = $this->status;
         }
@@ -133,14 +139,19 @@ class ManageDistributions extends Page
         $last = max(1, (int) ceil($total / self::PER_PAGE));
         $page = min(max(1, $this->pageNo), $last);
 
+        // Permintaan masuk selalu paling atas, sisanya terbaru dulu.
         $rows = DB::select(
-            'SELECT d.id, d.request_id, d.status, d.assistance_amount, d.shipping_fee, d.transfer_fee, d.operator_proof_path,
-                    d.disbursed_at, d.completed_at, d.stopped_at, d.created_at,
-                    ' . self::STATE . " AS state,
-                    COALESCE(NULLIF(r.recipient_name, ''), p.full_name, 'Tanpa nama') AS name,
-                    r.delivery_address, r.assistance_type, r.need_description, r.fulfillment_method
-             " . self::FROM . $where . '
-             ORDER BY COALESCE(d.stopped_at, d.completed_at, d.disbursed_at, d.created_at) DESC, d.id DESC
+            'SELECT * FROM (
+                SELECT r.id AS request_id, r.created_at AS requested_at,
+                       d.id AS dist_id, d.status AS dist_status, d.assistance_amount, d.shipping_fee, d.transfer_fee,
+                       d.operator_proof_path, d.disbursed_at, d.completed_at, d.stopped_at,
+                       ' . self::STATE . " AS state,
+                       COALESCE(NULLIF(r.recipient_name, ''), p.full_name, 'Tanpa nama') AS name,
+                       r.delivery_address, r.assistance_type, r.need_description, r.fulfillment_method,
+                       r.requested_amount AS request_amount
+                " . self::FROM . $where . ') t
+             ORDER BY (CASE WHEN state = \'masuk\' THEN 0 ELSE 1 END),
+                      COALESCE(stopped_at, completed_at, disbursed_at, requested_at) DESC, request_id DESC
              LIMIT ? OFFSET ?',
             [...$b, self::PER_PAGE, ($page - 1) * self::PER_PAGE]
         );
@@ -179,7 +190,7 @@ class ManageDistributions extends Page
         return array_map(
             fn ($r) => $r->m,
             DB::select(
-                'SELECT DISTINCT r.fulfillment_method AS m ' . self::FROM . '
+                'SELECT DISTINCT r.fulfillment_method AS m FROM assistance_requests r
                  WHERE r.fulfillment_method IS NOT NULL ORDER BY 1'
             )
         );
@@ -187,22 +198,23 @@ class ManageDistributions extends Page
 
     // --------------------------------------------------------------- helper (dipakai view)
 
-    /** state => [label, kelas pill] */
+    /** state => [label, kelas pill] — urutan = urutan di dropdown filter */
     public const STATES = [
-        'siap'    => ['Disiapkan', 'warn'],
-        'jalan'   => ['Dalam Pengantaran', 'info'],
-        'selesai' => ['Tersalurkan', 'ok'],
-        'gagal'   => ['Dihentikan', 'bad'],
+        'masuk'     => ['Permintaan Masuk', 'warn'],
+        'disetujui' => ['Disetujui', 'info'],
+        'proses'    => ['Diproses', 'info'],
+        'selesai'   => ['Tersalurkan', 'ok'],
+        'batal'     => ['Dibatalkan', 'mute'],
     ];
-
-    public static function code(int|string $id): string
-    {
-        return 'ND-DEL-' . str_pad((string) $id, 4, '0', STR_PAD_LEFT);
-    }
 
     public static function rp(int|float|string|null $n): string
     {
         return 'Rp ' . number_format((float) $n, 0, ',', '.');
+    }
+
+    public static function isMoney(object $r): bool
+    {
+        return in_array($r->assistance_type, ['money', 'cash'], true) || $r->fulfillment_method === 'transfer';
     }
 
     public static function typeLabel(?string $t): string
@@ -210,7 +222,7 @@ class ManageDistributions extends Page
         return match ($t) {
             'food' => 'Makanan',
             'staples' => 'Sembako',
-            'cash', 'money' => 'Dana',
+            'cash', 'money' => 'Bantuan Uang',
             null, '' => 'Bantuan',
             default => ucfirst(str_replace('_', ' ', $t)),
         };
@@ -229,16 +241,15 @@ class ManageDistributions extends Page
         };
     }
 
-    /** [label, teks] untuk kolom waktu. */
-    public static function timeInfo(object $r): array
+    /** Keterangan waktu kecil di bawah status (null bila tidak perlu). */
+    public static function timeInfo(object $r): ?string
     {
         $fmt = fn ($v) => Carbon::parse($v)->locale('id')->isoFormat('D MMM YYYY, HH:mm');
 
         return match ($r->state) {
-            'selesai' => ['Tiba', $fmt($r->completed_at)],
-            'gagal' => ['Dihentikan', $fmt($r->stopped_at)],
-            'jalan' => ['Dicairkan', Carbon::parse($r->disbursed_at)->locale('id')->diffForHumans()],
-            default => ['Belum dikirim', 'Dibuat ' . Carbon::parse($r->created_at)->locale('id')->diffForHumans()],
+            'selesai' => 'Tiba ' . $fmt($r->completed_at),
+            'batal' => $r->stopped_at ? 'Dihentikan ' . $fmt($r->stopped_at) : null,
+            default => null,
         };
     }
 }

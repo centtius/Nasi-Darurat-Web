@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\DistributionResource\Pages;
 
+use App\Filament\Pages\ManageDistributions;
 use App\Filament\Resources\DistributionResource;
 use App\Services\DistributionService;
 use Filament\Actions\Action;
@@ -40,25 +41,45 @@ class EditDistribution extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
-            Action::make('biteship')->label('Pengiriman Biteship')->icon('heroicon-o-truck')
+            Action::make('biteship')
+                ->label('Pengiriman Biteship')
+                ->icon('heroicon-o-truck')
                 ->visible(fn () => $this->record->request?->fulfillment_method === 'external_delivery')
                 ->url(fn () => route('admin.shipping.show', $this->record)),
-            Action::make('disburse')->label('Salurkan Bantuan')->icon('heroicon-o-paper-airplane')
+
+            Action::make('disburse')
+                ->label('Salurkan Bantuan')
+                ->icon('heroicon-o-paper-airplane')
                 ->visible(fn () => $this->record->status === 'preparing')
                 ->modalHeading('Catat penyaluran bantuan')
                 ->modalDescription('Unggah bukti hanya setelah bantuan benar-benar disalurkan. Untuk pengiriman eksternal, pesan Biteship terlebih dahulu.')
-                ->form([FileUpload::make('proof')->label('Foto bukti penyaluran')->required()->image()
-                    ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])->maxSize(5120)
-                    ->disk('local')->visibility('private')->directory(fn () => 'distribution-proofs/'.$this->record->id)])
+                ->form([
+                    FileUpload::make('proof')
+                        ->label('Foto bukti penyaluran')
+                        ->required()
+                        ->image()
+                        ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])
+                        ->maxSize(5120)
+                        ->disk('local')
+                        ->visibility('private')
+                        ->directory(fn () => 'distribution-proofs/' . $this->record->id),
+                ])
                 ->action(function (array $data) {
                     app(DistributionService::class)->disburse($this->record, auth()->user(), $data['proof']);
                     Notification::make()->title('Penyaluran dan bukti tersimpan')->success()->send();
                     $this->redirect(static::getUrl(['record' => $this->record]));
                 }),
-            Action::make('proof')->label('Lihat Bukti Penyaluran')->icon('heroicon-o-photo')
+
+            Action::make('proof')
+                ->label('Lihat Bukti Penyaluran')
+                ->icon('heroicon-o-photo')
                 ->visible(fn () => (bool) $this->record->operator_proof_path)
-                ->url(fn () => route('admin.distribution-proof', $this->record))->openUrlInNewTab(),
-            Action::make('complete')->label('Tandai Selesai')->requiresConfirmation()
+                ->url(fn () => route('admin.distribution-proof', $this->record))
+                ->openUrlInNewTab(),
+
+            Action::make('complete')
+                ->label('Tandai Selesai')
+                ->requiresConfirmation()
                 ->modalDescription('Pastikan bantuan sudah diterima sebelum menandai selesai.')
                 ->visible(fn () => $this->record->status === 'disbursed')
                 ->action(function () {
@@ -66,7 +87,14 @@ class EditDistribution extends EditRecord
                     Notification::make()->title('Penyaluran selesai')->success()->send();
                     $this->redirect(static::getUrl(['record' => $this->record]));
                 }),
-            // Tombol "Kembali ke Penyaluran" dipindah ke atas judul (lihat view distribution-back).
+
+            // Selalu paling akhir, jadi posisinya di paling kanan.
+            Action::make('kembali')
+                ->label('Kembali ke Penyaluran')
+                ->icon('heroicon-o-arrow-left')
+                ->color('gray')
+                ->extraAttributes(['style' => 'color:#00668f !important;'])
+                ->url(ManageDistributions::getUrl()),
         ];
     }
 
