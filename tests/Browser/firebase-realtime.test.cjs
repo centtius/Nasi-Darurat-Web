@@ -51,10 +51,12 @@ async function boot(permission, incomingMessage = true) {
   return state;
 }
 
-test('compact shortcut hides connection status and notification button', () => {
+test('bell shortcut keeps an accessible name and hides connection status and notification button', () => {
   assert.match(template, /id="nd-enable-push" hidden/);
   assert.match(template, /id="nd-push-status" hidden/);
-  assert.match(template, /id="nd-chat-open"[^>]*>Pesan /);
+  assert.match(template, /id="nd-chat-open"[^>]*aria-label="Buka pesan dan notifikasi"/);
+  assert.match(template, /<svg[^>]*aria-hidden="true"/);
+  assert.doesNotMatch(template, /id="nd-chat-open"[^>]*>Pesan /);
 });
 
 test('existing permission auto-registers and own-account foreground messages still notify', async () => {

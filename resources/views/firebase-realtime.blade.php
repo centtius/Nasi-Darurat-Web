@@ -1,9 +1,16 @@
 @if(auth()->check() && config('firebase.enabled') && auth()->user()->account_status === 'active')
-<div id="nd-firebase-notifications" style="position:fixed;right:20px;bottom:18px;z-index:50;background:white;border:1px solid #ddd;border-radius:14px;padding:10px 14px;box-shadow:0 3px 14px #0001;font-size:13px">
-    <a id="nd-chat-open" href="{{ url('/admin/pesan') }}">Pesan <span id="nd-chat-unread" hidden></span></a>
+<div id="nd-firebase-notifications" style="position:fixed;right:20px;bottom:18px;z-index:50;background:white;border:1px solid #ddd;border-radius:50%;padding:0;box-shadow:0 3px 14px #0001;font-size:13px">
+    <a id="nd-chat-open" href="{{ url('/admin/pesan') }}" aria-label="Buka pesan dan notifikasi" title="Pesan dan notifikasi" style="display:flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:50%;color:#00668f">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
+            <path d="M10 21h4" />
+        </svg>
+        <span id="nd-chat-unread" hidden></span>
+    </a>
     <button id="nd-enable-push" hidden type="button" style="margin-left:12px;color:#00668f">Aktifkan notifikasi</button>
     <span id="nd-push-status" hidden role="status"></span>
 </div>
+<style>#nd-chat-open:focus-visible{outline:3px solid #00668f;outline-offset:3px}</style>
 <script type="module">
 const owner=@json((string) auth()->id());
 const status=document.getElementById('nd-push-status'), button=document.getElementById('nd-enable-push');
@@ -68,7 +75,7 @@ try {
       await register(messaging,{vapidKey:data.vapid_key,serviceWorkerRegistration:sw});
     }
     button.onclick=()=>enable().catch(e=>{status.textContent=e.message;});
-    // Preserve notification permission setup through the visible Pesan shortcut.
+    // Preserve notification permission setup through the visible bell shortcut.
     document.getElementById('nd-chat-open').addEventListener('click',event=>{
       if(Notification.permission!=='default' || !data.vapid_key)return;
       event.preventDefault();
