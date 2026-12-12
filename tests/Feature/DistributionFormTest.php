@@ -317,4 +317,27 @@ class DistributionFormTest extends TestCase
             ->assertActionHidden('manageTransfer')->assertActionVisible('editDistribution');
         $this->assertSame(1, Distribution::count());
     }
+    public function test_create_page_restores_summary_and_cost_details_without_shipping_inputs(): void
+    {
+        \Illuminate\Support\Facades\Http::preventStrayRequests();
+        $this->get(DistributionResource::getUrl('create', ['request_id' => 1]))
+            ->assertOk()->assertSee('Penerima dan kontak')->assertSee('Tujuan bantuan')
+            ->assertSee('Metode penyaluran')->assertSee('Rincian penyaluran')->assertSee('Biaya transfer')
+            ->assertSee('Buat Penyaluran')->assertDontSee('Nama pengirim')->assertDontSee('Berat paket (gram)');
+        Livewire::test(CreateDistribution::class)->fillForm(['request_id' => 1])->call('create')->assertHasNoFormErrors();
+        $this->assertDatabaseHas('distributions', ['request_id' => 1, 'assistance_amount' => 30000, 'status' => 'preparing', 'disbursed_at' => null]);
+        $this->assertSame(0, DB::table('deliveries')->count());
+    }
+
+    public function test_shared_create_form_keeps_entered_money_allocation_and_transfer_fee(): void
+    {
+        $this->regularRequest();
+        DB::table('assistance_requests')->where('id', 1)->update([
+            'assistance_type' => 'money', 'fulfillment_method' => 'transfer', 'requested_amount' => 20000,
+        ]);
+        $this->get(DistributionResource::getUrl('create', ['request_id' => 1]))->assertOk()->assertSee('Rincian penyaluran');
+        Livewire::test(CreateDistribution::class)->fillForm(['request_id' => 1, 'assistance_amount' => 18000, 'transfer_fee' => 2500])
+            ->call('create')->assertHasNoFormErrors();
+        $this->assertDatabaseHas('distributions', ['request_id' => 1, 'assistance_amount' => 18000, 'transfer_fee' => 2500, 'shipping_fee' => 0]);
+    }
 }
