@@ -435,4 +435,27 @@ class ReportsTest extends TestCase
         $this->assertSame(0, DB::table('report_cost_items')->count());
         $this->assertSame([], \Illuminate\Support\Facades\Storage::disk('local')->allFiles('report-proofs'));
     }
+    public function test_header_action_publishes_distribution_only_and_reports_invalid_totals(): void
+    {
+        $this->fixtures(); $this->costSchema(); $this->publicationSchema();
+        $draft = ['add_distribution' => true, 'distribution' => $this->distributionDetail(), 'add_operational' => false, 'void_ids' => []];
+        $page = Livewire::test(Reports::class, ['from' => '2026-10-01', 'until' => '2026-10-31'])
+            ->set('costDraft', $draft)->callAction('export')->assertHasNoErrors()
+            ->assertNotified('Rincian disimpan dan laporan terkirim ke aplikasi donatur');
+        $this->assertSame(1, DB::table('published_reports')->count());
+        $this->assertSame(2, DB::table('report_cost_items')->count());
+        $payload = json_decode(DB::table('published_reports')->value('payload'), true);
+        $this->assertSame(51000, $payload['summary']['expense']);
+        $draft['distribution']['items'][0]['category'] = 'transfer';
+        $page->set('costDraft', $draft)->callAction('export')->assertHasErrors(['costDraft.distribution.items'])->assertNotified('Laporan belum terkirim')->assertSee('Perbaiki rincian berikut')->assertSet('costDraft.add_distribution', true);
+        $this->assertSame(1, DB::table('published_reports')->count());
+    }
+    public function test_header_action_reports_server_failure_without_clearing_draft(): void
+    {
+        $this->fixtures(); $this->costSchema();
+        Livewire::test(Reports::class, ['from' => '2026-10-01', 'until' => '2026-10-31'])
+            ->set('costDraft', $this->inlineDraft())->callAction('export')
+            ->assertNotified('Laporan gagal dikirim')->assertSet('costDraft.add_distribution', true);
+        $this->assertSame(0, DB::table('report_cost_items')->count());
+    }
 }

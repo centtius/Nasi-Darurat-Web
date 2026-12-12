@@ -1,4 +1,12 @@
 <x-filament-panels::page>
+    @if ($errors->any())
+        <div class="rp-error" role="alert" style="border:1px solid #efb4b4;border-radius:12px;padding:16px">
+            <strong>Laporan belum terkirim. Perbaiki rincian berikut, lalu klik Kirim ke Donatur kembali.</strong>
+            <ul style="list-style:disc;padding-left:20px;margin-top:8px">
+                @foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach
+            </ul>
+        </div>
+    @endif
     @php
         $money = fn ($v) => \App\Support\ReportData::rp($v);
         $number = fn ($v) => number_format((int) $v, 0, ',', '.');

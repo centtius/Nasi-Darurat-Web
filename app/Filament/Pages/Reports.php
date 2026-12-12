@@ -91,7 +91,7 @@ class Reports extends Page
                 ->modalHeading('Kirim laporan ke donatur?')
                 ->modalDescription('Ringkasan dan rincian penggunaan dana beserta bukti biaya akan terbit di aplikasi donatur. Pastikan uraian dan nota tidak memuat identitas atau alamat penerima.')
                 ->modalSubmitActionLabel('Kirim')
-                ->action(fn () => $this->publishToDonors()),
+                ->action(fn () => $this->sendReport()),
 
             Action::make('exportCsv')
                 ->label('Ekspor Data')
@@ -244,6 +244,23 @@ class Reports extends Page
      * Rincian biaya publik dan nota diterbitkan sebagai snapshot; identitas pada transaksi sumber,
      * nama donatur, dan nama penerima sengaja tidak disertakan demi privasi.
      */
+    public function sendReport(): void
+    {
+        $this->guard();
+        try {
+            $this->publishToDonors();
+        } catch (ValidationException $exception) {
+            $this->setErrorBag($exception->errors());
+            Notification::make()->title('Laporan belum terkirim')
+                ->body(e(collect($exception->errors())->flatten()->first() ?? 'Periksa kembali rincian laporan.'))
+                ->danger()->persistent()->send();
+        } catch (\Throwable $exception) {
+            report($exception);
+            Notification::make()->title('Laporan gagal dikirim')
+                ->body('Terjadi kesalahan pada server. Isian tetap tersimpan di formulir. Coba kirim lagi; jika masih gagal, minta pengelola memeriksa log server.')
+                ->danger()->persistent()->send();
+        }
+    }
     public function publishToDonors(): void
     {
         $report = $this->report();
