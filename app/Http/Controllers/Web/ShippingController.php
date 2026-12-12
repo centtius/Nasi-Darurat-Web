@@ -34,6 +34,7 @@ class ShippingController extends Controller
     {
         $destination = $this->destination($distribution);
         $this->assertOpen($distribution, $destination);
+        $request->session()->forget($this->quoteKey($distribution));
         $form = $request->validate([
             'origin_contact_name' => 'required|string|max:100', 'origin_contact_phone' => 'required|regex:/^\+?[0-9]{8,16}$/',
             'origin_address' => 'required|string|min:8|max:500', 'origin_postal_code' => 'required|digits:5',
