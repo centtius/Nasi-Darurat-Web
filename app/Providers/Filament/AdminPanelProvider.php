@@ -44,11 +44,12 @@ class AdminPanelProvider extends PanelProvider
             ->brandName('Nasi Darurat')
             ->brandLogo(fn () => new HtmlString('
                 <div class="nd-brand">
-                    <img src="https://res.cloudinary.com/uklf3y6w/image/upload/v1793025807/nasi-darurat-ikon-biru.svg" alt="Nasi Darurat">
+                    <img src="'.e(asset('brand/nasi-darurat.svg')).'" alt="Nasi Darurat">
                     <span class="nd-brand-text">Nasi Darurat</span>
                 </div>
             '))
             ->brandLogoHeight('2.5rem')
+            ->favicon(asset('brand/nasi-darurat.svg'))
             ->colors([
                 'primary' => Color::hex('#00668F'),
                 'warning' => Color::hex('#00668F'),

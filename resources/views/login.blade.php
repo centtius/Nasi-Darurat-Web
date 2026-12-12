@@ -502,7 +502,7 @@
         <div class="nd-brand nd-brand--photo">
             <img
                 class="nd-logo"
-                src="https://res.cloudinary.com/uklf3y6w/image/upload/v1793025807/nasi-darurat-ikon-biru.svg"
+                src="{{ asset('brand/nasi-darurat.svg') }}"
                 alt="Logo Nasi Darurat"
             >
             <span>Nasi Darurat</span>
@@ -549,7 +549,7 @@
             <div class="nd-brand nd-brand--panel">
                 <img
                     class="nd-logo"
-                    src="https://res.cloudinary.com/uklf3y6w/image/upload/v1793025807/nasi-darurat-ikon-biru.svg"
+                    src="{{ asset('brand/nasi-darurat.svg') }}"
                     alt="Logo Nasi Darurat"
                 >
                 <span>Nasi Darurat</span>
