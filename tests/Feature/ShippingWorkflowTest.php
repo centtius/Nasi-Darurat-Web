@@ -34,7 +34,7 @@ class ShippingWorkflowTest extends TestCase
         $review=DB::table('assistance_reviews')->insertGetId(['request_id'=>$request->id,'review_type'=>'normal','decision'=>'approved','approved_budget'=>30000,
             'reviewed_by'=>$admin->id,'reviewed_at'=>now(),'created_at'=>now(),'updated_at'=>now()]);
         $d=Distribution::create(['request_id'=>$request->id,'review_id'=>$review,'operator_id'=>$admin->id,'assistance_amount'=>30000,'status'=>'preparing']);
-        $this->actingAs($admin,'web')->get(route('admin.shipping.show',$d))->assertOk()->assertSee('Cek ongkir');
+        $this->actingAs($admin,'web')->followingRedirects()->get(route('admin.shipping.show',$d))->assertOk()->assertSee('Cek ongkir');
         $this->post(route('admin.shipping.quote',$d),['origin_contact_name'=>'Pengirim Uji','origin_contact_phone'=>'0800000000',
             'origin_address'=>'Alamat penjemputan uji','origin_postal_code'=>'50111','destination_postal_code'=>'50112','weight'=>700])
             ->assertSessionHasNoErrors()->assertRedirect();

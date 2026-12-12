@@ -24,10 +24,9 @@ class ShippingController extends Controller
 
     public function show(Request $request, Distribution $distribution)
     {
-        $destination = $this->destination($distribution);
-        $delivery = DB::table('deliveries')->where('distribution_id', $distribution->id)->first();
-        $quote = $request->session()->get($this->quoteKey($distribution));
-        return view('shipping', compact('distribution', 'destination', 'delivery', 'quote'));
+        $this->destination($distribution);
+        $request->session()->reflash();
+        return redirect(\App\Filament\Pages\Shipping::getUrl(['distribution' => $distribution->id]));
     }
 
     public function quote(Request $request, Distribution $distribution, Biteship $api)
@@ -49,7 +48,7 @@ class ShippingController extends Controller
         }
         $request->session()->put($this->quoteKey($distribution), ['parcel' => $parcel, 'rates' => $rates,
             'expires' => now()->addMinutes(10)->timestamp, 'nonce' => (string) \Illuminate\Support\Str::uuid()]);
-        return redirect()->route('admin.shipping.show', $distribution);
+        return redirect(\App\Filament\Pages\Shipping::getUrl(['distribution' => $distribution->id]));
     }
 
     private function assertOpen(Distribution $distribution, object $destination): void
@@ -88,13 +87,13 @@ class ShippingController extends Controller
             $locked->forceFill(['shipping_fee' => $order['price'] ?? $rate['price']])->save();
         });
         $request->session()->forget($this->quoteKey($distribution));
-        return redirect()->route('admin.shipping.show', $distribution);
+        return redirect(\App\Filament\Pages\Shipping::getUrl(['distribution' => $distribution->id]));
     }
 
     public function track(Distribution $distribution, Biteship $api)
     {
         $delivery = DB::table('deliveries')->where('distribution_id', $distribution->id)->whereNotNull('biteship_order_id')->firstOrFail();
         $tracking = $api->tracking($delivery);
-        return redirect()->route('admin.shipping.show', $distribution)->with('tracking', $tracking);
+        return redirect(\App\Filament\Pages\Shipping::getUrl(['distribution' => $distribution->id]))->with('tracking', $tracking);
     }
 }

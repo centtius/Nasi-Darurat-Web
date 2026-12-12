@@ -34,7 +34,7 @@ class ManageDistributions extends Page
         WHEN d.id IS NOT NULL THEN 'proses'
         WHEN r.cancelled_at IS NOT NULL OR r.status IN ('cancelled','canceled','rejected') THEN 'batal'
         WHEN r.status = 'pending' THEN 'masuk'
-        WHEN r.status = 'approved' THEN 'disetujui'
+        WHEN r.status = 'approved' THEN 'proses'
         ELSE 'proses' END";
 
     #[Url(as: 'q')]
@@ -101,7 +101,7 @@ class ManageDistributions extends Page
         return DB::selectOne(
             "SELECT COUNT(*) AS total,
                     COUNT(*) FILTER (WHERE s = 'masuk')   AS masuk,
-                    COUNT(*) FILTER (WHERE s IN ('disetujui','proses')) AS aktif,
+                    COUNT(*) FILTER (WHERE s = 'proses') AS aktif,
                     COUNT(*) FILTER (WHERE s = 'selesai') AS selesai,
                     COUNT(*) FILTER (WHERE s = 'batal')   AS batal
              FROM (SELECT " . self::STATE . " AS s " . self::FROM . ") t"
@@ -201,7 +201,6 @@ class ManageDistributions extends Page
     /** state => [label, kelas pill] — urutan = urutan di dropdown filter */
     public const STATES = [
         'masuk'     => ['Permintaan Masuk', 'warn'],
-        'disetujui' => ['Disetujui', 'info'],
         'proses'    => ['Diproses', 'info'],
         'selesai'   => ['Tersalurkan', 'ok'],
         'batal'     => ['Dibatalkan', 'mute'],

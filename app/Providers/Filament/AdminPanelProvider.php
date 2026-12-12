@@ -122,6 +122,7 @@ class AdminPanelProvider extends PanelProvider
                     ->isActiveWhen(fn () => request()->routeIs(
                         ManageDistributions::getRouteName().'*',
                         'filament.admin.resources.distributions.*',
+                        \App\Filament\Pages\Shipping::getRouteName(),
                     ));
 
                 return $builder->items([

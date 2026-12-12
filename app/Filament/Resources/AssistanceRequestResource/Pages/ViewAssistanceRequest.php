@@ -103,16 +103,6 @@ class ViewAssistanceRequest extends ViewRecord
                 ->url(fn () => route('admin.receipts.show', $this->distribution()->id))
                 ->visible(fn (): bool => $this->distribution() !== null && ! $this->isMoney()),
 
-            // 3. Pengiriman baru lewat Biteship (hanya barang, metode pengiriman eksternal)
-            Action::make('biteship')
-                ->label('Pengiriman Biteship')
-                ->icon('heroicon-o-truck')
-                ->color('primary')
-                ->url(fn () => route('admin.shipping.show', $this->distribution()->id))
-                ->visible(fn (): bool => $this->distribution() !== null
-                    && ! $this->isMoney()
-                    && $this->getRecord()->fulfillment_method === 'external_delivery'),
-
             Action::make('kembali')
                 ->label('Kembali')
                 ->icon('heroicon-o-arrow-left')
