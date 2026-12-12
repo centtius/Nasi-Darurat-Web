@@ -88,6 +88,7 @@ class Reports extends Page
                 ->icon('heroicon-o-paper-airplane')
                 ->color('primary')
                 ->requiresConfirmation()
+                ->closeModalByClickingAway(false)
                 ->modalHeading('Kirim laporan ke donatur?')
                 ->modalDescription('Ringkasan dan rincian penggunaan dana beserta bukti biaya akan terbit di aplikasi donatur. Pastikan uraian dan nota tidak memuat identitas atau alamat penerima.')
                 ->modalSubmitActionLabel('Kirim')
@@ -156,6 +157,14 @@ class Reports extends Page
         ])->validate();
     }
 
+    /** Keep confirmation and unfinished cost entries stable during background refreshes. */
+    public function refreshReport(): void
+    {
+        $this->guard();
+        if ($this->mountedActions !== [] || ! empty($this->costDraft['add_distribution']) || ! empty($this->costDraft['add_operational'])) {
+            $this->skipRender();
+        }
+    }
     public function applyFilters(): void
     {
         $this->guard();

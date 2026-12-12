@@ -458,4 +458,34 @@ class ReportsTest extends TestCase
             ->assertNotified('Laporan gagal dikirim')->assertSet('costDraft.add_distribution', true);
         $this->assertSame(0, DB::table('report_cost_items')->count());
     }
+    public function test_confirmation_pauses_polling_and_can_submit_once_without_click_away(): void
+    {
+        $this->fixtures(); $this->costSchema(); $this->publicationSchema();
+        $page = Livewire::test(Reports::class, ['from' => '2026-10-01', 'until' => '2026-10-31'])
+            ->assertSee('wire:poll.5s.visible="refreshReport"', false)->mountAction('export')
+            ->assertDontSee('wire:poll.5s.visible="refreshReport"', false);
+        $this->assertFalse($page->instance()->getMountedAction()->isModalClosedByClickingAway());
+        $page->call('refreshReport')->assertSet('mountedActions', ['export']);
+        $this->assertSame(0, DB::table('published_reports')->count());
+        $page->callMountedAction()->assertHasNoErrors()
+            ->assertNotified('Rincian disimpan dan laporan terkirim ke aplikasi donatur')
+            ->assertSee('wire:poll.5s.visible="refreshReport"', false);
+        $this->assertSame(1, DB::table('published_reports')->count());
+        $page->call('refreshReport');
+        $this->assertSame(1, DB::table('published_reports')->count());
+        $page->mountAction('export')->unmountAction()->assertSet('mountedActions', [])
+            ->assertSee('wire:poll.5s.visible="refreshReport"', false);
+        $this->assertSame(1, DB::table('published_reports')->count());
+    }
+
+    public function test_cost_draft_pauses_polling_until_the_editor_is_closed(): void
+    {
+        $this->fixtures(); $this->costSchema();
+        $draft = $this->inlineDraft();
+        Livewire::test(Reports::class, ['from' => '2026-10-01', 'until' => '2026-10-31'])
+            ->set('costDraft', $draft)->assertDontSee('wire:poll.5s.visible="refreshReport"', false)
+            ->call('refreshReport')->assertSet('costDraft', $draft)
+            ->set('costDraft.add_distribution', false)->set('costDraft.add_operational', false)
+            ->assertSee('wire:poll.5s.visible="refreshReport"', false);
+    }
 }

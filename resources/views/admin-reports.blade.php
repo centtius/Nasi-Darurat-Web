@@ -144,7 +144,7 @@
         @media (prefers-reduced-motion: reduce) { .rp-presets button, .rp-tabs button, .dn-card { transition: none; } .dn-card:hover { transform: none; } }
     </style>
 
-    <div class="us rp" wire:poll.5s.visible wire:loading.attr="aria-busy" wire:target="applyFilters,preset,selectDetail,goTo">
+    <div class="us rp" @if (empty($mountedActions) && empty($costDraft['add_distribution']) && empty($costDraft['add_operational'])) wire:poll.5s.visible="refreshReport" @endif wire:loading.attr="aria-busy" wire:target="applyFilters,preset,selectDetail,goTo">
         <section class="us-sec" aria-label="Filter periode laporan">
             <form wire:submit="applyFilters" class="rp-filters">
                 <div class="rp-field"><label for="report-from">Tanggal mulai</label><input class="us-in" type="date" id="report-from" wire:model="draftFrom" min="2000-01-01" max="2100-12-31" required>@error('draftFrom')<span class="rp-error" role="alert">{{ $message }}</span>@enderror</div>
