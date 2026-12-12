@@ -7,8 +7,12 @@ use App\Filament\Resources\AssistanceRequestResource;
 use App\Filament\Resources\DistributionResource;
 use App\Models\Distribution;
 use App\Services\AssistanceQuota;
+use App\Services\DistributionService;
 use App\Support\OperationalAlerts;
 use Filament\Actions\Action;
+use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
+use Illuminate\Validation\ValidationException;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Support\Enums\MaxWidth;
 use Filament\Support\Facades\FilamentView;
@@ -58,8 +62,41 @@ class ViewAssistanceRequest extends ViewRecord
                 ->label('Atur Penyaluran')
                 ->icon('heroicon-o-truck')
                 ->url(fn () => DistributionResource::getUrl('create', ['request_id' => $this->getRecord()->id]))
-                ->visible(fn (): bool => $this->canReviewNormally()),
+                ->visible(fn (): bool => ! $this->isMoney() && $this->canReviewNormally()),
 
+            Action::make('manageTransfer')
+                ->label('Atur Bantuan Uang')
+                ->icon('heroicon-o-banknotes')
+                ->visible(fn (): bool => $this->isMoney() && $this->canReviewNormally())
+                ->modalHeading('Atur penyaluran bantuan uang')
+                ->modalDescription('Langkah ini mencatat penyaluran, tanpa memindahkan uang. Setelah transfer dilakukan, unggah bukti melalui Salurkan Bantuan. Biaya transfer diisi sesuai biaya admin bank, bukan nominal bantuan.')
+                ->modalSubmitActionLabel('Buat Penyaluran')
+                ->form([
+                    TextInput::make('assistance_amount')->label('Nominal bantuan')->prefix('Rp')->numeric()->required()->minValue(0.01)
+                        ->default(fn () => $this->getRecord()->currentReview?->approved_budget ?? $this->getRecord()->requested_amount)
+                        ->disabled(fn () => $this->getRecord()->currentReview !== null)->dehydrated()
+                        ->maxValue(fn () => $this->getRecord()->currentReview?->approved_budget ?? min(
+                            (float) $this->getRecord()->requested_amount,
+                            (float) (\Illuminate\Support\Facades\DB::table('assistance_policy')->where('id', 1)->value('max_request_cost') ?: 30000)
+                        )),
+                    TextInput::make('transfer_fee')->label('Biaya admin transfer')->prefix('Rp')->numeric()->required()->minValue(0)->maxValue(999999999999.99)->default(0)
+                        ->helperText('Isi 0 jika transfer gratis. Contoh: bantuan Rp20.000 dan biaya admin Rp2.500 dicatat terpisah.'),
+                ])
+                ->action(function (array $data, Action $action): void {
+                    abort_unless($this->isMoney(), 422);
+                    try {
+                        $distribution = app(DistributionService::class)->create(auth()->user(), [
+                            'request_id' => $this->getRecord()->id,
+                            'assistance_amount' => $data['assistance_amount'],
+                            'transfer_fee' => $data['transfer_fee'],
+                        ]);
+                    } catch (ValidationException $exception) {
+                        Notification::make()->title('Penyaluran belum dibuat')
+                            ->body(e(collect($exception->errors())->flatten()->first()))->danger()->send();
+                        $action->halt();
+                    }
+                    $this->redirect(DistributionResource::getUrl('edit', ['record' => $distribution->id]));
+                }),
             Action::make('quotaException')
                 ->label('Tinjau Pengecualian Kuota')
                 ->icon('heroicon-o-archive-box')
@@ -138,7 +175,6 @@ class ViewAssistanceRequest extends ViewRecord
     private function canReviewNormally(): bool
     {
         return auth()->user()?->staff_role === 'super_admin'
-            && ! $this->isMoney()
             && DistributionResource::eligibleRequests()->whereKey($this->getRecord()->id)->exists()
             && ($this->getRecord()->status === 'approved' || app(AssistanceQuota::class)->reserved((int) $this->getRecord()->user_id)
             < OperationalAlerts::monthlyLimit());

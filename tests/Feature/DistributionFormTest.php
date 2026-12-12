@@ -286,4 +286,35 @@ class DistributionFormTest extends TestCase
         $this->from($url)->post(route('admin.shipping.quote', $record), [])->assertSessionHasErrors('origin_contact_name');
         $this->get($url)->assertOk()->assertSee('shipping-error', false);
     }
+    public function test_money_request_can_be_prepared_from_detail_without_transferring_funds(): void
+    {
+        $this->regularRequest();
+        DB::table('assistance_requests')->where('id', 1)->update([
+            'assistance_type' => 'money', 'fulfillment_method' => 'transfer', 'requested_amount' => 20000,
+        ]);
+        \Illuminate\Support\Facades\Http::preventStrayRequests();
+        Livewire::test(\App\Filament\Resources\AssistanceRequestResource\Pages\ViewAssistanceRequest::class, ['record' => 1])
+            ->assertActionVisible('manageTransfer')->assertActionHidden('manageDistribution')
+            ->callAction('manageTransfer', data: ['assistance_amount' => 20000, 'transfer_fee' => 0])
+            ->assertHasNoActionErrors()->assertRedirect(DistributionResource::getUrl('edit', ['record' => Distribution::sole()->id]));
+        $this->assertDatabaseHas('assistance_requests', ['id' => 1, 'status' => 'processing']);
+        $this->assertDatabaseHas('distributions', ['request_id' => 1, 'assistance_amount' => 20000, 'transfer_fee' => 0, 'status' => 'preparing', 'disbursed_at' => null]);
+        $this->assertSame(0, DB::table('deliveries')->count());
+    }
+
+    public function test_money_request_rejects_excess_amount_and_hides_action_after_preparation(): void
+    {
+        $this->regularRequest();
+        DB::table('assistance_requests')->where('id', 1)->update([
+            'assistance_type' => 'money', 'fulfillment_method' => 'transfer', 'requested_amount' => 20000,
+        ]);
+        Livewire::test(\App\Filament\Resources\AssistanceRequestResource\Pages\ViewAssistanceRequest::class, ['record' => 1])
+            ->callAction('manageTransfer', data: ['assistance_amount' => 21000, 'transfer_fee' => 0])
+            ->assertHasActionErrors(['assistance_amount']);
+        $this->assertSame(0, Distribution::count());
+        app(DistributionService::class)->create(auth()->user(), ['request_id' => 1, 'assistance_amount' => 20000, 'transfer_fee' => 2500]);
+        Livewire::test(\App\Filament\Resources\AssistanceRequestResource\Pages\ViewAssistanceRequest::class, ['record' => 1])
+            ->assertActionHidden('manageTransfer')->assertActionVisible('editDistribution');
+        $this->assertSame(1, Distribution::count());
+    }
 }
