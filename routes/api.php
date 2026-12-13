@@ -21,6 +21,7 @@ Route::middleware('throttle:10,1')->group(function () {
     Route::post('login', [AuthController::class, 'login']);
     Route::post('auth/register', [AuthController::class, 'register']);
     Route::post('auth/login', [AuthController::class, 'login']);
+    Route::post('auth/google', [AuthController::class, 'google']);
 });
 
 // Dipanggil Xendit, tanpa auth:sanctum (diverifikasi lewat callback token di controller)
@@ -39,6 +40,7 @@ Route::middleware(['auth:sanctum', 'active', 'mobile.account'])->group(function 
     Route::get('support-inbox/{owner}/{channel}', [\App\Http\Controllers\Api\SupportChatController::class, 'staffIndex'])->whereNumber('owner');
     Route::post('support-inbox/{owner}/{channel}', [\App\Http\Controllers\Api\SupportChatController::class, 'staffStore'])->whereNumber('owner')->middleware('throttle:30,1');
     Route::post('support-inbox/{owner}/{channel}/read', [\App\Http\Controllers\Api\SupportChatController::class, 'staffRead'])->whereNumber('owner');
+    Route::post('auth/change-password', [AuthController::class, 'changePassword'])->middleware('throttle:6,1');
     Route::get('me', [AuthController::class, 'me']);
     Route::post('logout', [AuthController::class, 'logout']);
     Route::get('auth/me', [AuthController::class, 'me']);
