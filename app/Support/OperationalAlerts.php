@@ -168,7 +168,7 @@ class OperationalAlerts
     {
         return [
             'pending'    => ['Permintaan Masuk', 'yellow'],
-            'approved'   => ['Disetujui', 'blue'],
+            'approved'   => ['Diproses', 'blue'],
             'rejected'   => ['Ditolak', 'red'],
             'processing' => ['Diproses', 'blue'],
             'dispatched' => ['Dikirim', 'blue'],

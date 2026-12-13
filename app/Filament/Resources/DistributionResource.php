@@ -66,71 +66,26 @@ class DistributionResource extends Resource
     {
         $selected = fn (Forms\Get $get) => AssistanceRequest::with('currentReview')->find($get('request_id'));
 
-        $isExternal = fn (Forms\Get $get): bool => $selected($get)?->fulfillment_method === 'external_delivery';
-
         // Opsi & pencarian permintaan dipakai di kedua mode, jadi dibuat sekali.
         $requestSelect = fn (bool $disabledOnEdit) => Forms\Components\Select::make('request_id')->label('Permintaan bantuan')
             ->required()->searchable()->live()
             ->disabled(fn (string $operation) => $disabledOnEdit && $operation === 'edit')
-            ->options(fn () => static::packageRequests()->latest('created_at')->limit(30)->get()->mapWithKeys(fn ($r) => [$r->id => static::requestLabel($r)])->all())
-            ->getSearchResultsUsing(fn (string $search) => static::packageRequests()->where(function ($q) use ($search) {
+            ->options(fn () => static::eligibleRequests()->latest('created_at')->limit(30)->get()->mapWithKeys(fn ($r) => [$r->id => static::requestLabel($r)])->all())
+            ->getSearchResultsUsing(fn (string $search) => static::eligibleRequests()->where(function ($q) use ($search) {
                 $q->where('recipient_name', 'like', '%'.$search.'%')->orWhere('need_description', 'like', '%'.$search.'%');
             })->limit(30)->get()->mapWithKeys(fn ($r) => [$r->id => static::requestLabel($r)])->all())
             ->getOptionLabelUsing(fn ($value) => ($r = AssistanceRequest::find($value)) ? static::requestLabel($r) : null)
             ->afterStateUpdated(function ($state, Forms\Set $set) {
-                $request = AssistanceRequest::find($state);
+                $request = AssistanceRequest::with('currentReview')->find($state);
+                $set('assistance_amount', $request?->currentReview?->approved_budget ?? $request?->requested_amount);
                 $set('shipping_fee', 0);
-                // Sesuaikan nama kolom kode pos penerima dengan tabel assistance_requests kamu.
-                $set('destination_postal_code', $request?->delivery_postal_code);
+                $set('transfer_fee', 0);
             })
             ->columnSpanFull();
 
         return $form->schema([
 
-            // =====================================================================
-            // CREATE: khusus paket sembako (tanpa nominal bantuan & biaya transfer)
-            // =====================================================================
-            Forms\Components\Section::make()
-                ->visibleOn('create')
-                ->columns(1)
-                ->schema([
-                    $requestSelect(false)
-                        ->helperText('Hanya permintaan bantuan barang (sembako). Bantuan uang diatur lewat alur transfer.'),
-
-                    Forms\Components\Placeholder::make('recipient_info')->hiddenLabel()
-                        ->content(function (Forms\Get $get) use ($selected) {
-                            $r = $selected($get);
-
-                            return $r
-                                ? new HtmlString('<div style="font-weight:600">'.e($r->recipient_name).'</div><div>'.e($r->delivery_address).'</div>')
-                                : 'Pilih permintaan terlebih dahulu.';
-                        }),
-
-                    // Kolom Biteship: hanya untuk metode pengiriman eksternal.
-                    Forms\Components\TextInput::make('sender_name')->label('Nama pengirim')
-                        ->required()->dehydrated(false)->visible($isExternal),
-                    Forms\Components\TextInput::make('sender_phone')->label('Telepon pengirim')
-                        ->tel()->required()->dehydrated(false)->visible($isExternal),
-                    Forms\Components\TextInput::make('pickup_address')->label('Alamat penjemputan')
-                        ->required()->dehydrated(false)->visible($isExternal),
-                    Forms\Components\TextInput::make('origin_postal_code')->label('Kode pos asal')
-                        ->required()->maxLength(5)->dehydrated(false)->visible($isExternal),
-                    Forms\Components\TextInput::make('destination_postal_code')->label('Kode pos penerima')
-                        ->required()->maxLength(5)->dehydrated(false)->visible($isExternal),
-                    Forms\Components\TextInput::make('weight_grams')->label('Berat paket (gram)')
-                        ->numeric()->minValue(1)->required()->dehydrated(false)->visible($isExternal),
-
-                    // Diantar Ranger: hanya biaya pengiriman.
-                    Forms\Components\TextInput::make('shipping_fee')->label('Biaya pengiriman')->prefix('Rp')
-                        ->numeric()->minValue(0)->default(0)
-                        ->visible(fn (Forms\Get $get) => $selected($get)?->fulfillment_method === 'ranger'),
-                ]),
-
-            // =====================================================================
-            // EDIT: tampilan lama (tidak diubah)
-            // =====================================================================
             Forms\Components\Section::make('Pengajuan bantuan')
-                ->visibleOn('edit')
                 ->columns(2)
                 ->schema([
                     $requestSelect(true)
@@ -146,7 +101,6 @@ class DistributionResource extends Resource
                 ]),
 
             Forms\Components\Section::make('Rincian penyaluran')
-                ->visibleOn('edit')
                 ->columns(2)
                 ->schema([
                     Forms\Components\Placeholder::make('officer')->label('Petugas penyaluran')

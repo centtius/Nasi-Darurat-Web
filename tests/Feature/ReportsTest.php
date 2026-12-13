@@ -302,7 +302,7 @@ class ReportsTest extends TestCase
         $service->record($this->distributionDetail(), false);
         $this->assertSame(3, DB::table('report_cost_items')->count()); // Replacing details does not duplicate expense.
         Livewire::test(Reports::class, ['from' => '2026-10-01', 'until' => '2026-10-31'])
-            ->assertSee('Rincian Penggunaan Dana')->assertSee('20 porsi')->assertSee('Kekurangan Dana Periode');
+            ->assertSee('Rincian Penggunaan Dana')->assertSee('20 porsi')->assertSee('Kekurangan Dana Bantuan');
     }
 
     public function test_itemization_refuses_mismatched_totals_and_unpaid_distributions_atomically(): void
@@ -352,7 +352,7 @@ class ReportsTest extends TestCase
         app(\App\Support\ReportCosts::class)->record($this->distributionDetail() + ['proof' => \Illuminate\Http\UploadedFile::fake()->createWithContent('nota.pdf', '%PDF-1.4 receipt')], false);
         $page = new Reports(); $page->from = '2026-10-01'; $page->until = '2026-10-31'; $page->publishToDonors();
         $snapshot = json_decode(DB::table('published_reports')->value('payload'), true);
-        $this->assertSame(2, $snapshot['schema_version']);
+        $this->assertSame(3, $snapshot['schema_version']);
         $this->assertStringNotContainsString('Penerima contoh', json_encode($snapshot));
         // Later edits leave the report and its receipt immutable.
         app(\App\Support\ReportCosts::class)->record($this->distributionDetail(), false);
@@ -457,5 +457,73 @@ class ReportsTest extends TestCase
             ->set('costDraft', $this->inlineDraft())->callAction('export')
             ->assertNotified('Laporan gagal dikirim')->assertSet('costDraft.add_distribution', true);
         $this->assertSame(0, DB::table('report_cost_items')->count());
+    }
+    public function test_confirmation_pauses_polling_and_can_submit_once_without_click_away(): void
+    {
+        $this->fixtures(); $this->costSchema(); $this->publicationSchema();
+        $page = Livewire::test(Reports::class, ['from' => '2026-10-01', 'until' => '2026-10-31'])
+            ->assertSee('wire:poll.5s.visible="refreshReport"', false)->mountAction('export')
+            ->assertDontSee('wire:poll.5s.visible="refreshReport"', false);
+        $this->assertFalse($page->instance()->getMountedAction()->isModalClosedByClickingAway());
+        $page->call('refreshReport')->assertSet('mountedActions', ['export']);
+        $this->assertSame(0, DB::table('published_reports')->count());
+        $page->callMountedAction()->assertHasNoErrors()
+            ->assertNotified('Rincian disimpan dan laporan terkirim ke aplikasi donatur')
+            ->assertSee('wire:poll.5s.visible="refreshReport"', false);
+        $this->assertSame(1, DB::table('published_reports')->count());
+        $page->call('refreshReport');
+        $this->assertSame(1, DB::table('published_reports')->count());
+        $page->mountAction('export')->unmountAction()->assertSet('mountedActions', [])
+            ->assertSee('wire:poll.5s.visible="refreshReport"', false);
+        $this->assertSame(1, DB::table('published_reports')->count());
+    }
+
+    public function test_cost_draft_pauses_polling_until_the_editor_is_closed(): void
+    {
+        $this->fixtures(); $this->costSchema();
+        $draft = $this->inlineDraft();
+        Livewire::test(Reports::class, ['from' => '2026-10-01', 'until' => '2026-10-31'])
+            ->set('costDraft', $draft)->assertDontSee('wire:poll.5s.visible="refreshReport"', false)
+            ->call('refreshReport')->assertSet('costDraft', $draft)
+            ->set('costDraft.add_distribution', false)->set('costDraft.add_operational', false)
+            ->assertSee('wire:poll.5s.visible="refreshReport"', false);
+    }
+    public function test_five_percent_is_reserved_and_actual_spending_is_not_deducted_twice(): void
+    {
+        $this->fixtures(); $this->costSchema(); $this->publicationSchema();
+        DB::table('donations')->where('status', 'confirmed')->update(['amount' => 350000]);
+        // Two confirmed donations in this period total Rp700,000; Rp51,000 already disbursed.
+        $summary = $this->report()->summary();
+        $this->assertSame(700000.0, $summary['income']);
+        $this->assertSame(35000.0, $summary['operational_reserve']);
+        $this->assertSame(665000.0, $summary['assistance_budget']);
+        $this->assertSame(614000.0, $summary['available_for_assistance']);
+        $this->assertSame(649000.0, $summary['remaining']);
+        $service = app(\App\Support\ReportCosts::class);
+        $service->record(['spent_date' => '2026-10-15', 'items' => [
+            ['category' => 'operational', 'description' => 'Kemasan', 'quantity' => 10, 'unit' => 'buah', 'unit_price' => 1000],
+        ]], true);
+        $summary = $this->report()->summary();
+        $this->assertSame(25000.0, $summary['operational_remaining']);
+        $this->assertSame(614000.0, $summary['available_for_assistance']);
+        $this->assertSame(61000.0, $summary['total_expense']);
+        $this->assertSame(639000.0, $summary['remaining']);
+        $service->record(['spent_date' => '2026-10-15', 'items' => [
+            ['category' => 'operational', 'description' => 'Operasional tambahan', 'quantity' => 1, 'unit' => 'transaksi', 'unit_price' => 30000],
+        ]], true);
+        $summary = $this->report()->summary();
+        $this->assertSame(0.0, $summary['operational_remaining']);
+        $this->assertSame(5000.0, $summary['operational_overrun']);
+        $this->assertSame(609000.0, $summary['available_for_assistance']);
+        Livewire::test(Reports::class, ['from' => '2026-10-01', 'until' => '2026-10-31'])
+            ->assertSee('Alokasi Operasional 5%')->assertSee('Sisa Dana Bantuan')
+            ->callAction('export')->assertHasNoErrors();
+        $payload = json_decode(DB::table('published_reports')->value('payload'), true);
+        $this->assertSame(3, $payload['schema_version']);
+        $this->assertSame(35000, $payload['summary']['operational_reserve']);
+        $this->assertSame(609000, $payload['summary']['available_for_assistance']);
+        $stream = fopen('php://temp', 'w+'); $this->report()->writeCsv($stream); rewind($stream);
+        $csv = stream_get_contents($stream); fclose($stream);
+        $this->assertStringContainsString('Alokasi operasional 5% (Rp)', $csv);
     }
 }

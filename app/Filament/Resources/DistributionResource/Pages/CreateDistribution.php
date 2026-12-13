@@ -22,13 +22,13 @@ class CreateDistribution extends CreateRecord
         parent::mount();
         $id = request()->integer('request_id');
         if ($id > 0) {
-            // Hanya bantuan barang; permintaan uang/transfer tidak bisa dibuat dari sini.
-            $request = DistributionResource::packageRequests()->findOrFail($id);
+            // Ringkasan dan rincian dipakai untuk semua metode penyaluran.
+            $request = DistributionResource::eligibleRequests()->with('currentReview')->findOrFail($id);
             $this->form->fill([
                 'request_id' => $id,
                 'shipping_fee' => 0,
-                // Sesuaikan nama kolom kode pos penerima dengan tabel assistance_requests kamu.
-                'destination_postal_code' => $request->delivery_postal_code,
+                'assistance_amount' => $request->currentReview?->approved_budget ?? $request->requested_amount,
+                'transfer_fee' => 0,
             ]);
         }
     }
@@ -57,7 +57,7 @@ class CreateDistribution extends CreateRecord
 
     protected function getCreateFormAction(): Action
     {
-        return parent::getCreateFormAction()->label('Cek ongkir');
+        return parent::getCreateFormAction()->label('Buat Penyaluran');
     }
 
     protected function getFormActions(): array
@@ -69,12 +69,11 @@ class CreateDistribution extends CreateRecord
     {
         $request = AssistanceRequest::with('currentReview')->find($data['request_id'] ?? null);
 
-        // Nominal tidak diisi manual: pakai alokasi yang tercatat, atau nilai permintaan.
+        // Alokasi yang sudah tercatat tetap dipertahankan; alokasi baru mengikuti isian admin.
         $data['assistance_amount'] = $request?->currentReview?->approved_budget
-            ?? $request?->requested_amount
-            ?? ($data['assistance_amount'] ?? null);
+            ?? ($data['assistance_amount'] ?? $request?->requested_amount);
         $data['shipping_fee'] = $data['shipping_fee'] ?? 0;
-        $data['transfer_fee'] = 0;
+        $data['transfer_fee'] = $data['transfer_fee'] ?? 0;
 
         return $data;
     }

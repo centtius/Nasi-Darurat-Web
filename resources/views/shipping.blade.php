@@ -1,10 +1,18 @@
-<!doctype html>
-<html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pengiriman Sembako · Nasi Darurat</title>
-<style>body{font:1rem/1.55 system-ui;background:#f6f7f5;color:#172e37;margin:0}main{max-width:36rem;margin:2rem auto;background:white;padding:2rem;border-radius:1rem}label{display:block;margin:1rem 0}input,select,button{font:inherit;box-sizing:border-box;padding:.7rem;width:100%}button{background:#065873;color:white;border:0;border-radius:.5rem;cursor:pointer}a{color:#065873}.error{color:#942b20}</style>
-<main><a href="{{ \App\Filament\Resources\DistributionResource::getUrl('index') }}">← Penyaluran</a>
-<h1>Pengiriman paket bantuan</h1><p>{{ $destination->recipient_name }}<br>{{ $destination->delivery_address }}</p>
-@foreach($errors->all() as $error)<p class="error" role="alert">{{ $error }}</p>@endforeach
+<x-filament-panels::page>
+    @include('admin-detail-styles')
+    <style>
+        .shipping-card { background:#fff;border:1px solid #e8e7e2;border-radius:18px;padding:clamp(20px,3vw,32px);box-shadow:0 4px 16px #1a1f1c08; }
+        .shipping-card label { display:block;margin:20px 0;font-weight:600; }
+        .shipping-card input,.shipping-card select { display:block;width:100%;box-sizing:border-box;margin-top:8px;padding:12px 16px;border:1px solid #e1ddd2;border-radius:24px;background:#faf8f1;color:#172e37;font:inherit; }
+        .shipping-card button { padding:12px 22px;border:0;border-radius:24px;background:#00668f;color:#fff;font:inherit;font-weight:600;cursor:pointer; }
+        .shipping-card button:focus-visible,.shipping-card input:focus-visible,.shipping-card select:focus-visible { outline:3px solid #f5e26b;outline-offset:2px; }
+        .shipping-card h2 { margin:24px 0 12px;font-size:1.2rem;font-weight:700; }
+        .shipping-card p { margin:12px 0;line-height:1.6; }
+        .shipping-card .shipping-error { color:#a42922;background:#fde9e7;padding:12px 16px;border-radius:12px; }
+    </style>
+    <section class="shipping-card" aria-label="Pengiriman paket bantuan">
+<p>{{ $destination->recipient_name }}<br>{{ $destination->delivery_address }}</p>
+@foreach($errors->all() as $error)<p class="shipping-error" role="alert">{{ $error }}</p>@endforeach
 @if($delivery)
 <h2>Pengiriman tercatat</h2><p>Kurir {{ $delivery->provider_name }} · Resi {{ session('tracking.waybill') ?: ($delivery->external_reference ?: 'belum terbit') }}</p>
 @if($delivery->biteship_order_id)
@@ -22,4 +30,5 @@
 <label>Layanan dan ongkir<select name="service">@foreach($quote['rates'] as $i=>$rate)<option value="{{ $i }}">{{ $rate['courier_name'] ?? $rate['courier_code'] }} {{ $rate['courier_service_name'] ?? $rate['courier_service_code'] }} · Rp {{ number_format($rate['price'],0,',','.') }}</option>@endforeach</select></label>
 <p>Kurir akan menjemput paket di {{ $quote['parcel']['origin_address'] }}. Pemesanan menggunakan saldo pengiriman tim sesuai mode akun Biteship.</p><button>Konfirmasi dan pesan kurir</button></form>
 @endif
-@endif</main></html>
+@endif</section>
+</x-filament-panels::page>

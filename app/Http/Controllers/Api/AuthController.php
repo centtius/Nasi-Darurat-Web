@@ -19,6 +19,14 @@ class AuthController extends Controller
 {
     public function register(Request $request): JsonResponse
     {
+        $google = null;
+        if ($request->filled('google_id_token')) {
+            $request->validate(['google_id_token' => ['required', 'string', 'max:10000']]);
+            $google = app(\App\Services\GoogleIdentity::class)->verify($request->string('google_id_token')->toString());
+            if (mb_strtolower(trim((string) $request->input('email'))) !== $google['email']) {
+                throw ValidationException::withMessages(['email' => 'Email harus sesuai akun Google yang dipilih.']);
+            }
+        }
         $request->merge(['email'=>mb_strtolower(trim((string) $request->input('email')))]);
         $data = $request->validate([
             'email'=>['required','email','max:255','unique:users,email'],
@@ -64,6 +72,36 @@ class AuthController extends Controller
         abort_unless($user->account_status === 'active', 403, 'Akun sedang dinonaktifkan.');
         abort_if($user->staff_role !== null, 403, 'Akun admin menggunakan login web.');
         return response()->json(['user'=>$this->userData($user), 'token'=>$user->createToken($data['device_name'] ?? 'mobile', ['mobile'], now()->addDays(30))->plainTextToken]);
+    }
+    public function google(Request $request): JsonResponse
+    {
+        $data = $request->validate(['google_id_token' => ['required', 'string', 'max:10000'], 'device_name' => ['nullable', 'string', 'max:100']]);
+        $identity = app(\App\Services\GoogleIdentity::class)->verify($data['google_id_token']);
+        $user = User::withTrashed()->where('email', $identity['email'])->first();
+        if (! $user) {
+            return response()->json(['registration_required' => true, 'email' => $identity['email'], 'full_name' => $identity['name'],
+                'message' => 'Lengkapi pendaftaran dengan NIK dan foto KTP terlebih dahulu.'], 404);
+        }
+        abort_unless(! $user->trashed() && $user->account_status === 'active', 403, 'Akun sedang dinonaktifkan.');
+        abort_if($user->staff_role !== null, 403, 'Akun admin menggunakan login web.');
+        return response()->json(['user' => $this->userData($user), 'token' => $user->createToken($data['device_name'] ?? 'mobile', ['mobile'], now()->addDays(30))->plainTextToken]);
+    }
+
+    public function changePassword(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'current_password' => ['required', 'string'],
+            'password' => ['required', 'string', 'min:8', 'max:72', 'confirmed', 'different:current_password'],
+        ]);
+        $user = $request->user();
+        if (! Hash::check($data['current_password'], $user->password)) {
+            throw ValidationException::withMessages(['current_password' => 'Kata sandi saat ini salah.']);
+        }
+        DB::transaction(function () use ($user, $data) {
+            $user->forceFill(['password' => $data['password'], 'remember_token' => \Illuminate\Support\Str::random(60)])->save();
+            $user->tokens()->where('id', '!=', $user->currentAccessToken()?->id)->delete();
+        });
+        return response()->json(['message' => 'Kata sandi berhasil diganti. Sesi perangkat lain telah dikeluarkan.']);
     }
     public function me(Request $request): JsonResponse { return response()->json($this->userData($request->user())); }
     public function logout(Request $request): JsonResponse

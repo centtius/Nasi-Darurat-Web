@@ -243,4 +243,101 @@ class DistributionFormTest extends TestCase
         $this->assertSame('disbursed', $record->fresh()->status);
         $this->assertDatabaseHas('assistance_requests',['id' => 1, 'status' => 'processing']);
     }
+    public function test_shipping_page_uses_admin_panel_and_keeps_quote_and_validation_feedback(): void
+    {
+        $record = $this->create();
+        $url = \App\Filament\Pages\Shipping::getUrl(['distribution' => $record->id]);
+        $this->get(route('admin.shipping.show', $record))->assertRedirect($url);
+        $this->withSession(['_old_input' => ['origin_contact_name' => 'Pengirim Uji']])
+            ->get($url)->assertOk()->assertSee('Manajemen Penyaluran')->assertSee('Kembali ke Penyaluran')
+            ->assertSee('Pengirim Uji')->assertSee('Cek ongkir');
+        $this->get(\App\Filament\Pages\Shipping::getUrl(['distribution' => 99999]))->assertNotFound();
+        $this->actingAs(User::findOrFail(1))->get($url)->assertForbidden();
+    }
+
+    public function test_request_has_single_shipping_entry_and_approved_label_is_processing(): void
+    {
+        $page = new \App\Filament\Resources\AssistanceRequestResource\Pages\ViewAssistanceRequest;
+        $method = new \ReflectionMethod($page, 'getHeaderActions');
+        $actions = collect($method->invoke($page))->map(fn ($action) => $action->getName());
+        $this->assertTrue($actions->contains('editDistribution'));
+        $this->assertFalse($actions->contains('biteship'));
+        $this->assertSame('Diproses', \App\Support\OperationalAlerts::status('approved')[0]);
+        $this->assertArrayNotHasKey('disetujui', \App\Filament\Pages\ManageDistributions::STATES);
+        $this->assertDatabaseHas('assistance_requests', ['id' => 1, 'status' => 'approved']);
+    }
+    public function test_shipping_quote_redirects_to_panel_and_shows_rates_without_booking(): void
+    {
+        $record = $this->create();
+        $url = \App\Filament\Pages\Shipping::getUrl(['distribution' => $record->id]);
+        $this->mock(\App\Services\Biteship::class, function ($mock) {
+            $mock->shouldReceive('rates')->once()->andReturn([
+                ['courier_code' => 'jne', 'courier_service_code' => 'reg', 'price' => 15000],
+            ]);
+            $mock->shouldNotReceive('book');
+        });
+        $this->post(route('admin.shipping.quote', $record), [
+            'origin_contact_name' => 'Pengirim Uji', 'origin_contact_phone' => '0800000000',
+            'origin_address' => 'Alamat pengirim uji', 'origin_postal_code' => '10110',
+            'destination_postal_code' => '50111', 'weight' => 1500,
+        ])->assertRedirect($url);
+        $this->get($url)->assertOk()->assertSee('Pilih layanan penjemputan')->assertSee('15.000');
+        $this->assertSame(0, DB::table('deliveries')->count());
+        $this->from($url)->post(route('admin.shipping.quote', $record), [])->assertSessionHasErrors('origin_contact_name');
+        $this->get($url)->assertOk()->assertSee('shipping-error', false);
+    }
+    public function test_money_request_can_be_prepared_from_detail_without_transferring_funds(): void
+    {
+        $this->regularRequest();
+        DB::table('assistance_requests')->where('id', 1)->update([
+            'assistance_type' => 'money', 'fulfillment_method' => 'transfer', 'requested_amount' => 20000,
+        ]);
+        \Illuminate\Support\Facades\Http::preventStrayRequests();
+        Livewire::test(\App\Filament\Resources\AssistanceRequestResource\Pages\ViewAssistanceRequest::class, ['record' => 1])
+            ->assertActionVisible('manageTransfer')->assertActionHidden('manageDistribution')
+            ->callAction('manageTransfer', data: ['assistance_amount' => 20000, 'transfer_fee' => 0])
+            ->assertHasNoActionErrors()->assertRedirect(DistributionResource::getUrl('edit', ['record' => Distribution::sole()->id]));
+        $this->assertDatabaseHas('assistance_requests', ['id' => 1, 'status' => 'processing']);
+        $this->assertDatabaseHas('distributions', ['request_id' => 1, 'assistance_amount' => 20000, 'transfer_fee' => 0, 'status' => 'preparing', 'disbursed_at' => null]);
+        $this->assertSame(0, DB::table('deliveries')->count());
+    }
+
+    public function test_money_request_rejects_excess_amount_and_hides_action_after_preparation(): void
+    {
+        $this->regularRequest();
+        DB::table('assistance_requests')->where('id', 1)->update([
+            'assistance_type' => 'money', 'fulfillment_method' => 'transfer', 'requested_amount' => 20000,
+        ]);
+        Livewire::test(\App\Filament\Resources\AssistanceRequestResource\Pages\ViewAssistanceRequest::class, ['record' => 1])
+            ->callAction('manageTransfer', data: ['assistance_amount' => 21000, 'transfer_fee' => 0])
+            ->assertHasActionErrors(['assistance_amount']);
+        $this->assertSame(0, Distribution::count());
+        app(DistributionService::class)->create(auth()->user(), ['request_id' => 1, 'assistance_amount' => 20000, 'transfer_fee' => 2500]);
+        Livewire::test(\App\Filament\Resources\AssistanceRequestResource\Pages\ViewAssistanceRequest::class, ['record' => 1])
+            ->assertActionHidden('manageTransfer')->assertActionVisible('editDistribution');
+        $this->assertSame(1, Distribution::count());
+    }
+    public function test_create_page_restores_summary_and_cost_details_without_shipping_inputs(): void
+    {
+        \Illuminate\Support\Facades\Http::preventStrayRequests();
+        $this->get(DistributionResource::getUrl('create', ['request_id' => 1]))
+            ->assertOk()->assertSee('Penerima dan kontak')->assertSee('Tujuan bantuan')
+            ->assertSee('Metode penyaluran')->assertSee('Rincian penyaluran')->assertSee('Biaya transfer')
+            ->assertSee('Buat Penyaluran')->assertDontSee('Nama pengirim')->assertDontSee('Berat paket (gram)');
+        Livewire::test(CreateDistribution::class)->fillForm(['request_id' => 1])->call('create')->assertHasNoFormErrors();
+        $this->assertDatabaseHas('distributions', ['request_id' => 1, 'assistance_amount' => 30000, 'status' => 'preparing', 'disbursed_at' => null]);
+        $this->assertSame(0, DB::table('deliveries')->count());
+    }
+
+    public function test_shared_create_form_keeps_entered_money_allocation_and_transfer_fee(): void
+    {
+        $this->regularRequest();
+        DB::table('assistance_requests')->where('id', 1)->update([
+            'assistance_type' => 'money', 'fulfillment_method' => 'transfer', 'requested_amount' => 20000,
+        ]);
+        $this->get(DistributionResource::getUrl('create', ['request_id' => 1]))->assertOk()->assertSee('Rincian penyaluran');
+        Livewire::test(CreateDistribution::class)->fillForm(['request_id' => 1, 'assistance_amount' => 18000, 'transfer_fee' => 2500])
+            ->call('create')->assertHasNoFormErrors();
+        $this->assertDatabaseHas('distributions', ['request_id' => 1, 'assistance_amount' => 18000, 'transfer_fee' => 2500, 'shipping_fee' => 0]);
+    }
 }

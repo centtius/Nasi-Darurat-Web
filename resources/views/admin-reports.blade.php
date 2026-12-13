@@ -48,8 +48,8 @@
         // [judul, nilai, keterangan, ikon, warna]
         $cards = [
             ['Donasi Terverifikasi', $money($summary['income']), $number($summary['donations']).' donasi dari '.$number($summary['donors']).' donatur', 'heroicon-o-banknotes', 'green'],
-            ['Biaya Operasional', $money($summary['operational']), 'Pengeluaran operasional yang dicatat', 'heroicon-o-cog-6-tooth', 'orange'],
-            [$summary['remaining'] >= 0 ? 'Sisa Dana Periode' : 'Kekurangan Dana Periode', $money(abs($summary['remaining'])), 'Dana masuk dikurangi pengeluaran tercatat', 'heroicon-o-arrow-down-left', 'blue'],
+            ['Alokasi Operasional 5%', $money($summary['operational_reserve']), 'Disisihkan otomatis dari donasi terverifikasi', 'heroicon-o-cog-6-tooth', 'orange'],
+            [$summary['available_for_assistance'] >= 0 ? 'Sisa Dana Bantuan' : 'Kekurangan Dana Bantuan', $money(abs($summary['available_for_assistance'])), 'Setelah alokasi 5% dan biaya penyaluran', 'heroicon-o-arrow-down-left', 'blue'],
             ['Total Pengeluaran', $money($summary['total_expense']), $number($summary['distributions']).' pencairan kepada '.$number($summary['recipients']).' penerima', 'heroicon-o-truck', 'yellow'],
         ];
     @endphp
@@ -144,7 +144,7 @@
         @media (prefers-reduced-motion: reduce) { .rp-presets button, .rp-tabs button, .dn-card { transition: none; } .dn-card:hover { transform: none; } }
     </style>
 
-    <div class="us rp" wire:poll.5s.visible wire:loading.attr="aria-busy" wire:target="applyFilters,preset,selectDetail,goTo">
+    <div class="us rp" @if (empty($mountedActions) && empty($costDraft['add_distribution']) && empty($costDraft['add_operational'])) wire:poll.5s.visible="refreshReport" @endif wire:loading.attr="aria-busy" wire:target="applyFilters,preset,selectDetail,goTo">
         <section class="us-sec" aria-label="Filter periode laporan">
             <form wire:submit="applyFilters" class="rp-filters">
                 <div class="rp-field"><label for="report-from">Tanggal mulai</label><input class="us-in" type="date" id="report-from" wire:model="draftFrom" min="2000-01-01" max="2100-12-31" required>@error('draftFrom')<span class="rp-error" role="alert">{{ $message }}</span>@enderror</div>
@@ -218,7 +218,7 @@
                     </div></div>
                     <table class="rp-sr">
                         <caption>Dana masuk dan pengeluaran per bulan</caption>
-                        <thead><tr><th scope="col">Bulan</th><th scope="col">Donasi terverifikasi</th><th scope="col">Biaya operasional</th><th scope="col">Dana setelah operasional</th><th scope="col">Total pengeluaran</th></tr></thead>
+                        <thead><tr><th scope="col">Bulan</th><th scope="col">Donasi terverifikasi</th><th scope="col">Biaya operasional</th><th scope="col">Alokasi bantuan 95%</th><th scope="col">Total pengeluaran</th></tr></thead>
                         <tbody>
                         @foreach ($trend as $month)
                             <tr><td>{{ $month['label'] }}</td><td>{{ $money($month['income']) }}</td><td>{{ $money($month['operational']) }}</td><td>{{ $money($month['net']) }}</td><td>{{ $money($month['total_expense']) }}</td></tr>
@@ -234,7 +234,14 @@
         <section class="us-sec" aria-label="Rincian penggunaan dana">
             <h3>Rincian Penggunaan Dana</h3>
             <p class="rp-muted">Biaya penyaluran dijelaskan tanpa dihitung dua kali. Data lama yang belum memiliki jumlah dan harga satuan ditandai belum dirinci.</p>
-            <p class="rp-muted">Sisa dana periode bukan saldo rekening: saldo awal, pengembalian dana, dan biaya yang belum dicatat tidak termasuk. Cadangan operasional 5%: {{ $money($summary['operational_reserve']) }}; bukan pengeluaran aktual.</p>
+            <p class="rp-muted">Sebanyak 5% donasi terverifikasi dialokasikan untuk operasional dan 95% untuk bantuan. Pengeluaran operasional memakai alokasi ini, sehingga tidak dipotong dua kali. Angka mengikuti periode laporan, bukan saldo rekening.</p>
+            <dl style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;margin:16px 0">
+                <div><dt>Alokasi bantuan 95%</dt><dd><strong>{{ $money($summary['assistance_budget']) }}</strong></dd></div>
+                <div><dt>Operasional terpakai</dt><dd><strong>{{ $money($summary['operational']) }}</strong></dd></div>
+                <div><dt>Sisa alokasi operasional</dt><dd><strong>{{ $money($summary['operational_remaining']) }}</strong></dd></div>
+                <div><dt>Sisa dana setelah pengeluaran aktual</dt><dd><strong>{{ $money($summary['remaining']) }}</strong></dd></div>
+            </dl>
+            @if ($summary['operational_overrun'] > 0)<p class="rp-error">Operasional melebihi alokasi 5% sebesar {{ $money($summary['operational_overrun']) }}. Kelebihan ini juga mengurangi dana bantuan.</p>@endif
             @unless ($costsReady)<p class="rp-error">Jalankan migrasi rincian biaya pada server untuk mengaktifkan pencatatan.</p>@endunless
             @if ($costsReady)
                 <div style="margin:20px 0" wire:key="report-cost-draft">
