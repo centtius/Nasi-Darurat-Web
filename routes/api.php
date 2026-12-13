@@ -22,6 +22,8 @@ Route::middleware('throttle:10,1')->group(function () {
     Route::post('auth/register', [AuthController::class, 'register']);
     Route::post('auth/login', [AuthController::class, 'login']);
     Route::post('auth/google', [AuthController::class, 'google']);
+    Route::post('auth/google/reset-password', [\App\Http\Controllers\Web\MobilePasswordController::class, 'resetWithGoogle'])
+        ->middleware('throttle:4,1,google-reset:');
 });
 
 // Dipanggil Xendit, tanpa auth:sanctum (diverifikasi lewat callback token di controller)

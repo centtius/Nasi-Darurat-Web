@@ -34,7 +34,12 @@ class GoogleIdentity
                 ($claims->email_verified ?? null) !== true || ! filter_var($claims->email ?? '', FILTER_VALIDATE_EMAIL)) {
                 throw new \UnexpectedValueException('Invalid Google identity');
             }
-            return ['email' => mb_strtolower(trim($claims->email)), 'name' => (string) ($claims->name ?? '')];
+            return [
+                'email' => mb_strtolower(trim($claims->email)),
+                'name' => (string) ($claims->name ?? ''),
+                'auth_time' => (int) $claims->auth_time,
+                'subject' => $claims->sub,
+            ];
         } catch (\Symfony\Component\HttpKernel\Exception\HttpException $exception) {
             throw $exception;
         } catch (\Illuminate\Http\Client\ConnectionException $exception) {

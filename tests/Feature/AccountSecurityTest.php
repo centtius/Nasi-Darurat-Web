@@ -28,6 +28,7 @@ class AccountSecurityTest extends TestCase
             'CREATE TABLE profiles (id INTEGER PRIMARY KEY,user_id INTEGER,full_name TEXT,phone TEXT,address TEXT,created_at TEXT,updated_at TEXT)',
             'CREATE TABLE identity_documents (id INTEGER PRIMARY KEY,user_id INTEGER,nik TEXT,ktp_path TEXT,ktp_disk TEXT,uploaded_at TEXT,created_at TEXT,updated_at TEXT)',
             'CREATE TABLE donor_applications (id INTEGER PRIMARY KEY,user_id INTEGER,status TEXT,submitted_at TEXT)',
+            'CREATE TABLE password_reset_tokens (email TEXT PRIMARY KEY, token TEXT, created_at TEXT)',
         ] as $sql) DB::statement($sql);
         Schema::create('personal_access_tokens', function (Blueprint $t) {
             $t->id(); $t->morphs('tokenable'); $t->string('name'); $t->string('token', 64)->unique();
@@ -66,6 +67,47 @@ class AccountSecurityTest extends TestCase
         }
         try { $service->verify(JWT::encode($claims, str_repeat('synthetic-key-', 4), 'HS256', 'test-key')); $this->fail('Wrong signature accepted'); }
         catch (ValidationException $e) { $this->assertNotEmpty($e->errors()); }
+    }
+
+    public function test_google_recovery_replaces_password_once_and_invalidates_sessions_and_email_link(): void
+    {
+        $user = $this->user();
+        $user->createToken('phone', ['mobile']);
+        DB::table('password_reset_tokens')->insert(['email' => $user->email, 'token' => 'previous']);
+        $this->mock(GoogleIdentity::class)->shouldReceive('verify')->andReturn([
+            'email' => $user->email, 'subject' => 'fixture-google', 'auth_time' => time(),
+        ]);
+        $data = ['email' => $user->email, 'google_id_token' => 'fixture',
+            'password' => 'fresh-password', 'password_confirmation' => 'fresh-password'];
+        $path = '/api/auth/google/reset-password';
+        $this->postJson($path, $data)->assertOk()->assertJsonMissingPath('token');
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+        $this->assertDatabaseCount('password_reset_tokens', 0);
+        $this->postJson($path, array_replace($data, ['google_id_token' => 'refreshed']))
+            ->assertUnprocessable()->assertJsonValidationErrors('google_id_token');
+        $this->postJson('/api/login', ['email' => $user->email, 'password' => 'fresh-password'])
+            ->assertOk()->assertJsonPath('user.id', $user->id);
+    }
+
+    public function test_google_recovery_rejects_wrong_email_expired_sign_in_and_ineligible_accounts(): void
+    {
+        $user = $this->user();
+        $identity = ['email' => $user->email, 'subject' => 'fixture-google', 'auth_time' => time()];
+        $this->mock(GoogleIdentity::class)->shouldReceive('verify')->andReturn(
+            array_replace($identity, ['email' => 'other@example.test']),
+            array_replace($identity, ['auth_time' => time() - 600]),
+            $identity
+        );
+        $data = ['email' => $user->email, 'google_id_token' => 'fixture',
+            'password' => 'fresh-password', 'password_confirmation' => 'fresh-password'];
+        $path = '/api/auth/google/reset-password';
+        $this->postJson($path, $data)->assertJsonValidationErrors('email');
+        $this->postJson($path, $data)->assertJsonValidationErrors('google_id_token');
+        $user->forceFill(['staff_role' => 'super_admin'])->save();
+        $this->postJson($path, $data)->assertJsonValidationErrors('email');
+        $user->forceFill(['staff_role' => null, 'account_status' => 'suspended'])->save();
+        $this->postJson($path, $data)->assertJsonValidationErrors('email');
+        $this->assertTrue(Hash::check('old-password', $user->fresh()->password));
     }
 
     public function test_new_google_user_must_complete_registration_and_ktp(): void
