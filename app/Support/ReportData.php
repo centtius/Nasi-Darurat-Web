@@ -125,7 +125,13 @@ class ReportData
             ->selectRaw('COUNT(*) AS total, COUNT(DISTINCT r.user_id) AS people, COALESCE(SUM(d.assistance_amount), 0) AS assistance, COALESCE(SUM(d.shipping_fee), 0) AS shipping, COALESCE(SUM(d.transfer_fee), 0) AS transfer')->first();
 
         $operational = Schema::hasTable('report_cost_items') ? (float) $this->operationalRows()->sum('amount') : 0.0;
+        $reserve = round((float) $income->amount * 0.05, 2);
+        $expense = (float) $out->assistance + (float) $out->shipping + (float) $out->transfer;
         return [
+            'assistance_budget' => round((float) $income->amount - $reserve, 2),
+            'operational_remaining' => round(max(0, $reserve - $operational), 2),
+            'operational_overrun' => round(max(0, $operational - $reserve), 2),
+            'available_for_assistance' => round((float) $income->amount - $expense - max($reserve, $operational), 2),
             'operational' => $operational,
             'operational_reserve' => round((float) $income->amount * 0.05, 2),
             'total_expense' => round((float) $out->assistance + (float) $out->shipping + (float) $out->transfer + $operational, 2),
@@ -261,6 +267,11 @@ class ReportData
         $write(['RINCIAN PENGGUNAAN DANA']);
         $write(['Tanggal (WIB)', 'Referensi', 'Kategori', 'Uraian', 'Jumlah', 'Satuan', 'Harga satuan (Rp)', 'Total (Rp)', 'Kelengkapan']);
         foreach ($this->costItems() as $row) $write([$row['date'], $row['reference'], $row['category_label'], $row['description'], $row['quantity'], $row['unit'], $row['unit_price'], $row['amount'], $row['itemized'] ? 'Dirinci' : 'Belum dirinci']);
+        $write(['Alokasi operasional 5% (Rp)', $s['operational_reserve']]);
+        $write(['Alokasi bantuan 95% (Rp)', $s['assistance_budget']]);
+        $write(['Sisa alokasi operasional (Rp)', $s['operational_remaining']]);
+        $write(['Operasional melebihi alokasi (Rp)', $s['operational_overrun']]);
+        $write(['Sisa dana bantuan (Rp)', $s['available_for_assistance']]);
         $write(['Operasional aktual (Rp)', $s['operational']]);
         $write(['Total pengeluaran (Rp)', $s['total_expense']]);
         $write([$s['remaining'] >= 0 ? 'Sisa dana periode (Rp)' : 'Kekurangan dana periode (Rp)', abs($s['remaining'])]);

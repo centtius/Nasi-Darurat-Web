@@ -220,9 +220,9 @@ class Reports extends Page
     private function withOperational(ReportData $report): array
     {
         $summary = $report->summary();
-        $summary['net'] = round($summary['income'] - $summary['operational'], 2);
+        $summary['net'] = round($summary['assistance_budget'], 2);
         $trend = array_map(function ($month) {
-            $month['net'] = round($month['income'] - $month['operational'], 2);
+            $month['net'] = round($month['income'] - round($month['income'] * self::OPERATIONAL_RATE, 2), 2);
 
             return $month;
         }, $report->trend());
@@ -308,7 +308,7 @@ class Reports extends Page
                 }
                 [$summary, $trend] = $this->withOperational($report);
                 $payload = [
-                    'period' => ['from' => $this->from, 'until' => $this->until], 'schema_version' => 2,
+                    'period' => ['from' => $this->from, 'until' => $this->until], 'schema_version' => 3,
                     'operational_rate' => self::OPERATIONAL_RATE, 'cost_items' => $report->costItems(),
                     'summary' => $summary, 'needs' => $report->needs(), 'statuses' => $report->requestStatuses(), 'trend' => $trend,
                 ];
