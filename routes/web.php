@@ -17,7 +17,7 @@ Route::get('chat-lampiran/{message}', \App\Http\Controllers\Web\ChatAttachmentCo
 
 Route::get('laporan-bukti/{report}/{item}', \App\Http\Controllers\Web\ReportProofController::class)->middleware(['signed', 'throttle:60,1'])->whereNumber('report')->whereNumber('item')->name('report.proof');
 
-Route::get('/', fn () => redirect('/admin'));
+Route::view('/', 'landing_page')->name('landing');
 Route::view('donasi/selesai', 'payment-return');
 Route::view('donasi/gagal', 'payment-return');
 Route::view('akun/pulihkan', 'mobile-password')->middleware('cache.headers:no_store');
