@@ -10,7 +10,10 @@ class EnsureMobileAccount
 {
     public function handle(Request $request, Closure $next): Response
     {
-        abort_unless($request->user()?->staff_role === null, 403, 'Akun admin hanya dapat mengakses web.');
+        $role = $request->user()?->staff_role;
+        $operatorRoute = $request->is('api/operator/*', 'api/support-inbox', 'api/support-inbox/*',
+            'api/me', 'api/auth/me', 'api/logout', 'api/auth/logout', 'api/auth/change-password', 'api/firebase/*');
+        abort_unless($role === null || ($role === 'operator' && $operatorRoute), 403, 'Akun ini tidak memiliki akses ke API tersebut.');
 
         return $next($request);
     }

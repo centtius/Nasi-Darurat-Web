@@ -14,7 +14,7 @@ class DistributionService
 {
     private function guard(User $actor): void
     {
-        abort_unless($actor->staff_role === 'super_admin' && $actor->account_status === 'active' && ! $actor->trashed(), 403);
+        abort_unless(in_array($actor->staff_role, ['super_admin', 'operator'], true) && $actor->account_status === 'active' && ! $actor->trashed(), 403);
     }
 
     public function create(User $actor, array $data): Distribution

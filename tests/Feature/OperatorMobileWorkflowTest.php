@@ -1,0 +1,96 @@
+<?php
+namespace Tests\Feature;
+use App\Models\User;
+use App\Models\AssistanceRequest;
+use App\Models\Distribution;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Http\UploadedFile;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
+
+class OperatorMobileWorkflowTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['database.default' => 'operator_test', 'database.connections.operator_test' => [
+            'driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '', 'foreign_key_constraints' => true,
+        ]]);
+        \DB::purge('operator_test');
+        // Run only the schemas used by this flow, on the dedicated in-memory connection.
+        foreach (glob(database_path('migrations/*.php')) as $file) {
+            if (str_contains($file, 'create_admin_case_actions') || str_contains($file, 'harden_abuse_reports')) continue;
+            (require $file)->up();
+        }
+    }
+    private function operator(): User { return User::factory()->create(['staff_role' => 'operator', 'password' => 'Operator!12345']); }
+    private function requestFixture(string $method = 'external_delivery'): AssistanceRequest
+    {
+        return AssistanceRequest::forceCreate(['user_id' => User::factory()->create()->id, 'assistance_type' => $method === 'transfer' ? 'money' : 'staples',
+            'aid_category' => $method === 'transfer' ? 'food_funds' : 'staples', 'status' => 'pending', 'reason' => 'Pengujian', 'need_description' => 'Beras uji',
+            'recipient_name' => 'Penerima Uji', 'contact_phone' => '081234567890', 'fulfillment_method' => $method,
+            'requested_amount' => $method === 'transfer' ? 10000 : null, 'delivery_address' => 'Alamat tujuan pengujian', 'requested_provider' => 'Biteship']);
+    }
+    public function test_operator_login_works_but_super_admin_and_inactive_accounts_are_denied(): void
+    {
+        $operator = $this->operator();
+        $this->postJson('/api/login', ['email' => $operator->email, 'password' => 'Operator!12345'])->assertOk()->assertJsonPath('user.staff_role', 'operator');
+        $operator->forceFill(['account_status' => 'inactive'])->save();
+        $this->postJson('/api/login', ['email' => $operator->email, 'password' => 'Operator!12345'])->assertForbidden();
+        $admin = User::factory()->create(['staff_role' => 'super_admin', 'password' => 'Operator!12345']);
+        $this->postJson('/api/login', ['email' => $admin->email, 'password' => 'Operator!12345'])->assertForbidden();
+    }
+    public function test_operator_access_is_restricted_and_recipient_cannot_access_management(): void
+    {
+        Sanctum::actingAs(User::factory()->create());
+        $this->getJson('/api/operator/distributions')->assertForbidden();
+        Sanctum::actingAs($this->operator());
+        $this->getJson('/api/me')->assertOk();
+        $this->getJson('/api/donations')->assertForbidden();
+        $this->postJson('/api/assistance-requests', [])->assertForbidden();
+        $this->getJson('/api/support-inbox')->assertOk();
+        $this->getJson('/api/operator/distributions')->assertOk();
+    }
+    public function test_real_quote_and_booking_flow_is_mocked_and_idempotent(): void
+    {
+        Http::preventStrayRequests();
+        config(['services.biteship.key' => 'biteship_test.fixture']);
+        Http::fake(['*/rates/couriers' => Http::response(['success' => true, 'pricing' => [['courier_code' => 'jne', 'courier_service_code' => 'reg', 'price' => 7000]]]),
+            '*/orders' => Http::response(['success' => true, 'id' => 'order-test', 'price' => 7000, 'status' => 'confirmed', 'courier' => ['company' => 'jne']])]);
+        Sanctum::actingAs($this->operator());
+        $item = $this->requestFixture();
+        $this->postJson('/api/operator/distributions', ['request_id' => $item->id, 'assistance_amount' => 10000])->assertCreated();
+        $d = Distribution::where('request_id', $item->id)->sole();
+        $path = '/api/operator/distributions/'.$d->id.'/shipping';
+        $this->postJson($path.'/quote', ['origin_contact_name' => 'Pengirim', 'origin_contact_phone' => '081234567890',
+            'origin_address' => 'Alamat asal pengujian', 'origin_postal_code' => '50111', 'destination_postal_code' => '50112', 'weight' => 500])
+            ->assertOk()->assertJsonPath('data.mode', 'test');
+        Http::assertSentCount(1);
+        $quote = $this->postJson($path.'/quote', ['origin_contact_name' => 'Pengirim', 'origin_contact_phone' => '081234567890',
+            'origin_address' => 'Alamat asal pengujian', 'origin_postal_code' => '50111', 'destination_postal_code' => '50112', 'weight' => 500])->json('data');
+        $body = ['nonce' => $quote['nonce'], 'service' => 0, 'mode' => 'test', 'confirmed' => true];
+        $this->postJson($path.'/book', [...$body, 'mode' => 'live'])->assertConflict();
+        $this->postJson($path.'/book', [...$body, 'nonce' => 'wrong'])->assertUnprocessable();
+        $this->postJson($path.'/book', $body)->assertOk()->assertJsonPath('data.delivery.order_id', 'order-test');
+        $this->postJson($path.'/book', $body)->assertOk();
+        Http::assertSentCount(3);
+        $this->assertSame(7000, (int) $d->fresh()->shipping_fee);
+        $this->assertSame(1, \DB::table('deliveries')->where('distribution_id', $d->id)->count());
+    }
+    public function test_money_proof_and_completion_use_existing_distribution_rules(): void
+    {
+        Storage::fake('local');
+        Sanctum::actingAs($this->operator());
+        $item = $this->requestFixture('transfer');
+        $this->postJson('/api/operator/distributions', ['request_id' => $item->id, 'assistance_amount' => 10000, 'transfer_fee' => 0])->assertCreated();
+        $d = Distribution::where('request_id', $item->id)->sole();
+        $path = '/api/operator/distributions/'.$d->id;
+        $this->postJson($path.'/complete')->assertConflict();
+        $this->postJson($path.'/disburse', ['proof' => UploadedFile::fake()->createWithContent('proof.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jXioAAAAASUVORK5CYII='))])->assertOk();
+        $this->postJson($path.'/complete')->assertOk()->assertJsonPath('data.status', 'completed');
+        $this->getJson('/api/operator/distributions?status=completed')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('summary.completed', 1);
+    }
+}
+
+

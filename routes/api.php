@@ -31,6 +31,15 @@ Route::post('webhook/xendit', [XenditWebhookController::class, 'handle']);
 Route::post('webhooks/xendit', [XenditWebhookController::class, 'handle']);
 
 Route::middleware(['auth:sanctum', 'active', 'mobile.account'])->group(function () {
+    Route::prefix('operator')->controller(\App\Http\Controllers\Api\OperatorDistributionController::class)->group(function () {
+        Route::get('distributions', 'index');
+        Route::post('distributions', 'create')->middleware('throttle:10,1');
+        Route::post('distributions/{distribution}/disburse', 'disburse')->middleware('throttle:6,1');
+        Route::post('distributions/{distribution}/complete', 'complete')->middleware('throttle:6,1');
+        Route::post('distributions/{distribution}/shipping/quote', 'quote')->middleware('throttle:6,1,operator-quote:');
+        Route::post('distributions/{distribution}/shipping/book', 'book')->middleware('throttle:4,1,operator-book:');
+        Route::get('distributions/{distribution}/shipping/track', 'track')->middleware('throttle:12,1');
+    });
     Route::post('firebase/session', [\App\Http\Controllers\Api\FirebaseController::class, 'session'])->middleware('throttle:30,1');
     Route::post('firebase/device', [\App\Http\Controllers\Api\FirebaseController::class, 'device'])->middleware('throttle:30,1');
     Route::get('assistance-policy', fn () => ['data' => \App\Models\AssistancePolicy::findOrFail(1)->only(['monthly_request_limit', 'max_request_cost'])]);
