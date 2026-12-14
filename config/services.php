@@ -2,7 +2,10 @@
 
 return [
 
-    'apk' => ['download_url' => env('APK_DOWNLOAD_URL')],
+    'apk' => [
+        'download_url' => env('APK_DOWNLOAD_URL'),
+        'path' => storage_path('app/releases/Nasi-Darurat.apk'),
+    ],
 
     'postmark' => [
         'key' => env('POSTMARK_API_KEY'),

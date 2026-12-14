@@ -8,7 +8,8 @@ class ExampleTest extends TestCase
 {
     public function test_landing_shows_app_screens_without_a_placeholder_download(): void
     {
-        config(['services.apk.download_url' => null]);
+        config(['services.apk.download_url' => null, 'services.apk.path' => storage_path('app/missing-test.apk')]);
+        $this->get('/unduh/android')->assertNotFound();
         $response = $this->get('/');
 
         $response->assertOk()->assertViewIs('landing_page')
@@ -21,6 +22,27 @@ class ExampleTest extends TestCase
         foreach (['01-welcome', '04-beranda', '05-bantuan', '08-donatur', '13-lacak', '15-donasi'] as $screen) {
             $response->assertSee("images/apk/$screen.png");
             $this->assertFileExists(public_path("images/apk/$screen.png"));
+        }
+    }
+
+    public function test_android_download_serves_only_the_published_file_and_supports_resume(): void
+    {
+        $apk = tempnam(sys_get_temp_dir(), 'nd-apk-');
+        try {
+            config(['services.apk.download_url' => null, 'services.apk.path' => $apk]);
+            $this->get('/unduh/android')->assertNotFound();
+            file_put_contents($apk, "PK\x03\x04test-app");
+            clearstatcache(true, $apk);
+            $page = $this->get('/')->assertOk()->assertSee('Pindai untuk unduh')
+                ->assertDontSee('Tautan unduhan belum tersedia');
+            $this->assertSame(3, substr_count($page->getContent(), 'href="'.route('apk.download').'"'));
+            $response = $this->get('/unduh/android')->assertDownload('Nasi-Darurat.apk')
+                ->assertHeader('Content-Type', 'application/vnd.android.package-archive');
+            $this->assertSame(realpath($apk), $response->baseResponse->getFile()->getRealPath());
+            $this->get('/unduh/android', ['Range' => 'bytes=0-3'])->assertStatus(206)
+                ->assertHeader('Content-Length', '4');
+        } finally {
+            unlink($apk);
         }
     }
 

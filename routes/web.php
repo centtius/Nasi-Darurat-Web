@@ -17,6 +17,17 @@ Route::get('chat-lampiran/{message}', \App\Http\Controllers\Web\ChatAttachmentCo
 
 Route::get('laporan-bukti/{report}/{item}', \App\Http\Controllers\Web\ReportProofController::class)->middleware(['signed', 'throttle:60,1'])->whereNumber('report')->whereNumber('item')->name('report.proof');
 
+Route::get('/unduh/android', function () {
+    $apk = config('services.apk.path');
+    abort_unless(is_file($apk) && is_readable($apk) && filesize($apk) > 0, 404);
+
+    return response()->download($apk, 'Nasi-Darurat.apk', [
+        'Content-Type' => 'application/vnd.android.package-archive',
+        'X-Content-Type-Options' => 'nosniff',
+        'Cache-Control' => 'no-cache, must-revalidate',
+    ]);
+})->name('apk.download');
+
 Route::get('/', function () {
     $policy = null;
     try {
@@ -26,7 +37,15 @@ Route::get('/', function () {
     } catch (\Illuminate\Database\QueryException $exception) {
         report($exception);
     }
-    return view('landing_page', compact('policy'));
+    $download = config('services.apk.download_url');
+    $apk = config('services.apk.path');
+    $sizeMb = null;
+    if (! $download && is_file($apk) && is_readable($apk) && filesize($apk) > 0) {
+        $download = route('apk.download');
+        $sizeMb = number_format(filesize($apk) / 1_000_000, 1, ',', '.');
+    }
+
+    return view('landing_page', compact('policy', 'download', 'sizeMb'));
 })->name('landing');
 Route::view('donasi/selesai', 'payment-return');
 Route::view('donasi/gagal', 'payment-return');

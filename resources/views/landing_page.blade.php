@@ -261,7 +261,7 @@ h1 span{color:var(--b)}
     <nav aria-label="Utama">
       <a class="logo" href="#"><img src="{{ asset('brand/nasi-darurat.svg') }}" alt="">Nasi Darurat</a>
       <div class="menu"><a href="#fitur">Fitur</a><a href="#cara">Cara kerja</a><a href="#kuota">Kuota</a><a href="#unduh">Unduh</a></div>
-      <div class="act"><a class="masuk" href="{{ url('/admin/login') }}">Masuk</a><a class="btn" href="#unduh">Unduh Aplikasi</a></div>
+      <div class="act"><a class="masuk" href="{{ url('/admin/login') }}">Masuk</a><a class="btn" href="{{ $download ?: '#unduh' }}">Unduh Aplikasi</a></div>
     </nav>
   </div>
 </div>
@@ -389,7 +389,6 @@ h1 span{color:var(--b)}
     </div>
   </section>
 
-  @php($download = config('services.apk.download_url'))
   <section id="unduh">
     <div class="w">
       <div class="dl">
@@ -399,6 +398,9 @@ h1 span{color:var(--b)}
           <p>Ajukan bantuan, pantau kiriman, atau berbagi lewat donasi langsung dari ponselmu.</p>
           @if ($download)
             <a class="btn" href="{{ $download }}"><svg class="ic" aria-hidden="true"><use href="#download"/></svg>Unduh aplikasi</a>
+            @if ($sizeMb)
+              <small id="download-note">APK Android · {{ $sizeMb }} MB</small>
+            @endif
           @else
             <button class="btn" type="button" disabled aria-describedby="download-note"><svg class="ic" aria-hidden="true"><use href="#download"/></svg>Unduh aplikasi</button>
             <small id="download-note">Tautan unduhan belum tersedia.</small>
@@ -427,7 +429,7 @@ h1 span{color:var(--b)}
         <p>Bantuan pangan darurat yang tercatat dan bisa dipantau.</p>
       </div>
       <div><h3>Jelajahi</h3><ul><li><a href="#fitur">Fitur</a></li><li><a href="#cara">Cara kerja</a></li><li><a href="#kuota">Kuota</a></li></ul></div>
-      <div><h3>Akses</h3><ul><li><a href="#unduh">Unduh aplikasi</a></li><li><a href="{{ url('/admin/login') }}">Masuk admin</a></li></ul></div>
+      <div><h3>Akses</h3><ul><li><a href="{{ $download ?: '#unduh' }}">Unduh aplikasi</a></li><li><a href="{{ url('/admin/login') }}">Masuk admin</a></li></ul></div>
       <div><h3>Kontak</h3><ul><li><a href="mailto:admin@nasidarurat.id">admin@nasidarurat.id</a></li></ul></div>
     </div>
     <p class="copy">&copy; {{ date('Y') }} Nasi Darurat</p>
