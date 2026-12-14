@@ -251,9 +251,5 @@
             />
         </x-filament-panels::form>
 
-        <p class="nd-help">
-            Belum punya akses?
-            <a href="mailto:admin@nasidarurat.id">Hubungi Pusat</a>
-        </p>
     </div>
 </div>

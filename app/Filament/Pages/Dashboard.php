@@ -173,10 +173,6 @@ class Dashboard extends BaseDashboard
         ];
     }
 
-    // ------------------------------------------------------------------
-    // Distribusi bentuk bantuan (donat): paket makanan vs uang
-    // Paket makanan = makanan siap saji + bahan pokok. Dihitung dari penyaluran yang sudah dicairkan.
-    // ------------------------------------------------------------------
     public function distribution(): array
     {
         $rows = DB::table('distributions as d')

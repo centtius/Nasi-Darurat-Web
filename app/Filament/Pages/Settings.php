@@ -46,6 +46,10 @@ class Settings extends Page
 
     public string $maxRequestCost = '30000.00';
 
+    public int $sembakoMonthlyRequestLimit = 2;
+
+    public string $sembakoMaxRequestCost = '100000.00';
+
     public function mount(): void
     {
         $this->guard();
@@ -173,38 +177,48 @@ class Settings extends Page
     {
         $admin = $this->guard();
         $this->maxRequestCost = trim($this->maxRequestCost);
+        $this->sembakoMaxRequestCost = trim($this->sembakoMaxRequestCost);
+
+        $limitRules = ['required', 'integer', 'min:1', 'max:100'];
+        $costRules = ['required', 'numeric', 'min:1', 'max:999999999999.99', 'decimal:0,2'];
 
         $data = $this->validate([
-            'monthlyRequestLimit' => ['required', 'integer', 'min:1', 'max:100'],
-            'maxRequestCost' => ['required', 'numeric', 'min:1', 'max:999999999999.99', 'decimal:0,2'],
+            'monthlyRequestLimit' => $limitRules,
+            'maxRequestCost' => $costRules,
+            'sembakoMonthlyRequestLimit' => $limitRules,
+            'sembakoMaxRequestCost' => $costRules,
         ], [
             'monthlyRequestLimit.min' => 'Batas permintaan per bulan minimal 1.',
             'monthlyRequestLimit.max' => 'Batas permintaan per bulan maksimal 100.',
             'maxRequestCost.min' => 'Biaya maksimal permintaan harus lebih dari 0.',
             'maxRequestCost.decimal' => 'Biaya maksimal permintaan hanya boleh sampai 2 angka desimal.',
+            'sembakoMonthlyRequestLimit.min' => 'Batas permintaan sembako per bulan minimal 1.',
+            'sembakoMonthlyRequestLimit.max' => 'Batas permintaan sembako per bulan maksimal 100.',
+            'sembakoMaxRequestCost.min' => 'Biaya maksimal sembako harus lebih dari 0.',
+            'sembakoMaxRequestCost.decimal' => 'Biaya maksimal sembako hanya boleh sampai 2 angka desimal.',
         ]);
 
         DB::transaction(function () use ($admin, $data): void {
-            $policy = AssistancePolicy::query()->firstOrCreate(
+            AssistancePolicy::query()->firstOrCreate(
                 ['id' => 1],
                 ['monthly_request_limit' => 3, 'max_request_cost' => 30000]
             );
             $policy = AssistancePolicy::query()->lockForUpdate()->findOrFail(1);
-            $before = $policy->only(['monthly_request_limit', 'max_request_cost']);
+            $fields = ['monthly_request_limit', 'max_request_cost', 'sembako_monthly_request_limit', 'sembako_max_request_cost'];
+            $before = $policy->only($fields);
 
             $policy->forceFill([
                 'monthly_request_limit' => $data['monthlyRequestLimit'],
                 'max_request_cost' => $data['maxRequestCost'],
+                'sembako_monthly_request_limit' => $data['sembakoMonthlyRequestLimit'],
+                'sembako_max_request_cost' => $data['sembakoMaxRequestCost'],
                 'updated_by' => $admin->id,
             ])->save();
 
             Log::info('assistance_policy_updated', [
                 'staff_user_id' => $admin->id,
                 'before' => $before,
-                'after' => [
-                    'monthly_request_limit' => (int) $data['monthlyRequestLimit'],
-                    'max_request_cost' => $data['maxRequestCost'],
-                ],
+                'after' => $policy->only($fields),
                 'ip' => request()->ip(),
             ]);
         });
@@ -276,6 +290,8 @@ class Settings extends Page
 
         $this->monthlyRequestLimit = (int) $policy->monthly_request_limit;
         $this->maxRequestCost = (string) $policy->max_request_cost;
+        $this->sembakoMonthlyRequestLimit = (int) ($policy->sembako_monthly_request_limit ?? 2);
+        $this->sembakoMaxRequestCost = (string) ($policy->sembako_max_request_cost ?? '100000.00');
     }
 
     private function guard(): User
