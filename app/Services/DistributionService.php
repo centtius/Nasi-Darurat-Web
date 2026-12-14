@@ -149,7 +149,7 @@ class DistributionService
                 (float) $locked->assistance_amount <= (float) $review->approved_budget, 409, 'Penyaluran atau persetujuan sudah berubah.');
             if ($request->fulfillment_method === 'external_delivery' &&
                 ! DB::table('deliveries')->where('distribution_id', $locked->id)->whereNotNull('biteship_order_id')->exists()) {
-                throw ValidationException::withMessages(['proof' => 'Pesan kurir Biteship terlebih dahulu sebelum mencatat penyaluran.']);
+                throw ValidationException::withMessages(['proof' => 'Pesan kurir sebelum mencatat penyaluran.']);
             }
             $this->startProcessing($request, $review);
             $locked->forceFill(['operator_proof_path' => $path, 'disbursed_at' => now(), 'status' => 'disbursed'])->save();

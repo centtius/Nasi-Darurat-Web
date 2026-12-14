@@ -196,7 +196,7 @@
             @endif
         </p>
         @if (str_contains(strtolower((string) config('services.xendit.secret_key')), 'development'))
-            <p class="rp-muted"><strong>Xendit mode uji</strong> · Donasi dapat mencakup pembayaran simulasi.</p>
+            <p class="rp-muted"><strong>Mode uji</strong> · Donasi dapat mencakup pembayaran simulasi.</p>
         @endif
         {{-- Baris atas: kartu ringkasan --}}
         <div class="dn-cards">
@@ -309,7 +309,7 @@
                                 <td>
                                     @if ($incoming)
                                         <strong>Donasi</strong>
-                                        <div class="us-sub">{{ $label($row->category) }} @if ($row->info) · {{ $row->info }} @endif</div>
+                                        <div class="us-sub">{{ $label(\App\Support\ServiceLabel::display($row->category, 'Pembayaran online')) }} @if ($bank = \App\Support\ServiceLabel::display($row->info)) · {{ $bank }} @endif</div>
                                     @elseif ($program)
                                         <strong>{{ \App\Support\ReportCosts::LABELS[$row->category] }}</strong>
                                     @else

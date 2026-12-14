@@ -37,6 +37,8 @@ class DonorInvoiceViewTest extends TestCase
         $donation = $this->donation();
         $html = $this->render($donation, 'Menunggu Pembayaran');
         $this->assertStringContainsString('Lihat Invoice', $html);
+        $this->assertStringNotContainsStringIgnoringCase('xendit', strip_tags($html));
+        $this->assertStringContainsString('Buka tagihan', $html);
         $this->assertStringContainsString('DON-TEST-42', $html);
         $this->assertStringContainsString('invoice-test-42', $html);
         $this->assertStringContainsString('Rp 100.000', $html);

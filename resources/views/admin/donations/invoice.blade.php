@@ -8,7 +8,7 @@
             <p class="sub">{{ $invoice['paid'] ? 'Pembayaran telah terkonfirmasi pada sistem.' : 'Tagihan ini bukan bukti pembayaran. Status mengikuti konfirmasi pembayaran dari server.' }}</p>
             <dl>
                 <dt>Order ID</dt><dd>{{ $invoice['order_id'] ?: '—' }}</dd>
-                <dt>ID Invoice Xendit</dt><dd>{{ $invoice['trx_id'] ?: '—' }}</dd>
+                <dt>ID Tagihan</dt><dd>{{ $invoice['trx_id'] ?: '—' }}</dd>
                 <dt>Status</dt><dd>{{ $invoice['status'] }}</dd>
                 <dt>Nominal</dt><dd>{{ $invoice['amount'] }}</dd>
                 <dt>Metode</dt><dd>{{ $invoice['method'] ?: 'Belum tercatat' }}</dd>
@@ -23,7 +23,7 @@
             @endif
             <div class="foot">
                 @if ($invoice['url'])
-                    <a class="us-btn ghost" href="{{ $invoice['url'] }}" target="_blank" rel="noopener noreferrer">Buka Invoice Xendit</a>
+                    <a class="us-btn ghost" href="{{ $invoice['url'] }}" target="_blank" rel="noopener noreferrer">{{ $invoice['paid'] ? 'Lihat transaksi' : 'Buka tagihan' }}</a>
                 @endif
                 <button type="button" class="us-btn primary" x-on:click="open = false">Tutup</button>
             </div>

@@ -25,8 +25,9 @@
             --shadow: 0 1px 2px rgba(26,31,28,.04), 0 6px 18px -8px rgba(26,31,28,.10);
             position:relative;
             display:grid; grid-template-columns:320px minmax(0,1fr); gap:1.25rem;
-            height:calc(100dvh - 7rem); min-height:560px; color:var(--ink);
+            height:calc(100dvh - 4rem); min-height:560px; color:var(--ink);
         }
+        @media (max-width:1023px) { .ms { height:calc(100dvh - 7.5rem); } }
         .ms.info-on { grid-template-columns:320px minmax(0,1fr) 290px; }
         .ms *, .ms *::before, .ms *::after { box-sizing:border-box; }
         .ms svg { width:1.15rem; height:1.15rem; flex:none; }

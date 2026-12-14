@@ -57,7 +57,7 @@ class DistributionResource extends Resource
     public static function methodLabel(?string $method): string
     {
         return match ($method) {
-            'external_delivery' => 'Pengiriman Eksternal (Biteship)', 'ranger' => 'Diantar Ranger',
+            'external_delivery' => 'Kirim lewat kurir', 'ranger' => 'Diantar Ranger',
             'transfer' => 'Transfer', default => 'Belum dipilih',
         };
     }
@@ -114,7 +114,7 @@ class DistributionResource extends Resource
                             : 'Dana makan dan obat mengikuti batas bersama di Pengaturan. Alokasi yang sudah tercatat tidak dapat ditimpa.'),
                     Forms\Components\TextInput::make('shipping_fee')->label('Biaya pengiriman')->prefix('Rp')->numeric()->minValue(0)->default(0)
                         ->disabled(fn (Forms\Get $get, ?Distribution $record) => $selected($get)?->fulfillment_method !== 'ranger' || ($record && $record->status !== 'preparing'))
-                        ->helperText('Pengiriman eksternal: ongkir diisi otomatis setelah pemesanan Biteship.'),
+                        ->helperText('Ongkir terisi otomatis setelah kurir dipesan.'),
                     Forms\Components\TextInput::make('transfer_fee')->label('Biaya transfer')->prefix('Rp')->numeric()->minValue(0)->default(0)
                         ->disabled(fn (Forms\Get $get, ?Distribution $record) => $selected($get)?->fulfillment_method !== 'transfer' || ($record && $record->status !== 'preparing')),
                     Forms\Components\Placeholder::make('display_status')->label('Status')->content(fn (?Distribution $record) => match ($record?->status) {
@@ -172,9 +172,9 @@ class DistributionResource extends Resource
                 //
             ])
             ->actions([
-                Tables\Actions\Action::make('biteship')->label('Pengiriman Biteship')->icon('heroicon-o-truck')
+                Tables\Actions\Action::make('biteship')->label('Pengiriman')->icon('heroicon-o-truck')
                     ->visible(fn (Distribution $record) => $record->request?->fulfillment_method === 'external_delivery')
-                    ->url(fn (Distribution $record) => route('admin.shipping.show', $record)),
+                    ->url(fn (Distribution $record) => \App\Filament\Pages\Shipping::getUrl(['distribution' => $record->id])),
                 Tables\Actions\EditAction::make(),
             ])
             ->bulkActions([

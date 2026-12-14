@@ -309,9 +309,7 @@ class ReportData
     public function donationRows(): Builder
     {
         $time = $this->donationTime();
-        $provider = $this->hasGatewayColumns()
-            ? "COALESCE(pd.provider_name, CASE WHEN d.gateway = 'xendit' THEN 'Xendit' END)"
-            : 'pd.provider_name';
+        $provider = 'pd.provider_name';
         $channel = $this->hasGatewayColumns() ? 'COALESCE(pd.channel, d.payment_method)' : 'pd.channel';
 
         return $this->donations()->leftJoin('profiles as p', 'p.user_id', '=', 'd.donor_id')
@@ -413,7 +411,7 @@ class ReportData
         $write(['DONASI TERVERIFIKASI']);
         $write(['ID', 'Pembayaran / verifikasi (WIB)', 'Donatur', 'Saluran', 'Penyedia', 'Nominal (Rp)']);
         foreach ($this->donationRows()->cursor() as $row) {
-            $write(['ND-DON-'.$row->id, self::date($row->event_at), $row->person, self::label($row->channel), $row->provider_name, $row->amount]);
+            $write(['ND-DON-'.$row->id, self::date($row->event_at), $row->person, self::label(ServiceLabel::display($row->channel)), ServiceLabel::display($row->provider_name), $row->amount]);
         }
         $write([]);
         $write(['PENYALURAN YANG SUDAH DICAIRKAN']);

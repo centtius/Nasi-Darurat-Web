@@ -42,10 +42,10 @@ class EditDistribution extends EditRecord
     {
         return [
             Action::make('biteship')
-                ->label('Pengiriman Biteship')
+                ->label('Pengiriman')
                 ->icon('heroicon-o-truck')
                 ->visible(fn () => $this->record->request?->fulfillment_method === 'external_delivery')
-                ->url(fn () => route('admin.shipping.show', $this->record)),
+                ->url(fn () => \App\Filament\Pages\Shipping::getUrl(['distribution' => $this->record->id])),
 
             Action::make('disburse')
                 ->label('Salurkan Bantuan')
@@ -55,7 +55,7 @@ class EditDistribution extends EditRecord
                 ->requiresConfirmation()
                 ->modalDescription(fn () => $this->record->needsTransferProof()
                     ? 'Unggah bukti hanya setelah bantuan uang benar-benar ditransfer.'
-                    : 'Konfirmasikan setelah barang benar-benar disalurkan. Untuk pengiriman eksternal, pesan Biteship terlebih dahulu. Foto bukti dari admin tidak diperlukan.')
+                    : 'Konfirmasi setelah barang disalurkan. Jika memakai kurir, pesan terlebih dahulu.')
                 ->form(fn () => $this->record->needsTransferProof() ? [
                     FileUpload::make('proof')
                         ->label('Foto bukti transfer')

@@ -213,8 +213,8 @@
                                                     </x-slot>
                                                     <x-filament::dropdown.list>
                                                         @if ($shipping)
-                                                            <x-filament::dropdown.list.item tag="a" :href="route('admin.shipping.show', $r->dist_id)" icon="heroicon-o-truck">
-                                                                {{ $r->courier_booked ? 'Lacak Biteship' : 'Pesan kurir Biteship' }}
+                                                            <x-filament::dropdown.list.item tag="a" :href="\App\Filament\Pages\Shipping::getUrl(['distribution' => $r->dist_id])" icon="heroicon-o-truck">
+                                                                {{ $r->courier_booked ? 'Lacak' : 'Pesan kurir' }}
                                                             </x-filament::dropdown.list.item>
                                                         @endif
                                                         @if ($proof)
@@ -227,7 +227,7 @@
                                                             </x-filament::dropdown.list.item>
                                                         @endif
                                                         @if ($receipt)
-                                                            <x-filament::dropdown.list.item tag="a" :href="route('admin.receipts.show', $r->dist_id)" icon="heroicon-o-check-badge">
+                                                            <x-filament::dropdown.list.item tag="a" :href="\App\Filament\Pages\ReceiptReview::getUrl(['distribution' => $r->dist_id])" icon="heroicon-o-check-badge">
                                                                 Bukti Penerimaan
                                                             </x-filament::dropdown.list.item>
                                                         @endif

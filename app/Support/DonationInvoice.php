@@ -29,7 +29,7 @@ class DonationInvoice
             'status' => $statusLabel,
             'paid' => $donation->status === 'confirmed',
             'amount' => 'Rp '.number_format((float) $donation->amount, 0, ',', '.'),
-            'method' => $donation->payment_method,
+            'method' => ServiceLabel::display($donation->payment_method),
             'paid_at' => $donation->paid_at ? OperationalAlerts::fmt($donation->paid_at).' WIB' : null,
             'expires_at' => $donation->expires_at ? OperationalAlerts::fmt($donation->expires_at).' WIB' : null,
             'url' => $safe && self::displayStatus($donation) !== 'payment_window_closed' ? $url : null,

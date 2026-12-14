@@ -75,7 +75,7 @@ class ShippingController extends Controller
                 throw ValidationException::withMessages(['shipping' => 'Cek ongkir kembali sebelum memesan.']);
             }
             if ($api->mode() === 'unknown' || ($quote['mode'] ?? null) !== $api->mode()) {
-                throw ValidationException::withMessages(['shipping' => 'Mode Biteship berubah atau belum dikenali. Cek ongkir kembali.']);
+                throw ValidationException::withMessages(['shipping' => 'Mode pengiriman berubah. Cek ongkir kembali.']);
             }
             if ($api->mode() === 'live') {
                 $request->validate(['confirmed' => 'required|accepted']);

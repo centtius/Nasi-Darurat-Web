@@ -33,7 +33,7 @@ class OperatorDistributionController extends Controller
             'status' => $item->status, 'created_at' => $item->created_at?->toIso8601String(),
             'distribution' => $d ? collect($d->getAttributes())->only(['id', 'assistance_amount', 'shipping_fee', 'transfer_fee', 'status', 'disbursed_at', 'completed_at'])->all() : null,
             'delivery' => $delivery ? ['order_id' => $delivery->biteship_order_id, 'status' => $delivery->biteship_status,
-                'waybill' => $delivery->external_reference, 'courier' => $delivery->provider_name] : null];
+                'waybill' => $delivery->external_reference, 'courier' => \App\Support\ServiceLabel::display($delivery->provider_name)] : null];
     }
 
     public function index(Request $request, Biteship $api)
@@ -116,7 +116,7 @@ class OperatorDistributionController extends Controller
     {
         $this->guard($request);
         $request->validate(['confirmed' => 'required|accepted', 'mode' => 'required|in:test,live', 'nonce' => 'required|string', 'service' => 'required|integer|min:0']);
-        abort_unless($api->mode() !== 'unknown' && $request->input('mode') === $api->mode(), 409, 'Mode Biteship berubah atau belum dikenali. Cek konfigurasi server.');
+        abort_unless($api->mode() !== 'unknown' && $request->input('mode') === $api->mode(), 409, 'Mode pengiriman berubah. Cek ongkir kembali.');
         if (DB::table('deliveries')->where('distribution_id', $distribution->id)->whereNotNull('biteship_order_id')->exists()) {
             return ['data' => $this->row($distribution->request)];
         }

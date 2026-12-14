@@ -38,7 +38,7 @@ class ManageDonors extends Page
         'pending_review'   => ['Menunggu Verifikasi', 'yellow'],
         'confirmed'        => ['Terverifikasi', 'green'],
         'rejected'         => ['Ditolak', 'red'],
-        'payment_window_closed' => ['Batas bayar lewat · Menunggu konfirmasi Xendit', 'gray'],
+        'payment_window_closed' => ['Batas bayar lewat · Menunggu konfirmasi', 'gray'],
         'expired'          => ['Kedaluwarsa', 'gray'],
     ];
     private const PALETTE = [['#dbeafe', '#1e40af'], ['#fdf1b0', '#6b5b00'], ['#ece8e0', '#555555'], ['#fde4e4', '#b42318'], ['#d6f0dd', '#0a7a3d']];
@@ -426,14 +426,14 @@ SQL;
                     'id'        => (int) $q->id,
                     'date'      => OA::fmt($q->created_at, 'd M Y'),
                     'form'      => $form, 'icon' => $icon, 'form_tone' => $formTone,
-                    'provider'  => $money ? ($q->payment_method ?: null) : null,
+                    'provider'  => $money ? \App\Support\ServiceLabel::display($q->payment_method) : null,
                     'amount'    => $money ? $this->rp($q->amount) : (implode(', ', $items[(int) $q->id] ?? []) ?: '—'),
                     'status'    => $label, 'tone' => $tone,
                     'invoice'   => \App\Support\DonationInvoice::from($q, $label),
                     'proof'     => ($money && $q->status === 'confirmed') ? [
                         'order_id' => $q->order_id,
                         'trx_id'   => $q->gateway_transaction_id,
-                        'method'   => $q->payment_method,
+                        'method'   => \App\Support\ServiceLabel::display($q->payment_method),
                         'paid_at'  => $q->paid_at ? OA::fmt($q->paid_at, 'd M Y, H:i') . ' WIB' : null,
                         'amount'   => $this->rp($q->amount),
                         'url'      => $q->invoice_url,

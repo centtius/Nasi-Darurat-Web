@@ -53,7 +53,7 @@ class PaymentDestinationController extends Controller
         return [
             'id' => $d->id,
             'channel' => $d->channel,
-            'provider_name' => $d->provider_name,
+            'provider_name' => \App\Support\ServiceLabel::display($d->provider_name, 'Pembayaran online'),
             'account_name' => $d->account_name,
             'account_number' => $d->account_number,
             // Sesuaikan disk dengan tempat QR disimpan.

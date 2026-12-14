@@ -14,9 +14,9 @@
 <p>{{ $destination->recipient_name }}<br>{{ $destination->delivery_address }}</p>
 @foreach($errors->all() as $error)<p class="shipping-error" role="alert">{{ $error }}</p>@endforeach
 @if($delivery)
-<h2>Pengiriman tercatat</h2><p>Kurir {{ $delivery->provider_name }} · Resi {{ $delivery->external_reference ?: 'belum terbit' }}</p>
+<h2>Pengiriman tercatat</h2><p>@if ($courier = \App\Support\ServiceLabel::display($delivery->provider_name))Kurir {{ $courier }} · @endif Resi {{ $delivery->external_reference ?: 'belum terbit' }}</p>
 @if($delivery->biteship_order_id)
-<p>Status Biteship: {{ $delivery->biteship_status }}</p>
+<p>Status pengiriman: {{ $delivery->biteship_status }}</p>
 <form method="post" action="{{ route('admin.shipping.track', $distribution) }}">@csrf<button>Perbarui status pengiriman</button></form>
 @endif
 @else
@@ -37,7 +37,7 @@
 Saya setuju menggunakan saldo tim untuk pengiriman nyata dari {{ $quote['parcel']['origin_address'] }}.</label>
 <button>Konfirmasi dan pesan kurir</button>
 @else
-<p class="shipping-error">Mode belum dikenali. Periksa konfigurasi Biteship dan cek ongkir kembali.</p>
+<p class="shipping-error">Mode pengiriman belum dikenali. Hubungi pengelola, lalu cek ongkir kembali.</p>
 @endif
 </form>
 @endif

@@ -174,7 +174,7 @@ class DistributionFormTest extends TestCase
         $record->update(['shipping_fee' => 15000]);
         app(DistributionService::class)->update($record, User::findOrFail(2), ['shipping_fee' => 1, 'request_id' => 999, 'operator_id' => 0]);
         $this->assertEquals(15000, $record->fresh()->shipping_fee);
-        Livewire::test(EditDistribution::class, ['record' => $record->id])->assertSee('Pengiriman Biteship')->assertSee('Salurkan Bantuan');
+        Livewire::test(EditDistribution::class, ['record' => $record->id])->assertSee('Pengiriman')->assertDontSee('Pengiriman Biteship')->assertSee('Salurkan Bantuan');
     }
 
     public function test_external_shipping_requires_order_before_disbursement(): void
@@ -338,6 +338,30 @@ class DistributionFormTest extends TestCase
         $this->assertArrayNotHasKey('disetujui', \App\Filament\Pages\ManageDistributions::STATES);
         $this->assertDatabaseHas('assistance_requests', ['id' => 1, 'status' => 'approved']);
     }
+    public function test_receipt_panel_handles_empty_pending_reviewed_and_restricted_states(): void
+    {
+        DB::statement('CREATE TABLE receipt_submissions (id INTEGER PRIMARY KEY, distribution_id INTEGER, submitted_at TEXT, status TEXT, review_note TEXT, reviewed_at TEXT, reviewed_by INTEGER, updated_at TEXT, proof_path TEXT)');
+        $record = $this->create();
+        $url = \App\Filament\Pages\ReceiptReview::getUrl(['distribution' => $record->id]);
+        $this->get(route('admin.receipts.show', $record))->assertRedirect($url);
+        $this->get($url)->assertOk()->assertSee('Belum ada foto penerimaan')
+            ->assertDontSee('Detail penyaluran')->assertDontSee('Detail pengajuan')->assertDontSee('Terima bukti');
+        DB::table('receipt_submissions')->insert(['id' => 5, 'distribution_id' => $record->id, 'submitted_at' => now(),
+            'proof_path' => 'internal-only.jpg', 'status' => 'pending']);
+        $this->get($url)->assertOk()->assertSee(route('admin.receipts.photo', 5), false)
+            ->assertDontSee('Detail penyaluran')->assertSee('Terima bukti')->assertSee('Minta perbaikan')->assertDontSee('internal-only.jpg');
+        $action = route('admin.receipts.review', [$record, 5]);
+        $this->from($url)->post($action, ['decision' => 'needs_revision'])->assertSessionHasErrors('note');
+        $this->get($url)->assertOk()->assertSee('Tuliskan bagian foto');
+        $this->post($action, ['decision' => 'needs_revision', 'note' => 'Foto kurang terang'])->assertRedirect($url);
+        $this->get($url)->assertOk()->assertSee('Foto kurang terang')->assertDontSee('Terima bukti');
+        DB::table('receipt_submissions')->insert(['id' => 6, 'distribution_id' => $record->id, 'submitted_at' => now(),
+            'proof_path' => 'private.jpg', 'status' => 'pending']);
+        $this->post(route('admin.receipts.review', [$record, 6]), ['decision' => 'accepted'])->assertRedirect($url);
+        $this->get($url)->assertOk()->assertSee('Foto sebelumnya')->assertSee('Diterima')->assertDontSee('Terima bukti');
+        $this->actingAs(User::findOrFail(1))->get($url)->assertForbidden();
+    }
+
     public function test_shipping_quote_redirects_to_panel_and_shows_rates_without_booking(): void
     {
         $record = $this->create();

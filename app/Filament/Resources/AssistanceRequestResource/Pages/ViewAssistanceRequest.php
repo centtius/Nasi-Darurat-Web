@@ -137,7 +137,7 @@ class ViewAssistanceRequest extends ViewRecord
                 ->label('Bukti Penerimaan')
                 ->icon('heroicon-o-clipboard-document-check')
                 ->color('gray')
-                ->url(fn () => route('admin.receipts.show', $this->distribution()->id))
+                ->url(fn () => \App\Filament\Pages\ReceiptReview::getUrl(['distribution' => $this->distribution()->id]))
                 ->visible(fn (): bool => $this->distribution() !== null && ! $this->isMoney()),
 
             Action::make('kembali')

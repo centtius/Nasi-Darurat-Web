@@ -265,7 +265,7 @@ class ManageDistributions extends Page
     public static function methodLabel(?string $m): string
     {
         return match ($m) {
-            'external_delivery' => 'Pengiriman Eksternal (Biteship)',
+            'external_delivery' => 'Kirim lewat kurir',
             'ranger' => 'Diantar Ranger',
             'delivery' => 'Antar ke lokasi',
             'pickup' => 'Ambil di posko',
