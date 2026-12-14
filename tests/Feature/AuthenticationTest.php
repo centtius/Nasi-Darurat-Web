@@ -67,7 +67,8 @@ class AuthenticationTest extends TestCase
         $this->getJson('/api/me')->assertOk()->assertJsonPath('donor_application.status', 'pending')->assertJsonPath('donor_enabled', false);
         $this->postJson('/api/donor-applications', ['donor_terms_accepted'=>true])->assertConflict();
         $this->postJson('/api/role', ['app_role' => 'donor'])->assertForbidden();
-        $this->postJson('/api/operator/donor-applications/'.$id.'/review', ['decision'=>'approved'])->assertNotFound();
+        $this->postJson('/api/operator/donor-applications/'.$id.'/review', ['decision'=>'approved'])->assertForbidden();
+        $this->assertDatabaseHas('donor_applications', ['id' => $id, 'status' => 'pending', 'reviewed_by' => null]);
 
         $admin = User::factory()->create();
         $admin->forceFill(['staff_role'=>'super_admin'])->save();
