@@ -62,10 +62,15 @@ class OperatorMobileWorkflowTest extends TestCase
             '*/orders/order-test' => Http::response(['success' => true, 'id' => 'order-test', 'status' => 'picked',
             'courier' => ['tracking_id' => 'tracking-test', 'waybill_id' => 'resi-test']]),
             '*/rates/couriers' => Http::response(['success' => true, 'pricing' => [['courier_code' => 'jne', 'courier_service_code' => 'reg', 'price' => 7000]]]),
-            '*/orders' => Http::response(['success' => true, 'id' => 'order-test', 'price' => 7000, 'status' => 'confirmed', 'courier' => ['company' => 'jne']])]);
+            '*/orders' => Http::response(['success' => true, 'id' => 'order-test', 'price' => 8500, 'status' => 'confirmed', 'courier' => ['company' => 'jne']])]);
         Sanctum::actingAs($this->operator());
         $item = $this->requestFixture();
-        $this->postJson('/api/operator/distributions', ['request_id' => $item->id, 'assistance_amount' => 10000])->assertCreated();
+        $today = \Carbon\CarbonImmutable::now('Asia/Jakarta');
+        $report = new \App\Support\ReportData($today->subDay(), $today->addDay());
+        $initial = $report->summary()['available_for_assistance'];
+        $this->getJson('/api/operator/distributions')->assertOk()->assertJsonPath('data.0.package_amount', 100000);
+        $this->postJson('/api/operator/distributions', ['request_id' => $item->id])->assertCreated();
+        $this->assertSame($initial - 100000, $report->summary()['available_for_assistance']);
         $d = Distribution::where('request_id', $item->id)->sole();
         $path = '/api/operator/distributions/'.$d->id.'/shipping';
         $this->postJson($path.'/quote', ['origin_contact_name' => 'Pengirim', 'origin_contact_phone' => '081234567890',
@@ -79,6 +84,8 @@ class OperatorMobileWorkflowTest extends TestCase
         $this->postJson($path.'/book', [...$body, 'nonce' => 'wrong'])->assertUnprocessable();
         $this->postJson($path.'/book', $body)->assertOk()->assertJsonPath('data.delivery.order_id', 'order-test');
         $this->postJson($path.'/book', $body)->assertOk();
+        $this->assertSame($initial - 108500, $report->summary()['available_for_assistance']);
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/orders') && $request['items'][0]['value'] === 100000);
         Http::assertSentCount(3);
         $this->getJson($path.'/track')->assertOk()->assertJsonPath('data.waybill', 'resi-test');
         $this->assertDatabaseHas('deliveries', ['distribution_id' => $d->id, 'biteship_status' => 'picked',
@@ -88,11 +95,14 @@ class OperatorMobileWorkflowTest extends TestCase
         Http::assertSentCount(5);
         $this->assertDatabaseHas('deliveries', ['distribution_id' => $d->id, 'biteship_status' => 'delivered',
             'external_reference' => 'resi-test']);
-        $this->assertSame(7000, (int) $d->fresh()->shipping_fee);
+        $this->assertSame(8500, (int) $d->fresh()->shipping_fee);
         $this->assertSame(1, \DB::table('deliveries')->where('distribution_id', $d->id)->count());
         $this->postJson('/api/operator/distributions/'.$d->id.'/disburse')->assertOk()
             ->assertJsonPath('data.distribution.status', 'disbursed');
         $this->assertNull($d->fresh()->operator_proof_path);
+        $this->assertSame($initial - 108500, $report->summary()['available_for_assistance']);
+        $this->assertSame(108500.0, $report->summary()['total_expense']);
+        $this->assertSame(0.0, $report->summary()['staples_reserved']);
         Sanctum::actingAs(User::findOrFail($item->user_id));
         $this->postJson('/api/assistance-requests/'.$item->id.'/receipt', [
             'photo' => UploadedFile::fake()->createWithContent('receipt.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jXioAAAAASUVORK5CYII=')),
@@ -102,7 +112,8 @@ class OperatorMobileWorkflowTest extends TestCase
     {
         Sanctum::actingAs($this->operator());
         $item = $this->requestFixture();
-        $this->postJson('/api/operator/distributions', ['request_id' => $item->id, 'assistance_amount' => 10000])->assertCreated();
+        $this->postJson('/api/operator/distributions', ['request_id' => $item->id, 'assistance_amount' => 10000, 'shipping_fee' => 9000, 'transfer_fee' => 800])->assertCreated();
+        $this->assertDatabaseHas('distributions', ['request_id' => $item->id, 'assistance_amount' => 100000, 'shipping_fee' => 0, 'transfer_fee' => 0]);
         $d = Distribution::where('request_id', $item->id)->sole();
         $this->postJson('/api/operator/distributions/'.$d->id.'/disburse')->assertUnprocessable();
         $this->assertSame('preparing', $d->fresh()->status);
@@ -113,6 +124,7 @@ class OperatorMobileWorkflowTest extends TestCase
         Storage::fake('local');
         Sanctum::actingAs($this->operator());
         $item = $this->requestFixture('transfer');
+        $this->postJson('/api/operator/distributions', ['request_id' => $item->id])->assertUnprocessable()->assertJsonValidationErrors('assistance_amount');
         $this->postJson('/api/operator/distributions', ['request_id' => $item->id, 'assistance_amount' => 10000, 'transfer_fee' => 0])->assertCreated();
         $d = Distribution::where('request_id', $item->id)->sole();
         $path = '/api/operator/distributions/'.$d->id;

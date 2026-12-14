@@ -35,7 +35,8 @@ class EditDistribution extends EditRecord
 
     protected function getFormActions(): array
     {
-        return $this->record->status === 'preparing' ? parent::getFormActions() : [];
+        return $this->record->status === 'preparing' && $this->record->request?->assistance_type !== 'staples'
+            ? parent::getFormActions() : [];
     }
 
     protected function getHeaderActions(): array

@@ -46,6 +46,11 @@ class DistributionService
                     throw ValidationException::withMessages(['request_id' => 'Kuota bulanan habis. Buka Tinjau Batas Permintaan untuk pengajuan tambahan.']);
                 }
                 $max = AssistancePolicy::maxCostFor($request->assistance_type, $policy);
+                if ($request->assistance_type === 'staples') {
+                    // Older clients may still send an amount. The server sets the package value.
+                    validator($data, ['assistance_amount' => 'nullable|numeric|min:0|max:'.$max])->validate();
+                    $data['assistance_amount'] = AssistancePolicy::STAPLES_MAX;
+                }
                 $values = validator($data, ['assistance_amount' => 'required|numeric|min:0.01|max:'.$max])->validate();
                 if ($request->assistance_type === 'money' && (float) $values['assistance_amount'] > (float) $request->requested_amount) {
                     throw ValidationException::withMessages(['assistance_amount' => 'Nominal penyaluran tidak boleh melebihi nominal yang diminta.']);
@@ -101,6 +106,10 @@ class DistributionService
 
     private function fees(AssistanceRequest $request, array $data): array
     {
+        if ($request->assistance_type === 'staples' || $request->fulfillment_method === 'external_delivery') {
+            return ['shipping_fee' => 0, 'transfer_fee' => 0];
+        }
+
         $values = validator($data, ['shipping_fee' => 'nullable|numeric|min:0|max:999999999999.99',
             'transfer_fee' => 'nullable|numeric|min:0|max:999999999999.99'])->validate();
 
@@ -118,7 +127,7 @@ class DistributionService
             $locked = Distribution::lockForUpdate()->findOrFail($record->id);
             abort_unless($locked->status === 'preparing', 409, 'Biaya penyaluran yang sudah disalurkan tidak dapat diubah.');
             $fees = $this->fees($locked->request, $data);
-            if ($locked->request->fulfillment_method === 'external_delivery') {
+            if ($locked->request->assistance_type === 'staples' || $locked->request->fulfillment_method === 'external_delivery') {
                 $fees['shipping_fee'] = $locked->shipping_fee;
             }
             $locked->fill($fees)->save();
