@@ -43,7 +43,7 @@ class Reports extends Page
     public string $until = '';
 
     #[Url]
-    public string $detail = 'donations';
+    public string $detail = 'all';
 
     #[Url]
     public int $pageNo = 1;
@@ -69,7 +69,7 @@ class Reports extends Page
         $this->draftFrom = $this->from;
         $this->draftUntil = $this->until;
         $this->form->fill();
-        $this->detail = in_array($this->detail, ['donations', 'distributions'], true) ? $this->detail : 'donations';
+        $this->detail = in_array($this->detail, ['all', 'donations', 'distributions'], true) ? $this->detail : 'all';
     }
 
     public function getSubheading(): ?string
@@ -87,7 +87,7 @@ class Reports extends Page
                 ->requiresConfirmation()
                 ->closeModalByClickingAway(false)
                 ->modalHeading('Kirim laporan ke donatur?')
-                ->modalDescription('Ringkasan dan rincian penggunaan dana beserta bukti biaya akan terbit di aplikasi donatur. Pastikan uraian dan nota tidak memuat identitas atau alamat penerima.')
+                ->modalDescription('Donatur akan melihat ringkasan dana untuk periode yang dipilih. Uraian, nota, dan data penerima tetap di panel admin.')
                 ->modalSubmitActionLabel('Kirim')
                 ->action(fn () => $this->sendReport()),
 
@@ -135,7 +135,7 @@ class Reports extends Page
             TextInput::make('unit_price')->label('Harga per satuan')->prefix('Rp')->numeric()->minValue(0.01)->maxValue(1000000000)->required(),
         ])->columns(2);
         $fields[] = FileUpload::make('proof')->label('Nota / bukti biaya (opsional)')->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp', 'application/pdf'])->maxSize(10240)->storeFiles(false)
-            ->helperText('Bukti akan dapat dibuka donatur setelah laporan diterbitkan. Tutupi NIK, alamat, nomor rekening dan informasi pribadi.');
+            ->helperText('Bukti untuk pemeriksaan internal. Tutupi informasi pribadi.');
 
         return $fields;
     }
@@ -189,7 +189,7 @@ class Reports extends Page
 
     public function selectDetail(string $detail): void
     {
-        abort_unless(in_array($detail, ['donations', 'distributions'], true), 422);
+        abort_unless(in_array($detail, ['all', 'donations', 'distributions'], true), 422);
         $this->detail = $detail;
         $this->pageNo = 1;
     }
@@ -231,14 +231,26 @@ class Reports extends Page
     {
         $report = $this->report();
         [$summary, $trend] = $this->withOperational($report);
-        $query = $this->detail === 'distributions' ? $report->distributionRows() : $report->donationRows();
+        $query = $report->transactions($this->detail);
         $total = (clone $query)->count();
         $last = max(1, (int) ceil($total / 10));
         $page = min(max(1, $this->pageNo), $last);
+        $rows = $query->forPage($page, 10)->get();
+        $published = Schema::hasTable('published_reports')
+            ? DB::table('published_reports')->latest('id')->value('payload') : null;
+        $published = $published ? json_decode($published, true) : null;
 
         return [
-            'summary' => $summary, 'trend' => $trend, 'costItems' => $report->costItems(), 'costsReady' => Schema::hasTable('report_cost_items'),
-            'statuses' => $report->requestStatuses(), 'rows' => $query->forPage($page, 10)->get(),
+            'published' => $published ? [
+                'period' => $published['period'],
+                'income' => $published['summary']['income'],
+                'available' => $published['summary']['available_for_assistance'] ?? null,
+                'paid' => $published['summary']['total_expense']
+                    ?? ($published['summary']['expense'] + ($published['summary']['operational'] ?? 0)),
+            ] : null,
+            'summary' => $summary, 'trend' => $trend, 'costsReady' => Schema::hasTable('report_cost_items'),
+            'costsByReference' => collect($report->costItems($rows))->groupBy('reference'),
+            'statuses' => $report->requestStatuses(), 'rows' => $rows,
             'total' => $total, 'page' => $page, 'last' => $last,
             'rate' => (int) round(ReportData::FRIDAY_RATE * 100),
             'period' => $report->start->locale('id')->translatedFormat('d M Y').' – '.$report->end->locale('id')->translatedFormat('d M Y'),
@@ -247,8 +259,7 @@ class Reports extends Page
 
     /**
      * Kirim laporan ke aplikasi donatur.
-     * Rincian biaya publik dan nota diterbitkan sebagai snapshot; identitas pada transaksi sumber,
-     * nama donatur, dan nama penerima sengaja tidak disertakan demi privasi.
+     * Simpan arsip lengkap untuk admin. API donatur hanya membaca ringkasannya.
      */
     public function sendReport(): void
     {

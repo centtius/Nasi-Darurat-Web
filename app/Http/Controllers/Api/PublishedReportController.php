@@ -3,8 +3,8 @@
 namespace App\Http\Controllers\Api;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\URL;
 
 class PublishedReportController
 {
@@ -12,15 +12,28 @@ class PublishedReportController
     {
         abort_unless($request->user()->isDonor(), 403);
 
-        return ['data' => DB::table('published_reports')->latest('id')->limit(12)->get(['id', 'payload'])->map(function ($report) {
-            $payload = json_decode($report->payload, true);
-            foreach ($payload['cost_items'] ?? [] as $index => $item) {
-                $item['proof_url'] = empty($item['proof_path']) ? null : URL::temporarySignedRoute('report.proof', now()->addMinutes(10), ['report' => $report->id, 'item' => $index]);
-                unset($item['proof_path']);
-                $payload['cost_items'][$index] = $item;
-            }
+        $reports = DB::table('published_reports')->latest('id')
+            ->limit($request->boolean('latest') ? 1 : 12)->pluck('payload');
 
-            return $payload;
-        })];
+        return response()->json(['data' => $reports->map(function ($json) {
+            // Filter old snapshots too. Free text, transaction references and receipts stay internal.
+            $report = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
+            $summary = Arr::only($report['summary'], [
+                'income', 'expense', 'operational', 'total_expense', 'remaining',
+                'available_for_assistance', 'operational_reserve', 'friday_reserve',
+                'friday_spent', 'staples_reserved',
+            ]);
+            $summary['expense_breakdown'] = array_map(
+                fn ($row) => Arr::only($row, ['label', 'paid', 'reserved']),
+                $report['summary']['expense_breakdown'] ?? [],
+            );
+
+            return [
+                'schema_version' => $report['schema_version'] ?? 1,
+                'period' => Arr::only($report['period'], ['from', 'until']),
+                'summary' => $summary,
+                'trend' => array_map(fn ($row) => Arr::only($row, ['label', 'income']), $report['trend'] ?? []),
+            ];
+        })])->header('Cache-Control', 'private, no-store');
     }
 }

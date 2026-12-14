@@ -300,6 +300,7 @@ class DistributionFormTest extends TestCase
         $record = $this->create();
         $url = \App\Filament\Pages\Shipping::getUrl(['distribution' => $record->id]);
         $this->mock(\App\Services\Biteship::class, function ($mock) {
+            $mock->shouldReceive('mode')->andReturn('test');
             $mock->shouldReceive('rates')->once()->andReturn([
                 ['courier_code' => 'jne', 'courier_service_code' => 'reg', 'price' => 15000],
             ]);

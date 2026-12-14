@@ -309,7 +309,12 @@ class ReportsTest extends TestCase
         $service->record($this->distributionDetail(), false);
         $this->assertSame(3, DB::table('report_cost_items')->count()); // Replacing details does not duplicate expense.
         Livewire::test(Reports::class, ['from' => '2026-10-01', 'until' => '2026-10-31'])
-            ->assertSee('Rincian Penggunaan Dana')->assertSee('20 porsi')->assertSee('Kekurangan Dana Bantuan');
+            ->assertSee('Rincian Transaksi')->assertSee('20 porsi')->assertSee('Kekurangan Dana Bantuan')
+            ->assertSee('ND-DON-1')->assertSee('ND-DEL-1')->assertSee('ND-OP-')
+            ->assertDontSee('Pengeluaran yang sudah tersimpan')
+            ->call('selectDetail', 'donations')->assertSee('ND-DON-1')->assertDontSee('ND-DEL-1</div>', false)
+            ->call('selectDetail', 'distributions')->assertSee('20 porsi')->assertSee('70 buah')
+            ->assertDontSee('ND-DON-1</div>', false)->call('selectDetail', 'all')->assertSee('ND-DON-1');
     }
 
     public function test_itemization_refuses_mismatched_totals_and_unpaid_distributions_atomically(): void
@@ -369,9 +374,12 @@ class ReportsTest extends TestCase
         \Laravel\Sanctum\Sanctum::actingAs(User::find(3));
         $response = $this->getJson('/api/published-reports')->assertOk();
         $this->assertStringNotContainsString('report-proofs/', $response->getContent());
-        $proof = collect($response->json('data.0.cost_items'))->firstWhere('proof_url');
-        $this->assertNotEmpty($proof['proof_url']);
-        $this->get($proof['proof_url'])->assertOk()->assertHeader('X-Content-Type-Options', 'nosniff');
+        $this->assertNotEmpty(collect($snapshot['cost_items'])->firstWhere('proof_path'));
+        $response->assertJsonMissingPath('data.0.cost_items')
+            ->assertJsonMissingPath('data.0.summary.recipients')
+            ->assertJsonMissingPath('data.0.summary.expense_breakdown.0.principal')
+            ->assertJsonPath('data.0.summary.total_expense', $snapshot['summary']['total_expense']);
+        $this->assertStringNotContainsString('proof_url', $response->getContent());
         $this->get(route('report.proof', ['report' => 1, 'item' => 2]))->assertForbidden();
         auth()->user()->app_role = 'recipient';
         $this->getJson('/api/published-reports')->assertForbidden();
@@ -538,7 +546,8 @@ class ReportsTest extends TestCase
         $this->assertSame(590002.0, $s['available_for_assistance']);
         $this->assertSame(51000.0, $s['total_expense']);
         Livewire::test(Reports::class, ['from' => '2026-10-01', 'until' => '2026-10-31'])
-            ->assertSee('Total Pengeluaran')->assertSee('Rp 23.998,00')->assertSee('Rp 74.998,00')->assertSee('Dicadangkan')
+            ->assertSee('Total Pengeluaran')->assertSee('Rp 51.000,00')->assertSee('Rp 23.998,00')
+            ->assertSee('disisihkan untuk 1 pengajuan Sembako')->assertDontSee('Rp 74.998,00')
             ->call('publishToDonors')->assertHasNoErrors();
         $published = json_decode(DB::table('published_reports')->value('payload'), true);
         $this->assertSame(23998, $published['summary']['staples_reserved']);

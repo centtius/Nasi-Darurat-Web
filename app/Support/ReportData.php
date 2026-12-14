@@ -114,13 +114,43 @@ class ReportData
             : 'r.assistance_type';
     }
 
-    /** Legacy distributions remain explicit lump sums until an admin records their quantities. */
-    public function costItems(): array
+    /** One entry per transaction. Itemized costs are details, never additional payments. */
+    public function transactions(string $filter): Builder
+    {
+        $incoming = DB::query()->fromSub($this->donationRows()->reorder(), 'don')
+            ->selectRaw("'donation' AS kind, id, event_at, person, amount,
+                CAST(channel AS TEXT) AS category, CAST(provider_name AS TEXT) AS info,
+                NULL AS request_id, NULL AS assistance_amount, NULL AS shipping_fee, NULL AS transfer_fee");
+        $outgoing = DB::query()->fromSub($this->distributionRows()->reorder(), 'dist')
+            ->selectRaw("'distribution' AS kind, id, event_at, person,
+                COALESCE(assistance_amount, 0) + COALESCE(shipping_fee, 0) + COALESCE(transfer_fee, 0) AS amount,
+                CAST(assistance_type AS TEXT) AS category, CAST(status AS TEXT) AS info,
+                request_id, assistance_amount, shipping_fee, transfer_fee");
+        $entries = $filter === 'distributions' ? $outgoing : $incoming;
+        if ($filter === 'all') {
+            $entries->unionAll($outgoing);
+        }
+        if ($filter !== 'donations' && Schema::hasTable('report_cost_items')) {
+            $entries->unionAll($this->operationalRows()->selectRaw("'program' AS kind, id, spent_at AS event_at,
+                description AS person, amount, CAST(category AS TEXT) AS category, NULL AS info,
+                NULL AS request_id, NULL AS assistance_amount, NULL AS shipping_fee, NULL AS transfer_fee"));
+        }
+
+        return DB::query()->fromSub($entries, 'ledger')
+            ->orderByDesc('event_at')->orderByDesc('id')->orderBy('kind');
+    }
+
+    /** Passing a page loads only its details. Publication and CSV retain the whole period. */
+    public function costItems(?\Illuminate\Support\Collection $page = null): array
     {
         $items = [];
         $available = Schema::hasTable('report_cost_items');
-        foreach ($this->distributionRows()->get() as $distribution) {
-            $details = $available ? DB::table('report_cost_items')->where('distribution_id', $distribution->id)->get() : collect();
+        $distributions = $page === null ? $this->distributionRows()->get() : $page->where('kind', 'distribution');
+        $byDistribution = $available && $distributions->isNotEmpty()
+            ? DB::table('report_cost_items')->whereIn('distribution_id', $distributions->pluck('id'))
+                ->orderBy('id')->get()->groupBy('distribution_id') : collect();
+        foreach ($distributions as $distribution) {
+            $details = $byDistribution->get($distribution->id, collect());
             foreach (['assistance' => 'assistance_amount', 'shipping' => 'shipping_fee', 'transfer' => 'transfer_fee'] as $category => $column) {
                 $group = $details->where('category', $category);
                 // Never let stale itemization change the authoritative booked cost.
@@ -128,15 +158,21 @@ class ReportData
                     foreach ($group as $item) $items[] = $this->costRow($item, 'ND-DEL-'.$distribution->id);
                 } elseif ((float) $distribution->$column > 0) {
                     $items[] = ['category' => $category, 'category_label' => ReportCosts::LABELS[$category],
-                        'description' => ReportCosts::LABELS[$category].' — '.self::label($distribution->assistance_type),
+                        'description' => ReportCosts::LABELS[$category].' — '.self::label($distribution->assistance_type ?? $distribution->category ?? null),
                         'quantity' => null, 'unit' => null, 'unit_price' => null, 'amount' => (float) $distribution->$column,
                         'date' => self::date($distribution->event_at), 'reference' => 'ND-DEL-'.$distribution->id,
                         'itemized' => false, 'proof_path' => null];
                 }
             }
         }
-        if ($available) foreach ($this->operationalRows()->orderBy('spent_at')->get() as $item) {
-            $items[] = $this->costRow($item, 'ND-OP-'.$item->id);
+        if ($available) {
+            $program = $this->operationalRows()->orderBy('spent_at');
+            if ($page !== null) {
+                $program->whereIn('id', $page->where('kind', 'program')->pluck('id'));
+            }
+            foreach ($program->get() as $item) {
+                $items[] = $this->costRow($item, 'ND-OP-'.$item->id);
+            }
         }
         return $items;
     }
@@ -350,8 +386,8 @@ class ReportData
         $write(['Sisa dana bantuan (Rp)', $s['available_for_assistance']]);
         $write(['Belanja Jumat Berkah (Rp)', $s['friday_spent']]);
         $write(['Operasional terdahulu (Rp)', $s['legacy_operational']]);
-        $write(['Total sudah dibayar (Rp)', $s['total_expense']]);
-        $write(['Total Pengeluaran (termasuk cadangan Sembako) (Rp)', $s['expense_with_reservations']]);
+        $write(['Total Pengeluaran (Rp)', $s['total_expense']]);
+        $write(['Pengeluaran dan cadangan Sembako (Rp)', $s['expense_with_reservations']]);
         $write([$s['remaining'] >= 0 ? 'Sisa dana periode (Rp)' : 'Kekurangan dana periode (Rp)', abs($s['remaining'])]);
         $write([]);
         $write(['Jenis pengeluaran', 'Sudah dibayar (Rp)', 'Dicadangkan (Rp)', 'Total (Rp)', 'Nilai bantuan atau belanja (Rp)', 'Ongkir (Rp)', 'Biaya transfer (Rp)']);

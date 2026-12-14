@@ -77,10 +77,12 @@
         .ds-pill-bad { background:#fde2e2; color:#b42318; }
         .ds-pill-mute { background:#ece8e0; color:#555; }
         .ds-sub { margin-top:.35rem; font-size:.72rem; color:var(--mut); }
-        .ds-acts { display:flex; flex-direction:column; align-items:center; gap:.35rem; }
-        .ds-act { font-weight:700; font-size:.82rem; color:var(--blue); text-decoration:none; }
-        .ds-act:hover { text-decoration:underline; }
-        .ds-act.sec { font-weight:600; font-size:.78rem; color:var(--mut); }
+        .ds-acts { display:flex; align-items:center; justify-content:center; gap:.375rem; }
+        .ds-act { display:inline-flex; align-items:center; justify-content:center; min-height:36px; min-width:36px; color:var(--blue); background:#eef9fd; border:1px solid #c5e4f0; border-radius:10px; font-weight:700; font-size:.82rem; }
+        .ds-acts a.ds-act { padding:0 .8rem; }
+        .ds-act:hover, .ds-act:focus-visible { background:var(--blue); color:white; }
+        .ds-act svg { width:20px; height:20px; }
+        .ds-name, .ds-meth { overflow-wrap:anywhere; }
         .ds-muted { color:var(--mut); font-size:.76rem; }
         .ds-empty { text-align:center !important; color:var(--mut); padding:2.5rem 1rem !important; }
 
@@ -165,8 +167,12 @@
                                     [$stLabel, $stClass] = $md::STATES[$r->state];
                                     $time = $md::timeInfo($r);
                                     $money = $md::isMoney($r);
-                                    $fee = (float) $r->shipping_fee + (float) $r->transfer_fee;
-                                    $amount = (float) ($r->assistance_amount ?: $r->request_amount);
+                                    $paid = $md::paidAmount($r);
+                                    $amount = $paid ?? $r->assistance_amount ?? $r->request_amount;
+                                    $stage = $paid !== null ? 'Dibayar' : ($r->assistance_amount !== null ? 'Rencana' : 'Diminta');
+                                    $upload = $r->dist_status === 'preparing' && ($money || $r->fulfillment_method !== 'external_delivery' || $r->courier_booked);
+                                    $receipt = ! $money && $r->state === 'selesai' && $r->dist_id;
+                                    $shipping = ! $money && $r->dist_id && $r->fulfillment_method === 'external_delivery' && $r->state === 'proses';
                                     $detail = \App\Filament\Resources\AssistanceRequestResource::getUrl('view', ['record' => $r->request_id]);
                                     $proof = $r->operator_proof_path && $r->dist_id ? route('admin.distribution-proof', $r->dist_id) : null;
                                     $requested = \Illuminate\Support\Carbon::parse($r->requested_at)->locale('id');
@@ -186,7 +192,7 @@
                                     </td>
                                     <td class="ds-meth">
                                         <b>{{ $md::methodLabel($r->fulfillment_method) }}</b>
-                                        <span>{{ $amount > 0 ? $md::rp($amount) : ($fee > 0 ? 'Biaya ' . $md::rp($fee) : '—') }}</span>
+                                        <span>{{ $amount !== null ? $stage.' '.$md::rp($amount) : '—' }}</span>
                                     </td>
                                     <td class="c">
                                         <span class="ds-pill ds-pill-{{ $stClass }}">{{ $stLabel }}</span>
@@ -196,19 +202,35 @@
                                         <div class="ds-acts">
                                             <a class="ds-act" href="{{ $detail }}">Detail</a>
 
-                                            @if ($proof)
-                                                <a class="ds-act" href="{{ $proof }}" target="_blank" rel="noopener">{{ $money ? 'Bukti Transfer' : 'Bukti Penyaluran' }}</a>
-                                            @elseif ($r->dist_status === 'preparing' && ($money || $r->fulfillment_method !== 'external_delivery' || $r->courier_booked))
-                                                <a class="ds-act" href="{{ \App\Filament\Resources\DistributionResource::getUrl('edit', ['record' => $r->dist_id, 'action' => 'disburse']) }}">Unggah Bukti</a>
-                                            @endif
-
-                                            @if (! $money && $r->state === 'selesai')
-                                                <a class="ds-act" href="{{ route('admin.receipts.show', $r->dist_id) }}">Bukti Penerimaan</a>
-                                            @endif
-
-                                            {{-- Biteship hanya untuk barang, bukan uang --}}
-                                            @if (! $money && $r->dist_id && $r->fulfillment_method === 'external_delivery' && $r->state === 'proses')
-                                                <a class="ds-act sec" href="{{ route('admin.shipping.show', $r->dist_id) }}">{{ $r->courier_booked ? 'Lacak Biteship' : 'Pesan kurir Biteship' }}</a>
+                                            @if ($proof || $upload || $receipt || $shipping)
+                                                <x-filament::dropdown placement="bottom-end" teleport shift wire:key="actions-{{ $r->request_id }}">
+                                                    <x-slot name="trigger">
+                                                        <button type="button" class="ds-act" aria-label="Aksi lainnya untuk pengajuan {{ $r->request_id }}" title="Aksi lainnya">
+                                                            <x-heroicon-m-ellipsis-horizontal />
+                                                        </button>
+                                                    </x-slot>
+                                                    <x-filament::dropdown.list>
+                                                        @if ($shipping)
+                                                            <x-filament::dropdown.list.item tag="a" :href="route('admin.shipping.show', $r->dist_id)" icon="heroicon-o-truck">
+                                                                {{ $r->courier_booked ? 'Lacak Biteship' : 'Pesan kurir Biteship' }}
+                                                            </x-filament::dropdown.list.item>
+                                                        @endif
+                                                        @if ($proof)
+                                                            <x-filament::dropdown.list.item tag="a" :href="$proof" target="_blank" rel="noopener" icon="heroicon-o-document-text">
+                                                                {{ $money ? 'Bukti Transfer' : 'Bukti Penyaluran' }}
+                                                            </x-filament::dropdown.list.item>
+                                                        @elseif ($upload)
+                                                            <x-filament::dropdown.list.item tag="a" :href="\App\Filament\Resources\DistributionResource::getUrl('edit', ['record' => $r->dist_id, 'action' => 'disburse'])" icon="heroicon-o-arrow-up-tray">
+                                                                Unggah Bukti
+                                                            </x-filament::dropdown.list.item>
+                                                        @endif
+                                                        @if ($receipt)
+                                                            <x-filament::dropdown.list.item tag="a" :href="route('admin.receipts.show', $r->dist_id)" icon="heroicon-o-check-badge">
+                                                                Bukti Penerimaan
+                                                            </x-filament::dropdown.list.item>
+                                                        @endif
+                                                    </x-filament::dropdown.list>
+                                                </x-filament::dropdown>
                                             @endif
                                         </div>
                                     </td>
