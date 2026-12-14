@@ -14,12 +14,13 @@
 <p>{{ $destination->recipient_name }}<br>{{ $destination->delivery_address }}</p>
 @foreach($errors->all() as $error)<p class="shipping-error" role="alert">{{ $error }}</p>@endforeach
 @if($delivery)
-<h2>Pengiriman tercatat</h2><p>Kurir {{ $delivery->provider_name }} · Resi {{ session('tracking.waybill') ?: ($delivery->external_reference ?: 'belum terbit') }}</p>
+<h2>Pengiriman tercatat</h2><p>Kurir {{ $delivery->provider_name }} · Resi {{ $delivery->external_reference ?: 'belum terbit' }}</p>
 @if($delivery->biteship_order_id)
-<p>Status Biteship: {{ session('tracking.status') ?: $delivery->biteship_status }}</p>
+<p>Status Biteship: {{ $delivery->biteship_status }}</p>
 <form method="post" action="{{ route('admin.shipping.track', $distribution) }}">@csrf<button>Perbarui status pengiriman</button></form>
 @endif
 @else
+<p>Cek ongkir dapat dikenai biaya, termasuk dalam mode uji.</p>
 <form method="post" action="{{ route('admin.shipping.quote', $distribution) }}">@csrf
 @foreach(['origin_contact_name'=>'Nama pengirim','origin_contact_phone'=>'Telepon pengirim','origin_address'=>'Alamat penjemputan','origin_postal_code'=>'Kode pos asal','destination_postal_code'=>'Kode pos penerima','weight'=>'Berat paket (gram)'] as $key=>$label)
 <label>{{ $label }}<input required name="{{ $key }}" value="{{ old($key, $key === 'weight' ? data_get($quote,'parcel.items.0.weight') : data_get($quote,'parcel.'.$key)) }}"></label>
@@ -28,7 +29,17 @@
 <h2>Pilih layanan penjemputan</h2>
 <form method="post" action="{{ route('admin.shipping.book', $distribution) }}">@csrf<input type="hidden" name="nonce" value="{{ $quote['nonce'] }}">
 <label>Layanan dan ongkir<select name="service">@foreach($quote['rates'] as $i=>$rate)<option value="{{ $i }}">{{ $rate['courier_name'] ?? $rate['courier_code'] }} {{ $rate['courier_service_name'] ?? $rate['courier_service_code'] }} · Rp {{ number_format($rate['price'],0,',','.') }}</option>@endforeach</select></label>
-<p>Kurir akan menjemput paket di {{ $quote['parcel']['origin_address'] }}. Pemesanan menggunakan saldo pengiriman tim sesuai mode akun Biteship.</p><button>Konfirmasi dan pesan kurir</button></form>
+@if(($quote['mode'] ?? null) === 'test')
+<p><strong>Mode uji.</strong> Pesanan simulasi ini tidak memanggil kurir.</p>
+<button>Simulasikan pesanan kurir</button>
+@elseif(($quote['mode'] ?? null) === 'live')
+<label><input style="display:inline;width:auto" type="checkbox" name="confirmed" value="1" required>
+Saya setuju menggunakan saldo tim untuk pengiriman nyata dari {{ $quote['parcel']['origin_address'] }}.</label>
+<button>Konfirmasi dan pesan kurir</button>
+@else
+<p class="shipping-error">Mode belum dikenali. Periksa konfigurasi Biteship dan cek ongkir kembali.</p>
+@endif
+</form>
 @endif
 @endif</section>
 </x-filament-panels::page>

@@ -19,7 +19,7 @@ class ShippingWorkflowTest extends TestCase
     public function test_operator_quotes_books_once_and_recipient_tracks_and_sends_proof(): void
     {
         Http::preventStrayRequests();
-        config(['services.biteship.key'=>'fixture']);
+        config(['services.biteship.key'=>'biteship_test.fixture']);
         Http::fake([
             '*/v1/rates/couriers' => Http::response(['success'=>true,'pricing'=>[['courier_code'=>'jne','courier_service_code'=>'reg','price'=>15000]]]),
             '*/v1/orders' => Http::response(['success'=>true,'id'=>'order-one','status'=>'confirmed','courier'=>['company'=>'jne','tracking_id'=>'track-one']]),
@@ -39,6 +39,10 @@ class ShippingWorkflowTest extends TestCase
             'origin_address'=>'Alamat penjemputan uji','origin_postal_code'=>'50111','destination_postal_code'=>'50112','weight'=>700])
             ->assertSessionHasNoErrors()->assertRedirect();
         $data=['service'=>0,'nonce'=>session('shipping_quote_'.$d->id)['nonce']];
+        config(['services.biteship.key'=>'biteship_live.fixture']);
+        $this->post(route('admin.shipping.book',$d), $data)->assertSessionHasErrors('shipping');
+        Http::assertSentCount(1);
+        config(['services.biteship.key'=>'biteship_test.fixture']);
         $this->post(route('admin.shipping.book',$d),$data)->assertSessionHasNoErrors()->assertRedirect();
         $this->post(route('admin.shipping.book',$d),$data)->assertRedirect();
         $this->assertSame(15000,(int)$d->fresh()->shipping_fee);
@@ -47,6 +51,9 @@ class ShippingWorkflowTest extends TestCase
         $this->getJson($path.'/tracking')->assertNotFound();
         Sanctum::actingAs($owner);
         $this->getJson($path.'/tracking')->assertOk()->assertJsonPath('data.status','delivered');
+        $this->assertDatabaseHas('deliveries', ['distribution_id' => $d->id,
+            'biteship_status' => 'delivered', 'external_reference' => 'waybill-one']);
+        $this->assertSame('preparing', $d->fresh()->status);
         Http::assertSentCount(3);
         $d->forceFill(['disbursed_at'=>now(),'operator_proof_path'=>'synthetic','status'=>'disbursed'])->save();
         $png=base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jXioAAAAASUVORK5CYII=');

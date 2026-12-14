@@ -36,7 +36,7 @@ class OperatorDistributionController extends Controller
                 'waybill' => $delivery->external_reference, 'courier' => $delivery->provider_name] : null];
     }
 
-    public function index(Request $request)
+    public function index(Request $request, Biteship $api)
     {
         $this->guard($request);
         $request->validate(['page' => 'nullable|integer|min:1', 'q' => 'nullable|string|max:150',
@@ -59,7 +59,7 @@ class OperatorDistributionController extends Controller
             'summary' => ['total' => (clone $base)->count(), 'preparing' => (clone $base)->where('status', 'preparing')->count(),
                 'in_transit' => (clone $base)->where('status', 'disbursed')->count(),
                 'completed' => (clone $base)->where('status', 'completed')->count(),
-                'stopped' => (clone $base)->where('status', 'stopped')->count()], 'biteship_mode' => $this->mode()];
+                'stopped' => (clone $base)->where('status', 'stopped')->count()], 'biteship_mode' => $api->mode()];
     }
 
     public function create(Request $request, DistributionService $service)
@@ -89,12 +89,6 @@ class OperatorDistributionController extends Controller
         return ['data' => $this->row($d->request)];
     }
 
-    private function mode(): string
-    {
-        $key = (string) config('services.biteship.key');
-        return str_starts_with($key, 'biteship_test.') ? 'test' : (str_starts_with($key, 'biteship_live.') ? 'live' : 'unknown');
-    }
-
     private function key(Request $request, Distribution $d): string
     {
         return 'operator-shipping:'.$request->user()->id.':'.$d->id;
@@ -115,14 +109,14 @@ class OperatorDistributionController extends Controller
         $shipping->quote($request, $distribution, $api);
         $quote = $request->session()->get('shipping_quote_'.$distribution->id);
         Cache::put($this->key($request, $distribution), $quote, now()->addMinutes(10));
-        return ['data' => ['rates' => $quote['rates'], 'nonce' => $quote['nonce'], 'mode' => $this->mode()]];
+        return ['data' => ['rates' => $quote['rates'], 'nonce' => $quote['nonce'], 'mode' => $quote['mode']]];
     }
 
     public function book(Request $request, Distribution $distribution, Biteship $api, ShippingController $shipping)
     {
         $this->guard($request);
         $request->validate(['confirmed' => 'required|accepted', 'mode' => 'required|in:test,live', 'nonce' => 'required|string', 'service' => 'required|integer|min:0']);
-        abort_unless($this->mode() !== 'unknown' && $request->input('mode') === $this->mode(), 409, 'Mode Biteship berubah atau belum dikenali. Cek konfigurasi server.');
+        abort_unless($api->mode() !== 'unknown' && $request->input('mode') === $api->mode(), 409, 'Mode Biteship berubah atau belum dikenali. Cek konfigurasi server.');
         if (DB::table('deliveries')->where('distribution_id', $distribution->id)->whereNotNull('biteship_order_id')->exists()) {
             return ['data' => $this->row($distribution->request)];
         }

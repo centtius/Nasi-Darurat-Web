@@ -56,7 +56,11 @@ class OperatorMobileWorkflowTest extends TestCase
     {
         Http::preventStrayRequests();
         config(['services.biteship.key' => 'biteship_test.fixture']);
-        Http::fake(['*/rates/couriers' => Http::response(['success' => true, 'pricing' => [['courier_code' => 'jne', 'courier_service_code' => 'reg', 'price' => 7000]]]),
+        Http::fake(['*/trackings/tracking-test' => Http::response(['success' => true, 'id' => 'tracking-test',
+            'order_id' => 'order-test', 'status' => 'delivered', 'waybill_id' => null]),
+            '*/orders/order-test' => Http::response(['success' => true, 'id' => 'order-test', 'status' => 'picked',
+            'courier' => ['tracking_id' => 'tracking-test', 'waybill_id' => 'resi-test']]),
+            '*/rates/couriers' => Http::response(['success' => true, 'pricing' => [['courier_code' => 'jne', 'courier_service_code' => 'reg', 'price' => 7000]]]),
             '*/orders' => Http::response(['success' => true, 'id' => 'order-test', 'price' => 7000, 'status' => 'confirmed', 'courier' => ['company' => 'jne']])]);
         Sanctum::actingAs($this->operator());
         $item = $this->requestFixture();
@@ -75,6 +79,14 @@ class OperatorMobileWorkflowTest extends TestCase
         $this->postJson($path.'/book', $body)->assertOk()->assertJsonPath('data.delivery.order_id', 'order-test');
         $this->postJson($path.'/book', $body)->assertOk();
         Http::assertSentCount(3);
+        $this->getJson($path.'/track')->assertOk()->assertJsonPath('data.waybill', 'resi-test');
+        $this->assertDatabaseHas('deliveries', ['distribution_id' => $d->id, 'biteship_status' => 'picked',
+            'biteship_tracking_id' => 'tracking-test', 'external_reference' => 'resi-test']);
+        $this->artisan('deliveries:sync')->assertSuccessful();
+        $this->artisan('deliveries:sync')->assertSuccessful();
+        Http::assertSentCount(5);
+        $this->assertDatabaseHas('deliveries', ['distribution_id' => $d->id, 'biteship_status' => 'delivered',
+            'external_reference' => 'resi-test']);
         $this->assertSame(7000, (int) $d->fresh()->shipping_fee);
         $this->assertSame(1, \DB::table('deliveries')->where('distribution_id', $d->id)->count());
     }

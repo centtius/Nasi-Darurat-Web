@@ -105,10 +105,11 @@ class DonationController extends Controller
     }
 
     /** Status satu donasi (polling / lanjut bayar). */
-    public function show(Request $request, Donation $donation)
+    public function show(Request $request, Donation $donation, XenditService $xendit)
     {
         abort_unless($donation->donor_id === $request->user()->id, 404);
 
+        $xendit->refreshInvoice($donation);
         $displayStatus = DonationInvoice::displayStatus($donation);
         return response()->json([
             'status'      => $donation->status,
@@ -119,9 +120,16 @@ class DonationController extends Controller
     }
 
     /** Riwayat donasi (uang + bahan pangan). */
-    public function index(Request $request)
+    public function index(Request $request, XenditService $xendit)
     {
         $this->assertDonor($request);
+
+        // Recover a missed callback even when the donor reopens history after closing checkout.
+        $pending = $this->mine($request)->where('status', 'awaiting_payment')->where('gateway', 'xendit')
+            ->whereNotNull('order_id')->where('created_at', '>=', now()->subDays(2))->latest('id')->first();
+        if ($pending) {
+            $xendit->refreshInvoice($pending);
+        }
 
         $rows = $this->mine($request)
             ->latest('created_at')

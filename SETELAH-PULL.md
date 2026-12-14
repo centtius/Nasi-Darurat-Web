@@ -9,6 +9,15 @@ php artisan migrate
 php artisan config:clear
 ```
 
+## Sinkronisasi pembayaran dan pengiriman
+
+Jalankan satu scheduler Laravel di server dengan `php artisan schedule:work` atau cron `schedule:run` tiap menit. Arahkan webhook invoice Xendit ke `/api/webhook/xendit` pada URL publik server. Pastikan kunci, token webhook, dan mode akun sesuai. Halaman selesai di browser hanya mengarahkan pengguna kembali ke APK.
+
+- `php artisan donations:sync` memeriksa invoice Xendit tertunda yang memiliki ID dan dibuat dalam tiga hari terakhir. Scheduler menjalankannya setiap lima menit. Saat pengguna membuka detail, server juga dapat memeriksa invoice lama.
+- `php artisan deliveries:sync` memperbarui pengiriman aktif hingga usia 30 hari setiap 15 menit lewat ID tracking internal. Perintah ini tidak memesan kurir dan tidak mengecek ongkir. Bukti penerimaan tetap perlu ditinjau admin.
+
+Gunakan mode uji untuk demo. Pengecekan ongkir dapat berbayar meski pemesanan disimulasikan.
+
 Gunakan `.env` dan koneksi PostgreSQL yang memang dipakai server lokalmu. Migration menambahkan kategori bantuan dan tabel antrean/perangkat Firebase. Tidak perlu `migrate:fresh`; perintah itu akan menghapus data yang sudah ada.
 
 ## Memakai data tim yang sama

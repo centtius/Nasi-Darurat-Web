@@ -46,7 +46,7 @@ class ShippingController extends Controller
         if (! $rates) {
             throw ValidationException::withMessages(['shipping' => 'Tidak tersedia layanan jemput untuk rute dan berat ini.']);
         }
-        $request->session()->put($this->quoteKey($distribution), ['parcel' => $parcel, 'rates' => $rates,
+        $request->session()->put($this->quoteKey($distribution), ['parcel' => $parcel, 'rates' => $rates, 'mode' => $api->mode(),
             'expires' => now()->addMinutes(10)->timestamp, 'nonce' => (string) \Illuminate\Support\Str::uuid()]);
         return redirect(\App\Filament\Pages\Shipping::getUrl(['distribution' => $distribution->id]));
     }
@@ -74,6 +74,12 @@ class ShippingController extends Controller
                 ! isset($quote['rates'][$request->integer('service')])) {
                 throw ValidationException::withMessages(['shipping' => 'Cek ongkir kembali sebelum memesan.']);
             }
+            if ($api->mode() === 'unknown' || ($quote['mode'] ?? null) !== $api->mode()) {
+                throw ValidationException::withMessages(['shipping' => 'Mode Biteship berubah atau belum dikenali. Cek ongkir kembali.']);
+            }
+            if ($api->mode() === 'live') {
+                $request->validate(['confirmed' => 'required|accepted']);
+            }
             $rate = $quote['rates'][$request->integer('service')];
             $order = $api->book([...$quote['parcel'], 'destination_contact_name' => $dest->recipient_name,
                 'destination_contact_phone' => $dest->contact_phone, 'destination_address' => $dest->delivery_address,
@@ -93,7 +99,7 @@ class ShippingController extends Controller
     public function track(Distribution $distribution, Biteship $api)
     {
         $delivery = DB::table('deliveries')->where('distribution_id', $distribution->id)->whereNotNull('biteship_order_id')->firstOrFail();
-        $tracking = $api->tracking($delivery);
-        return redirect(\App\Filament\Pages\Shipping::getUrl(['distribution' => $distribution->id]))->with('tracking', $tracking);
+        $api->tracking($delivery);
+        return redirect(\App\Filament\Pages\Shipping::getUrl(['distribution' => $distribution->id]));
     }
 }

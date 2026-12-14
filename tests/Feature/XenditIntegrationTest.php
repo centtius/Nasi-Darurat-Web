@@ -43,7 +43,8 @@ class XenditIntegrationTest extends TestCase
     public function test_invoice_callback_and_report_work_together_without_real_payments(): void
     {
         [$donor] = $this->donor();
-        Http::fake(['api.xendit.co/v2/invoices' => Http::response(['id' => 'invoice-test', 'invoice_url' => 'https://example.test/pay', 'expiry_date' => now()->addDay()->toIso8601String()])]);
+        Http::fake(['api.xendit.co/v2/invoices' => Http::response(['id' => 'invoice-test', 'invoice_url' => 'https://example.test/pay', 'expiry_date' => now()->addDay()->toIso8601String()]),
+            'api.xendit.co/v2/invoices/invoice-test' => Http::response([], 503)]);
         Sanctum::actingAs($donor);
         $id = $this->postJson('/api/donations/money', ['amount' => 30000])->assertCreated()->assertJsonPath('invoice_url', 'https://example.test/pay')->json('donation_id');
         $donation = Donation::findOrFail($id);
@@ -59,7 +60,63 @@ class XenditIntegrationTest extends TestCase
         $this->assertSame($before['income'] + 30000, $after['income']);
         $this->assertSame($before['donations'] + 1, $after['donations']);
         $this->assertTrue($this->report()->donationRows()->get()->contains('id', $id));
+        Http::assertSentCount(2);
+    }
+
+    public function test_missed_callback_reconciles_once_from_an_authenticated_lookup(): void
+    {
+        [$donor] = $this->donor();
+        $d = Donation::create(['donor_id' => $donor->id, 'type' => 'money', 'gateway' => 'xendit',
+            'amount' => 50000, 'order_id' => 'DON-sync', 'gateway_transaction_id' => 'inv-sync',
+            'status' => 'awaiting_payment', 'invoice_url' => 'https://checkout.xendit.co/test']);
+        $p = ['id' => 'inv-sync', 'external_id' => 'DON-sync', 'status' => 'SETTLED',
+            'currency' => 'IDR', 'amount' => 50000, 'paid_amount' => 50000, 'paid_at' => now()->toIso8601String()];
+        Http::fake(['api.xendit.co/v2/invoices/inv-sync' => Http::response($p)]);
+        Sanctum::actingAs(User::factory()->create());
+        $this->getJson('/api/donations/'.$d->id)->assertNotFound();
+        Http::assertNothingSent();
+        Sanctum::actingAs($donor);
+        $this->getJson('/api/donations/'.$d->id)->assertOk()->assertJsonPath('status', 'confirmed')->assertJsonPath('invoice_url', null);
+        $this->getJson('/api/donations')->assertOk()->assertJsonPath('data.0.status', 'confirmed');
+        $this->withHeader('x-callback-token', 'test-only-callback')->postJson('/api/webhooks/xendit', $p)->assertOk();
+        $this->getJson('/api/donations/summary')->assertJsonPath('confirmed_count', 1);
         Http::assertSentCount(1);
+    }
+
+    public function test_history_does_not_confirm_mismatched_payments_and_recovers_expiry(): void
+    {
+        [$donor] = $this->donor();
+        Sanctum::actingAs($donor);
+        $d = Donation::create(['donor_id' => $donor->id, 'type' => 'money', 'gateway' => 'xendit',
+            'amount' => 30000, 'order_id' => 'DON-check', 'gateway_transaction_id' => 'inv-check',
+            'status' => 'awaiting_payment', 'invoice_url' => 'https://checkout.xendit.co/test']);
+        $p = ['id' => 'inv-check', 'external_id' => 'DON-check', 'status' => 'PAID',
+            'currency' => 'IDR', 'amount' => 30000, 'paid_amount' => 30000];
+        $sequence = Http::fakeSequence('api.xendit.co/v2/invoices/inv-check');
+        foreach (['external_id' => 'other', 'id' => 'other', 'currency' => 'USD', 'amount' => 50000, 'paid_amount' => 5000] as $key => $bad) {
+            $sequence->push([...$p, $key => $bad]);
+            $this->getJson('/api/donations/'.$d->id)->assertJsonPath('status', 'awaiting_payment');
+            $this->travel(12)->seconds();
+        }
+        $sequence->push([...$p, 'status' => 'EXPIRED', 'paid_amount' => 0]);
+        $this->getJson('/api/donations')->assertOk()->assertJsonPath('data.0.status', 'expired');
+        $this->assertSame('expired', $d->fresh()->status);
+    }
+
+    public function test_scheduler_recovers_payment_without_an_open_app(): void
+    {
+        [$donor] = $this->donor();
+        $d = Donation::create(['donor_id' => $donor->id, 'type' => 'money', 'gateway' => 'xendit',
+            'amount' => 30000, 'order_id' => 'DON-auto', 'gateway_transaction_id' => 'inv-auto',
+            'status' => 'awaiting_payment', 'invoice_url' => 'https://checkout.xendit.co/test']);
+        Http::fake(['api.xendit.co/v2/invoices/inv-auto' => Http::response([
+            'id' => 'inv-auto', 'external_id' => 'DON-auto', 'status' => 'PAID',
+            'currency' => 'IDR', 'amount' => 30000, 'paid_amount' => 30000,
+        ])]);
+        $this->artisan('donations:sync')->assertSuccessful();
+        $this->artisan('donations:sync')->assertSuccessful();
+        Http::assertSentCount(1);
+        $this->assertSame('confirmed', $d->fresh()->status);
     }
 
     public function test_elapsed_invoice_closes_payment_link_and_preserves_gateway_status(): void

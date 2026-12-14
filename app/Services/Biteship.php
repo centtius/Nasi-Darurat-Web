@@ -3,12 +3,19 @@
 namespace App\Services;
 
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 
 class Biteship
 {
+    public function mode(): string
+    {
+        $key = (string) config('services.biteship.key');
+        return str_starts_with($key, 'biteship_test.') ? 'test' : (str_starts_with($key, 'biteship_live.') ? 'live' : 'unknown');
+    }
+
     private function call(string $method, string $path, array $payload = []): array
     {
         $key = config('services.biteship.key');
@@ -16,7 +23,7 @@ class Biteship
             throw ValidationException::withMessages(['shipping' => 'Kunci Biteship belum diatur di server.']);
         }
         try {
-            $client = Http::baseUrl('https://api.biteship.com/v1')->acceptJson()->withToken($key)->timeout(12);
+            $client = Http::baseUrl('https://api.biteship.com/v1')->acceptJson()->withToken($key)->withoutRedirecting()->timeout(12);
             $response = $method === 'GET' ? $client->get($path) : $client->post($path, $payload);
         } catch (ConnectionException) {
             throw ValidationException::withMessages(['shipping' => 'Biteship belum merespons. Coba lagi menggunakan pengiriman yang sama.']);
@@ -93,10 +100,35 @@ class Biteship
         $data = $delivery->biteship_tracking_id
             ? $this->call('GET', 'trackings/'.rawurlencode($delivery->biteship_tracking_id))
             : $this->order($delivery->biteship_order_id);
+        $expected = $delivery->biteship_tracking_id ?: $delivery->biteship_order_id;
+        if ((isset($data['id']) && $data['id'] !== $expected)
+            || (isset($data['order_id']) && $data['order_id'] !== $delivery->biteship_order_id)
+            || blank($data['status'] ?? null)) {
+            throw ValidationException::withMessages(['shipping' => 'Status Biteship belum dapat dicocokkan dengan pesanan.']);
+        }
+        $waybill = $data['waybill_id'] ?? $data['courier']['waybill_id'] ?? null;
+        $trackingId = $delivery->biteship_tracking_id ?: ($data['courier']['tracking_id'] ?? null);
+
+        // The courier status is shared. Receipt approval remains a separate admin decision.
+        $delivery = DB::transaction(function () use ($delivery, $data, $waybill, $trackingId) {
+            $row = DB::table('deliveries')->where('id', $delivery->id)
+                ->where('biteship_order_id', $delivery->biteship_order_id)->lockForUpdate()->firstOrFail();
+            if ($row->biteship_status !== $delivery->biteship_status && $row->biteship_status !== $data['status']) {
+                return $row;
+            }
+            $changes = [
+                'biteship_status' => $data['status'],
+                'external_reference' => filled($waybill) ? $waybill : $row->external_reference,
+                'biteship_tracking_id' => $row->biteship_tracking_id ?: $trackingId,
+                'updated_at' => now(),
+            ];
+            DB::table('deliveries')->where('id', $row->id)->update($changes);
+            return (object) array_merge((array) $row, $changes);
+        });
         return [
-            'status' => $data['status'] ?? $delivery->biteship_status,
+            'status' => $delivery->biteship_status,
             'courier' => $delivery->provider_name,
-            'waybill' => $data['waybill_id'] ?? $data['courier']['waybill_id'] ?? $delivery->external_reference,
+            'waybill' => $delivery->external_reference,
         ];
     }
 }
