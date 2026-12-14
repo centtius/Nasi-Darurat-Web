@@ -35,11 +35,23 @@ class AdminApiIntegrationTest extends TestCase
         $this->assertSame(3, DB::table('information_schema.table_constraints')->where('constraint_schema', 'public')->where('table_name', 'admin_case_actions')->where('constraint_type', 'FOREIGN KEY')->count());
     }
 
-    public function test_mobile_users_cannot_enter_admin_web_and_super_admin_cannot_use_mobile_api(): void
+    public function test_mobile_users_cannot_enter_admin_web_or_operator_inbox(): void
     {
-        $this->actingAs(User::factory()->create(), 'web')->get('/admin')->assertForbidden();
-        Sanctum::actingAs($this->admin());
-        $this->getJson('/api/me')->assertForbidden();
+        $user = User::factory()->create();
+        $this->actingAs($user, 'web')->get('/admin')->assertForbidden();
+        Sanctum::actingAs($user);
+        $this->getJson('/api/support-inbox')->assertForbidden();
+    }
+
+    public function test_mobile_super_admin_can_use_operator_inbox_but_not_donor_or_recipient_features(): void
+    {
+        $admin = $this->admin();
+        Sanctum::actingAs($admin);
+        $this->getJson('/api/me')->assertOk()->assertJsonPath('id', $admin->id)
+            ->assertJsonPath('staff_role', 'super_admin');
+        $this->getJson('/api/support-inbox')->assertOk()->assertJsonStructure(['data']);
+        $this->getJson('/api/donations')->assertForbidden();
+        $this->getJson('/api/assistance-requests')->assertForbidden();
     }
 
     public function test_api_registration_appears_on_web_without_removing_existing_accounts_or_identity_files(): void
