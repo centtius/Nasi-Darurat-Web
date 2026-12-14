@@ -114,7 +114,7 @@ class ViewAssistanceRequest extends ViewRecord
                 ->url(fn () => DistributionResource::getUrl('edit', ['record' => $this->distribution()->id]))
                 ->visible(fn (): bool => $this->distribution() !== null),
 
-            // 2. Bukti (uang = bukti transfer, barang = bukti penyaluran)
+            // 2. Bukti transfer untuk bantuan uang.
             Action::make('uploadProof')
                 ->label('Unggah Bukti')
                 ->icon('heroicon-o-arrow-up-tray')
@@ -126,12 +126,12 @@ class ViewAssistanceRequest extends ViewRecord
                     && ! $d->operator_proof_path),
 
             Action::make('proof')
-                ->label(fn (): string => $this->isMoney() ? 'Bukti Transfer' : 'Bukti Penyaluran')
+                ->label('Bukti Transfer')
                 ->icon('heroicon-o-document-check')
                 ->color('gray')
                 ->url(fn () => route('admin.distribution-proof', $this->distribution()->id))
                 ->openUrlInNewTab()
-                ->visible(fn (): bool => $this->distribution()?->operator_proof_path !== null),
+                ->visible(fn (): bool => $this->isMoney() && $this->distribution()?->operator_proof_path !== null),
 
             Action::make('receipt')
                 ->label('Bukti Penerimaan')
@@ -185,10 +185,8 @@ class ViewAssistanceRequest extends ViewRecord
     private function needsQuotaExceptionReview(): bool
     {
         return auth()->user()?->staff_role === 'super_admin'
-            && $this->getRecord()->assistance_type !== 'staples'
-            && $this->getRecord()->status === 'pending'
-            && app(AssistanceQuota::class)->reserved((int) $this->getRecord()->user_id)
-                >= OperationalAlerts::monthlyLimit();
+            && app(\App\Support\QuotaReviewAlerts::class)->waiting((int) $this->getRecord()->user_id)
+                ->where('ar.id', $this->getRecord()->id)->exists();
     }
 
 }

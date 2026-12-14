@@ -170,11 +170,11 @@
                                     $paid = $md::paidAmount($r);
                                     $amount = $paid ?? $r->assistance_amount ?? $r->request_amount;
                                     $stage = $paid !== null ? 'Dibayar' : ($r->assistance_amount !== null ? 'Rencana' : 'Diminta');
-                                    $upload = $r->dist_status === 'preparing' && ($money || $r->fulfillment_method !== 'external_delivery' || $r->courier_booked);
+                                    $canDisburse = $r->dist_status === 'preparing' && ($money || $r->fulfillment_method !== 'external_delivery' || $r->courier_booked);
                                     $receipt = ! $money && $r->state === 'selesai' && $r->dist_id;
                                     $shipping = ! $money && $r->dist_id && $r->fulfillment_method === 'external_delivery' && $r->state === 'proses';
                                     $detail = \App\Filament\Resources\AssistanceRequestResource::getUrl('view', ['record' => $r->request_id]);
-                                    $proof = $r->operator_proof_path && $r->dist_id ? route('admin.distribution-proof', $r->dist_id) : null;
+                                    $proof = $money && $r->operator_proof_path && $r->dist_id ? route('admin.distribution-proof', $r->dist_id) : null;
                                     $requested = \Illuminate\Support\Carbon::parse($r->requested_at)->locale('id');
                                 @endphp
                                 <tr wire:key="req-{{ $r->request_id }}" @class(['is-new' => $r->state === 'masuk'])>
@@ -192,7 +192,9 @@
                                     </td>
                                     <td class="ds-meth">
                                         <b>{{ $md::methodLabel($r->fulfillment_method) }}</b>
-                                        <span>{{ $amount !== null ? $stage.' '.$md::rp($amount) : '—' }}</span>
+                                        @if ($money)
+                                            <span>{{ $amount !== null ? $stage.' '.$md::rp($amount) : '—' }}</span>
+                                        @endif
                                     </td>
                                     <td class="c">
                                         <span class="ds-pill ds-pill-{{ $stClass }}">{{ $stLabel }}</span>
@@ -202,7 +204,7 @@
                                         <div class="ds-acts">
                                             <a class="ds-act" href="{{ $detail }}">Detail</a>
 
-                                            @if ($proof || $upload || $receipt || $shipping)
+                                            @if ($proof || $canDisburse || $receipt || $shipping)
                                                 <x-filament::dropdown placement="bottom-end" teleport shift wire:key="actions-{{ $r->request_id }}">
                                                     <x-slot name="trigger">
                                                         <button type="button" class="ds-act" aria-label="Aksi lainnya untuk pengajuan {{ $r->request_id }}" title="Aksi lainnya">
@@ -217,11 +219,11 @@
                                                         @endif
                                                         @if ($proof)
                                                             <x-filament::dropdown.list.item tag="a" :href="$proof" target="_blank" rel="noopener" icon="heroicon-o-document-text">
-                                                                {{ $money ? 'Bukti Transfer' : 'Bukti Penyaluran' }}
+                                                                Bukti Transfer
                                                             </x-filament::dropdown.list.item>
-                                                        @elseif ($upload)
-                                                            <x-filament::dropdown.list.item tag="a" :href="\App\Filament\Resources\DistributionResource::getUrl('edit', ['record' => $r->dist_id, 'action' => 'disburse'])" icon="heroicon-o-arrow-up-tray">
-                                                                Unggah Bukti
+                                                        @elseif ($canDisburse)
+                                                            <x-filament::dropdown.list.item tag="a" :href="\App\Filament\Resources\DistributionResource::getUrl('edit', ['record' => $r->dist_id, 'action' => 'disburse'])" :icon="$money ? 'heroicon-o-arrow-up-tray' : 'heroicon-o-clipboard-document-check'">
+                                                                {{ $money ? 'Unggah Bukti Transfer' : 'Catat Penyaluran' }}
                                                             </x-filament::dropdown.list.item>
                                                         @endif
                                                         @if ($receipt)

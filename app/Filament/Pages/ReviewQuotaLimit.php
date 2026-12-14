@@ -67,24 +67,10 @@ class ReviewQuotaLimit extends Page
     // ------------------------------------------------------------------
     private function waitingRequests(int $userId): array
     {
-    return DB::select(
-        "SELECT w.id, w.user_id, w.assistance_type, w.need_description, w.reason, w.delivery_address, w.status, w.created_at
-         FROM assistance_requests w
-         WHERE w.user_id = ? AND w.deleted_at IS NULL AND w.cancelled_at IS NULL
-           AND w.status IN ('pending', 'approved') AND w.quota_month IS NULL AND w.assistance_type <> 'staples'
-           AND NOT EXISTS (
-               SELECT 1 FROM assistance_reviews r
-               WHERE r.request_id = w.id AND r.is_current
-                 AND r.review_type = 'quota_exception' AND r.exception_month = ?
-           )
-           AND NOT EXISTS (
-               SELECT 1 FROM assistance_reviews r
-               WHERE r.request_id = w.id AND r.is_current
-                 AND r.review_type = 'normal' AND r.decision = 'approved'
-           )
-         ORDER BY w.created_at ASC, w.id ASC",
-        [$userId, OA::now()->startOfMonth()->toDateString()]
-    );
+        return app(\App\Support\QuotaReviewAlerts::class)->waiting($userId)
+            ->orderBy('ar.created_at')->orderBy('ar.id')
+            ->get(['ar.id', 'ar.user_id', 'ar.assistance_type', 'ar.need_description', 'ar.reason',
+                'ar.delivery_address', 'ar.status', 'ar.created_at'])->all();
     }
 
     public function vm(): ?array
@@ -106,19 +92,22 @@ class ReviewQuotaLimit extends Page
         }
 
         $month = OA::now()->startOfMonth();
-        $limit = OA::monthlyLimit();
-        $used = app(AssistanceQuota::class)->reserved($id, $month);
-
         $waiting = $this->waitingRequests($id);
         $target = $waiting[0] ?? null;
+        $type = $target?->assistance_type ?? 'money';
+        $staples = $type === 'staples';
+        $limit = $staples ? \App\Models\AssistancePolicy::STAPLES_LIMIT : OA::monthlyLimit();
+        $used = app(AssistanceQuota::class)->reserved($id, $month, $type);
+        $waiting = array_values(array_filter($waiting, fn ($row) => ($row->assistance_type === 'staples') === $staples));
         $total = $used + count($waiting);
         $pct = $limit > 0 ? (int) round($total / $limit * 100) : 0;
         $over = max($total - $limit, 0);
 
+        $comparison = $staples ? '=' : '<>';
         $rows = DB::select(
             "SELECT ar.id, ar.assistance_type, ar.need_description, ar.delivery_address, ar.status, ar.created_at
              FROM assistance_requests ar
-             WHERE ar.user_id = ? AND ar.deleted_at IS NULL AND ar.assistance_type <> 'staples'
+             WHERE ar.user_id = ? AND ar.deleted_at IS NULL AND ar.assistance_type {$comparison} 'staples'
                AND (ar.created_at >= CAST(? AS timestamptz) OR ar.quota_month = ?
                     OR (ar.status IN ('pending', 'approved') AND ar.quota_month IS NULL AND ar.cancelled_at IS NULL))
              ORDER BY ar.created_at DESC, ar.id DESC",
@@ -141,6 +130,7 @@ class ReviewQuotaLimit extends Page
         $blue = $total > 0 ? (int) round(min($total, $limit) / $total * 100) : 100;
 
         return [
+            'quota_type' => $staples ? 'Sembako' : 'Dana makan dan obat',
             'name'    => $u->full_name ?? $u->email,
             'code'    => OA::userCode($id),
             'nik'     => OA::maskNik($u->nik),

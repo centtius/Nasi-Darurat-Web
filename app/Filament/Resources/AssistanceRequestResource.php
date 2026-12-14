@@ -147,18 +147,9 @@ class AssistanceRequestResource extends Resource
                 // Sumber yang sama dengan kartu dashboard dan halaman Tinjau Batas Kuota.
                 Tables\Filters\Filter::make('over_quota')
                     ->label('Melebihi batas bulan ini (menunggu admin)')
-                    ->query(fn (Builder $q) => $q
-                        ->whereIn('user_id', array_map(fn ($r) => (int) $r->user_id, OA::quotaUsers()))
-                        ->where('assistance_type', '<>', 'staples')
-                        ->whereIn('status', ['pending', 'approved'])
-                        ->whereNull('quota_month')
-                        ->whereNull('cancelled_at')
-                        ->whereNotExists(fn ($review) => $review->selectRaw('1')
-                            ->from('assistance_reviews as reserved_review')
-                            ->whereColumn('reserved_review.request_id', 'assistance_requests.id')
-                            ->where('reserved_review.is_current', true)
-                            ->where('reserved_review.review_type', 'normal')
-                            ->where('reserved_review.decision', 'approved'))),
+                    ->query(fn (Builder $q) => $q->whereIn('id', collect(OA::quotaUsers())->flatMap(
+                        fn ($user) => app(\App\Support\QuotaReviewAlerts::class)->waiting((int) $user->user_id)->pluck('ar.id')
+                    )->all())),
             ])
             ->actions([
                 Tables\Actions\ViewAction::make()->label('Detail'),

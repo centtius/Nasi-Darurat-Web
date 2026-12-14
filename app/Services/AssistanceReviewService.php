@@ -46,8 +46,6 @@ class AssistanceReviewService
             $limit = AssistancePolicy::monthlyLimitFor($type, $policy);
             $maxCost = AssistancePolicy::maxCostFor($type, $policy);
             $reserved = $this->quota->reserved((int) $request->user_id, $month, $type);
-            abort_if($type === 'staples' && ($reviewType === 'quota_exception' ||
-                ($decision === 'approved' && $reserved >= $limit)), 409, 'Sembako maksimal '.$limit.' kali per bulan.');
 
             if ($reviewType === 'normal') {
                 abort_unless($request->status === 'pending', 409, 'Pengajuan sudah diperiksa.');

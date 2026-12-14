@@ -73,10 +73,10 @@ class OperatorDistributionController extends Controller
     public function disburse(Request $request, Distribution $distribution, DistributionService $service)
     {
         $this->guard($request);
-        $request->validate(['proof' => 'required|image|mimes:jpg,jpeg,png,webp|max:5120']);
-        $path = $request->file('proof')->store('distribution-proofs/'.$distribution->id, 'local');
+        $request->validate(['proof' => [\Illuminate\Validation\Rule::requiredIf($distribution->needsTransferProof()), 'nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120']]);
+        $path = $request->file('proof')?->store('distribution-proofs/'.$distribution->id, 'local');
         try { $d = $service->disburse($distribution, $request->user(), $path); }
-        catch (\Throwable $e) { Storage::disk('local')->delete($path); throw $e; }
+        catch (\Throwable $e) { if ($path) Storage::disk('local')->delete($path); throw $e; }
         return ['data' => $this->row($d->request)];
     }
 

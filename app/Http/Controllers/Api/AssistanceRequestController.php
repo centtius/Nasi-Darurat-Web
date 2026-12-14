@@ -74,12 +74,6 @@ class AssistanceRequestController extends Controller
 
         $assistance = DB::transaction(function () use ($request, $data, $isMoney) {
             DB::table('users')->where('id', $request->user()->id)->lockForUpdate()->firstOrFail();
-            if ($data['assistance_type'] === 'staples'
-                && app(AssistanceQuota::class)->staplesInUse((int) $request->user()->id) >= AssistancePolicy::STAPLES_LIMIT) {
-                throw ValidationException::withMessages([
-                    'assistance_type' => 'Kuota Sembako bulan ini sudah penuh (maksimal '.AssistancePolicy::STAPLES_LIMIT.' kali). Cek riwayat pengajuanmu.',
-                ]);
-            }
             $assistance = AssistanceRequest::forceCreate([
                 'user_id' => $request->user()->id,
                 'assistance_type' => $data['assistance_type'],

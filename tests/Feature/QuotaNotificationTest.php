@@ -87,13 +87,57 @@ class QuotaNotificationTest extends TestCase
             'fulfillment_method' => 'ranger', 'delivery_address' => 'Alamat uji'];
         $id = $this->postJson('/api/assistance-requests', $payload)->assertCreated()->json('id');
         $this->postJson('/api/assistance-requests', $payload)->assertCreated();
-        $this->postJson('/api/assistance-requests', $payload)->assertUnprocessable()->assertJsonValidationErrors('assistance_type');
+        $this->postJson('/api/assistance-requests', $payload)->assertCreated()->assertJsonPath('status', 'pending');
         $this->assertDatabaseCount('notifications', 0);
         $this->assertEmpty(\App\Support\OperationalAlerts::quotaUsers());
         DB::table('assistance_requests')->where('id', $id)->update(['status' => 'cancelled', 'cancelled_at' => now()]);
         $this->postJson('/api/assistance-requests', $payload)->assertCreated();
     }
 
+    public function test_third_staples_request_is_queued_and_notifies_admin_without_using_money_quota(): void
+    {
+        DB::table('assistance_requests')->whereIn('id', [1, 2])->update(['assistance_type' => 'staples']);
+        Sanctum::actingAs(User::findOrFail(1));
+        $id = $this->postJson('/api/assistance-requests', [
+            'assistance_type' => 'staples', 'aid_category' => 'staples', 'need_description' => 'Beras tambahan',
+            'reason' => 'Keperluan mendesak', 'recipient_name' => 'Penerima Uji', 'contact_phone' => '081234567890',
+            'fulfillment_method' => 'external_delivery', 'requested_provider' => 'Biteship', 'delivery_address' => 'Alamat penerima uji',
+        ])->assertCreated()->assertJsonPath('status', 'pending')->json('id');
+        $this->assertSame(2, app(AssistanceQuota::class)->reserved(1, type: 'staples'));
+        $this->assertSame(1, app(AssistanceQuota::class)->reserved(1));
+        $this->assertDatabaseHas('notifications', ['user_id' => 2, 'type' => QuotaReviewAlerts::TYPE]);
+        $this->assertStringContainsString('Sembako setelah batas 2 kali per bulan', DB::table('notifications')->value('body'));
+        app(QuotaReviewAlerts::class)->syncForUser(1);
+        $this->assertDatabaseCount('notifications', 1);
+        $this->assertSame($id, app(QuotaReviewAlerts::class)->forAdmin(User::findOrFail(2))[0]['request_id']);
+        $this->assertCount(1, OperationalAlerts::quotaUsers());
+        $this->actingAs(User::findOrFail(2));
+        $page = new \App\Filament\Pages\ReviewQuotaLimit();
+        $page->mount();
+        $data = $page->vm();
+        $this->assertSame(2, $data['limit']);
+        $this->assertSame(2, $data['used']);
+        $this->assertSame('Sembako', $data['quota_type']);
+        $this->assertSame($id, $data['target']['id']);
+        $service = app(AssistanceReviewService::class);
+        $review = $service->review(AssistanceRequest::findOrFail($id), User::findOrFail(2), 'quota_exception', 'approved', null, 'Kebutuhan mendesak telah diverifikasi.');
+        $this->assertSame('100000.00', $review->approved_budget);
+        $this->assertSame('approved', AssistanceRequest::findOrFail($id)->status);
+        $this->assertEmpty(app(QuotaReviewAlerts::class)->forAdmin(User::findOrFail(2)));
+        $this->assertSame(2, app(AssistanceQuota::class)->reserved(1, type: 'staples'));
+        // Approval is specific to this request; it does not raise the monthly policy.
+        $this->assertSame(2, \App\Models\AssistancePolicy::STAPLES_LIMIT);
+    }
+
+    public function test_extra_staples_can_be_rejected_without_changing_regular_quota(): void
+    {
+        DB::table('assistance_requests')->whereIn('id', [1, 2, 4])->update(['assistance_type' => 'staples']);
+        $review = app(AssistanceReviewService::class)->review(AssistanceRequest::findOrFail(4), User::findOrFail(2),
+            'quota_exception', 'rejected', null, 'Belum memenuhi alasan bantuan tambahan.');
+        $this->assertSame('rejected', $review->decision);
+        $this->assertSame('rejected', AssistanceRequest::findOrFail(4)->status);
+        $this->assertSame(2, app(AssistanceQuota::class)->reserved(1, type: 'staples'));
+    }
     public function test_staples_cannot_consume_the_shared_medicine_and_meal_limit(): void
     {
         DB::table('assistance_requests')->whereIn('id', [1, 2])->update(['assistance_type' => 'staples']);
@@ -216,7 +260,7 @@ class QuotaNotificationTest extends TestCase
         DB::table('assistance_policy')->update(['monthly_request_limit' => 2]);
         DB::table('assistance_requests')->where('id', 3)->delete();
         app(QuotaReviewAlerts::class)->syncForUser(1);
-        $this->assertStringContainsString('2 bantuan', DB::table('notifications')->value('body'));
+        $this->assertStringContainsString('2 kali per bulan', DB::table('notifications')->value('body'));
         $method = new \ReflectionMethod(ManageDistributions::class, 'getHeaderActions');
         $action = collect($method->invoke(new ManageDistributions))->first(fn ($a) => $a->getName() === 'requests');
         $this->assertNull($action);

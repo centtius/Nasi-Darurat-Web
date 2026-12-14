@@ -27,9 +27,15 @@ class PublishedReportsAndRecoveryTest extends TestCase
         $page->from = '2026-01-01';
         $page->until = '2026-01-31';
         $page->publishToDonors();
+        $page->until = '2026-02-01';
+        $page->publishToDonors();
         Sanctum::actingAs($donor);
+        $this->getJson('/api/published-reports?latest=1')->assertOk()
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.period.until', $page->until);
         $this->getJson('/api/published-reports')->assertOk()->assertJsonPath('data.0.period.from', $page->from)
-            ->assertJsonStructure(['data' => [['summary' => ['income','expense'], 'needs','trend']]]);
+            ->assertJsonStructure(['data' => [['summary' => ['income', 'expense', 'total_expense'], 'trend']]])
+            ->assertJsonMissingPath('data.0.needs')->assertJsonMissingPath('data.0.statuses')
+            ->assertJsonMissingPath('data.0.cost_items');
         Sanctum::actingAs(User::factory()->create());
         $this->getJson('/api/published-reports')->assertForbidden();
     }

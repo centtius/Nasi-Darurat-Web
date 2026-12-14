@@ -41,7 +41,7 @@ class DistributionService
                 $limit = AssistancePolicy::monthlyLimitFor($request->assistance_type, $policy);
                 if ($quota->reserved((int) $request->user_id, type: $request->assistance_type) >= $limit) {
                     if ($request->assistance_type === 'staples') {
-                        throw ValidationException::withMessages(['request_id' => 'Kuota Sembako bulan ini sudah penuh.']);
+                        throw ValidationException::withMessages(['request_id' => 'Kuota reguler Sembako habis. Tinjau pengecualian kuota terlebih dahulu.']);
                     }
                     throw ValidationException::withMessages(['request_id' => 'Kuota bulanan habis. Buka Tinjau Batas Permintaan untuk pengajuan tambahan.']);
                 }
@@ -85,9 +85,6 @@ class DistributionService
             $ownSlot = $request->status === 'approved' && $review->review_type === 'normal'
                 && $review->reviewed_at->gte($month) && $review->reviewed_at->lt($month->copy()->addMonth()) ? 1 : 0;
             $otherSlots = $quota->reserved((int) $request->user_id, $month, $request->assistance_type) - $ownSlot;
-            if ($request->assistance_type === 'staples' && $otherSlots >= $limit) {
-                throw ValidationException::withMessages(['request_id' => 'Kuota Sembako bulan ini sudah penuh.']);
-            }
             if ($review->review_type === 'quota_exception') {
                 if (! $review->exception_month || ! $review->exception_month->isSameMonth($month)) {
                     throw ValidationException::withMessages(['request_id' => 'Pengecualian kuota harus disetujui untuk bulan berjalan.']);
@@ -130,22 +127,23 @@ class DistributionService
         });
     }
 
-    public function disburse(Distribution $record, User $actor, string $path): Distribution
+    public function disburse(Distribution $record, User $actor, ?string $path = null): Distribution
     {
         $this->guard($actor);
-        $prefix = 'distribution-proofs/'.$record->id.'/';
-        if (! str_starts_with($path, $prefix) || str_contains($path, '..') ||
-            ! Storage::disk('local')->exists($path) || Storage::disk('local')->size($path) > 5 * 1024 * 1024 ||
-            ! in_array(Storage::disk('local')->mimeType($path), ['image/jpeg', 'image/png', 'image/webp'], true)) {
-            throw ValidationException::withMessages(['proof' => 'Unggah foto bukti penyaluran JPG, PNG, atau WEBP maksimal 5 MB.']);
-        }
-
         return DB::transaction(function () use ($record, $path) {
             $owner = AssistanceRequest::active()->findOrFail($record->request_id)->user_id;
             DB::table('users')->where('id', $owner)->lockForUpdate()->firstOrFail();
             $locked = Distribution::lockForUpdate()->findOrFail($record->id);
             $request = AssistanceRequest::active()->lockForUpdate()->findOrFail($locked->request_id);
             $review = $request->currentReview;
+            if ($path !== null || $locked->needsTransferProof()) {
+                $prefix = 'distribution-proofs/'.$locked->id.'/';
+                if (!is_string($path) || !str_starts_with($path, $prefix) || str_contains($path, '..') ||
+                    !Storage::disk('local')->exists($path) || Storage::disk('local')->size($path) > 5 * 1024 * 1024 ||
+                    !in_array(Storage::disk('local')->mimeType($path), ['image/jpeg', 'image/png', 'image/webp'], true)) {
+                    throw ValidationException::withMessages(['proof' => 'Unggah foto bukti transfer JPG, PNG, atau WEBP maksimal 5 MB.']);
+                }
+            }
             abort_unless($locked->status === 'preparing' && in_array($request->status, ['approved', 'processing'], true) &&
                 $review && $review->id === $locked->review_id && $review->decision === 'approved' &&
                 (float) $locked->assistance_amount <= (float) $review->approved_budget, 409, 'Penyaluran atau persetujuan sudah berubah.');
@@ -166,9 +164,10 @@ class DistributionService
 
         return DB::transaction(function () use ($record) {
             $locked = Distribution::lockForUpdate()->findOrFail($record->id);
-            abort_unless($locked->status === 'disbursed' && $locked->disbursed_at && $locked->operator_proof_path, 409, 'Bantuan harus disalurkan terlebih dahulu.');
+            abort_unless($locked->status === 'disbursed' && $locked->disbursed_at && (!$locked->needsTransferProof() || $locked->operator_proof_path), 409, 'Bantuan harus disalurkan terlebih dahulu.');
             $locked->forceFill(['completed_at' => now(), 'status' => 'completed'])->save();
             AssistanceRequest::whereKey($locked->request_id)->update(['status' => 'completed', 'updated_at' => now()]);
+            $locked->unsetRelation('request');
 
             return $locked;
         });

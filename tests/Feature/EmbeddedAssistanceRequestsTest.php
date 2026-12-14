@@ -68,12 +68,18 @@ class EmbeddedAssistanceRequestsTest extends TestCase
         DB::table('deliveries')->insert(['distribution_id' => 1, 'biteship_order_id' => 'order-test']);
         $url = ManageDistributions::getUrl(['status' => 'proses']);
         $this->get($url)->assertOk()->assertSee('Aksi lainnya untuk pengajuan 1')
-            ->assertSee('Lacak Biteship')->assertSee('Unggah Bukti')->assertDontSee('Bukti Penerimaan');
+            ->assertSee('Lacak Biteship')->assertSee('Catat Penyaluran')->assertDontSee('Bukti Penerimaan')
+            ->assertDontSee('Unggah Bukti')->assertDontSee('Rencana Rp 12.000');
         DB::table('distributions')->where('id', 1)->update(['operator_proof_path' => 'internal.jpg',
             'disbursed_at' => now(), 'completed_at' => now(), 'status' => 'completed']);
         $this->get(ManageDistributions::getUrl(['status' => 'selesai']))->assertOk()
-            ->assertSee('Dibayar Rp 14.500')->assertSee('Bukti Penyaluran')->assertSee('Bukti Penerimaan')
+            ->assertDontSee('Dibayar Rp 14.500')->assertDontSee('Bukti Penyaluran')->assertSee('Bukti Penerimaan')
             ->assertDontSee('Lacak Biteship')->assertDontSee('internal.jpg');
+        DB::table('assistance_requests')->where('id', 1)->update(['assistance_type' => 'money', 'fulfillment_method' => 'transfer']);
+        DB::table('distributions')->where('id', 1)->update(['shipping_fee' => 0, 'transfer_fee' => 2500]);
+        $this->get(ManageDistributions::getUrl(['status' => 'selesai']))->assertOk()
+            ->assertSee('Dibayar Rp 14.500')->assertSee('Bukti Transfer')
+            ->assertDontSee('Bukti Penerimaan')->assertDontSee('Lacak Biteship');
     }
 
     public function test_export_matches_filters_and_never_counts_a_plan_as_money_paid(): void

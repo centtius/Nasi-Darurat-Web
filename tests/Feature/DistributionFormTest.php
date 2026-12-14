@@ -247,6 +247,27 @@ class DistributionFormTest extends TestCase
         $this->create();
     }
 
+    public function test_staples_with_current_admin_exception_can_take_an_extra_slot(): void
+    {
+        foreach ([2, 3] as $id) {
+            DB::table('assistance_requests')->insert(['id' => $id, 'user_id' => 1, 'assistance_type' => 'staples',
+                'status' => 'completed', 'quota_month' => now('Asia/Jakarta')->startOfMonth()->toDateString()]);
+        }
+        DB::table('assistance_reviews')->where('id', 10)->update([
+            'review_type' => 'quota_exception', 'exception_month' => now('Asia/Jakarta')->startOfMonth()->toDateString(),
+        ]);
+        $this->assertSame('preparing', $this->create()->status);
+        $this->assertSame(3, app(\App\Services\AssistanceQuota::class)->used(1, type: 'staples'));
+    }
+
+    public function test_stale_staples_exception_cannot_bypass_this_month_limit(): void
+    {
+        DB::table('assistance_reviews')->where('id', 10)->update([
+            'review_type' => 'quota_exception', 'exception_month' => now('Asia/Jakarta')->startOfMonth()->subMonth()->toDateString(),
+        ]);
+        $this->expectException(ValidationException::class);
+        $this->create();
+    }
     public function test_regular_request_cannot_bypass_monthly_quota(): void
     {
         $this->exhaustQuota();
@@ -263,6 +284,28 @@ class DistributionFormTest extends TestCase
         $this->assertSame('preparing', $this->create()->status);
     }
 
+    public function test_goods_are_disbursed_and_completed_without_an_operator_photo(): void
+    {
+        $record = $this->create();
+        DB::table('deliveries')->insert(['distribution_id' => $record->id, 'biteship_order_id' => 'test-order']);
+        Livewire::test(EditDistribution::class, ['record' => $record->id])
+            ->callAction('disburse')->assertHasNoActionErrors();
+        $this->assertSame('disbursed', $record->fresh()->status);
+        $this->assertNull($record->fresh()->operator_proof_path);
+        $this->assertNotNull($record->fresh()->disbursed_at);
+        Livewire::test(EditDistribution::class, ['record' => $record->id])->assertActionHidden('proof');
+        app(DistributionService::class)->complete($record->fresh(), User::findOrFail(2));
+        $this->assertSame('completed', $record->fresh()->status);
+    }
+
+    public function test_money_cannot_be_disbursed_without_transfer_proof(): void
+    {
+        $this->regularRequest();
+        DB::table('assistance_requests')->where('id', 1)->update(['assistance_type' => 'money', 'fulfillment_method' => 'transfer', 'requested_amount' => 15000]);
+        $record = $this->create(['assistance_amount' => 15000]);
+        $this->expectException(ValidationException::class);
+        app(DistributionService::class)->disburse($record, User::findOrFail(2));
+    }
     public function test_legacy_preparing_record_can_upload_proof_without_reentering_ids(): void
     {
         $record = Distribution::create(['request_id' => 1, 'review_id' => 10, 'operator_id' => 2,
