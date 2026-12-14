@@ -12,9 +12,7 @@ class ReceiptReviewController extends Controller
 {
     public function show(Distribution $distribution)
     {
-        $receipts = DB::table('receipt_submissions')->where('distribution_id', $distribution->id)
-            ->latest('id')->get(['id','status','submitted_at','review_note']);
-        return view('receipt-review', compact('receipts','distribution'));
+        return redirect(\App\Filament\Pages\ReceiptReview::getUrl(['distribution' => $distribution->id]));
     }
 
     public function photo(int $receipt)
@@ -27,11 +25,14 @@ class ReceiptReviewController extends Controller
     public function review(Request $request, Distribution $distribution, int $receipt)
     {
         $data = $request->validate(['decision' => 'required|in:accepted,needs_revision',
-            'note' => 'nullable|required_if:decision,needs_revision|string|max:1000']);
+            'note' => 'nullable|required_if:decision,needs_revision|string|max:1000'], [
+                'note.required_if' => 'Tuliskan bagian foto yang perlu diperbaiki.',
+                'note.max' => 'Catatan maksimal 1.000 karakter.',
+            ]);
         $changed = DB::table('receipt_submissions')->where('id', $receipt)->where('distribution_id', $distribution->id)->where('status','pending')
             ->update(['status' => $data['decision'], 'review_note' => $data['note'] ?? null, 'reviewed_by' => $request->user()->id,
                 'reviewed_at' => now(), 'updated_at' => now()]);
         abort_unless($changed, 409, 'Bukti sudah diperiksa atau tidak tersedia.');
-        return redirect()->route('admin.receipts.show', $distribution);
+        return redirect(\App\Filament\Pages\ReceiptReview::getUrl(['distribution' => $distribution->id]));
     }
 }

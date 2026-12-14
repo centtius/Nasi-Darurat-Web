@@ -55,6 +55,7 @@ class AdminPanelProvider extends PanelProvider
                 'warning' => Color::hex('#00668F'),
             ])
             ->font('Inter')
+            ->topbar(false)
 
             // Sidebar bisa ciut (ikon saja) dan dilebarkan lagi
             ->sidebarCollapsibleOnDesktop()
@@ -84,6 +85,9 @@ class AdminPanelProvider extends PanelProvider
             ->renderHook(PanelsRenderHook::HEAD_END, fn () => view('admin-theme'))
             ->renderHook(PanelsRenderHook::BODY_END, fn () => view('firebase-realtime'))
             ->renderHook(PanelsRenderHook::BODY_END, fn () => view('admin-quota-notifications'))
+
+            ->renderHook(PanelsRenderHook::CONTENT_BEFORE, fn () => view('admin-menu-toggle'))
+            ->renderHook(PanelsRenderHook::SIDEBAR_NAV_END, fn () => view('admin-sidebar-account'))
 
             // Tombol Logout di dasar sidebar
             ->renderHook(PanelsRenderHook::SIDEBAR_NAV_END, fn () => $this->logoutBlock())
@@ -123,6 +127,7 @@ class AdminPanelProvider extends PanelProvider
                         ManageDistributions::getRouteName().'*',
                         'filament.admin.resources.distributions.*',
                         \App\Filament\Pages\Shipping::getRouteName(),
+                        \App\Filament\Pages\ReceiptReview::getRouteName(),
                     ));
 
                 return $builder->items([
@@ -149,7 +154,7 @@ class AdminPanelProvider extends PanelProvider
         $html = <<<'HTML'
 <style>
     .fi-sidebar-nav { display:flex !important; flex-direction:column; min-height:0; }
-    .ndl { margin-top:auto; position:sticky; bottom:0; z-index:5; background:#fff; padding:.75rem 0 .25rem; border-top:1px solid rgba(0,0,0,.07); font-family:'Inter',system-ui,sans-serif; }
+    .ndl { position:sticky; bottom:0; z-index:5; background:#fbf8f1; padding:.75rem 0 .25rem; font-family:'Inter',system-ui,sans-serif; }
     .ndl-btn { width:100%; min-height:2.6rem; border:0; border-radius:10px; padding:.55rem .9rem; display:flex; align-items:center; justify-content:center; gap:.55rem; cursor:pointer; background:#fde9e7; color:#a42922; font:inherit; font-size:.85rem; font-weight:700; transition:filter .15s, transform .15s; }
     .ndl-btn:hover { filter:brightness(.96); }
     .ndl-btn:active { transform:scale(.98); }

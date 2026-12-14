@@ -136,6 +136,13 @@ class ViewAssistanceRequest extends ViewRecord
                 ->openUrlInNewTab()
                 ->visible(fn (): bool => $this->isMoney() && $this->distribution()?->operator_proof_path !== null),
 
+            Action::make('receipt')
+                ->label('Bukti Penerimaan')
+                ->icon('heroicon-o-clipboard-document-check')
+                ->color('gray')
+                ->url(fn () => \App\Filament\Pages\ReceiptReview::getUrl(['distribution' => $this->distribution()->id]))
+                ->visible(fn (): bool => $this->distribution() !== null && ! $this->isMoney()),
+
             Action::make('kembali')
                 ->label('Kembali')
                 ->icon('heroicon-o-arrow-left')

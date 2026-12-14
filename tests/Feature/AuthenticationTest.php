@@ -109,13 +109,14 @@ class AuthenticationTest extends TestCase
         $this->assertDatabaseMissing('donor_applications', ['user_id'=>$user->id]);
     }
 
-    public function test_super_admin_does_not_log_in_through_the_mobile_api(): void
+    public function test_super_admin_mobile_access_is_limited_to_operator_features(): void
     {
         $user = User::factory()->create(['password'=>'test-password']);
         $user->forceFill(['staff_role'=>'super_admin'])->save();
-        $this->postJson('/api/login', ['email'=>$user->email, 'password'=>'test-password'])->assertForbidden();
-        $this->assertSame(0, $user->tokens()->count());
+        $this->postJson('/api/login', ['email'=>$user->email, 'password'=>'test-password'])->assertOk()->assertJsonPath('user.staff_role', 'super_admin');
+        $this->assertSame(1, $user->tokens()->count());
         Sanctum::actingAs($user);
-        $this->getJson('/api/me')->assertForbidden();
+        $this->getJson('/api/me')->assertOk();
+        $this->getJson('/api/donations')->assertForbidden();
     }
 }

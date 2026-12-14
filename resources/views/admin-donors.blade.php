@@ -217,7 +217,6 @@
                                         <div x-show="open" x-cloak x-on:keydown.escape.window="open = false" class="us-modal-bg">
                                             <div class="us-modal" x-on:click.outside="open = false" role="dialog" aria-modal="true">
                                                 <h3>Bukti Pembayaran</h3>
-                                                <p class="sub">Data transaksi dari Xendit.</p>
                                                 <dl>
                                                     <dt>Order ID</dt><dd>{{ $q['proof']['order_id'] ?? '—' }}</dd>
                                                     <dt>ID Transaksi</dt><dd>{{ $q['proof']['trx_id'] ?? '—' }}</dd>

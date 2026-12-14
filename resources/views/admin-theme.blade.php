@@ -1,7 +1,26 @@
 <style>
     /* ===== Dasar (ukuran font tidak diubah global) ===== */
     .fi-body { background: #fdfbf5 !important; }
-    .fi-topbar > nav { background: #fff !important; }
+    .nd-menu-toggle { display: none; }
+    .nd-sidebar-account {
+        margin-top: auto; padding: 1rem .5rem 0; border-top: 1px solid rgba(0,0,0,.08);
+        display: flex; align-items: center; gap: .75rem; color: var(--nd-ink);
+        font-size: .9rem; font-weight: 600;
+    }
+    .nd-sidebar-account span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .fi-sidebar:not(.fi-sidebar-open) .nd-sidebar-account { justify-content: center; }
+    .fi-sidebar:not(.fi-sidebar-open) .nd-sidebar-account > span { display: none; }
+    @media (max-width: 1023px) {
+        .nd-menu-toggle {
+            position: fixed; left: 20px; bottom: max(18px, env(safe-area-inset-bottom)); z-index: 20;
+            display: grid; place-items: center; width: 50px; height: 50px;
+            border: 1px solid #ddd; border-radius: 50%; background: #fff;
+            color: #00668f; box-shadow: 0 3px 14px #0001;
+        }
+        .nd-menu-toggle svg { width: 24px; height: 24px; }
+        .nd-menu-toggle:focus-visible { outline: 3px solid #00668f; outline-offset: 2px; }
+        .fi-main { padding-bottom: 3.5rem; }
+    }
     .fi-main .fi-header-heading { font-size: 1.9rem !important; font-weight: 700 !important; letter-spacing: -.01em; line-height: 1.25; }
 
     /* ===== Logo + tulisan ===== */

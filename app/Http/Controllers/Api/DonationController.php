@@ -23,7 +23,7 @@ class DonationController extends Controller
         $this->assertDonor($request);
 
         if (blank(config('services.xendit.secret_key')) || blank(config('services.xendit.webhook_token'))) {
-            return response()->json(['message' => 'Pembayaran Xendit belum diaktifkan oleh pengelola.'], 503);
+            return response()->json(['message' => 'Pembayaran belum tersedia. Coba lagi nanti.'], 503);
         }
 
         $donation = new Donation();
@@ -149,7 +149,7 @@ class DonationController extends Controller
             'amount'         => (float) $d->amount,
             'status'         => $d->status,
             'display_status' => DonationInvoice::displayStatus($d),
-            'payment_method' => $d->payment_method,
+            'payment_method' => \App\Support\ServiceLabel::display($d->payment_method),
             'paid_at'        => $d->paid_at,
             'created_at'     => $d->created_at,
             'items'          => ($items[$d->id] ?? collect())->map(fn ($i) => [

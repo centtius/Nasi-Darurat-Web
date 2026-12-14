@@ -48,9 +48,9 @@
         // [judul, nilai, keterangan, ikon, warna]
         $cards = [
             ['Donasi Terverifikasi', $money($summary['income']), $number($summary['donations']).' donasi dari '.$number($summary['donors']).' donatur', 'heroicon-o-banknotes', 'green'],
-            ['Alokasi Jumat Berkah 5%', $money($summary['friday_reserve']), 'Terpakai '.$money($summary['friday_spent']), 'heroicon-o-heart', 'orange'],
-            [$summary['available_for_assistance'] >= 0 ? 'Sisa Dana Bantuan' : 'Kekurangan Dana Bantuan', $money(abs($summary['available_for_assistance'])), 'Setelah belanja dan cadangan', 'heroicon-o-arrow-down-left', 'blue'],
-            ['Total Pengeluaran', $money($summary['expense_with_reservations']), 'Termasuk cadangan Sembako '.$money($summary['staples_reserved']), 'heroicon-o-truck', 'yellow'],
+            ['Alokasi Jumat Berkah 5%', $money($summary['friday_reserve']), 'Sisa '.$money($summary['friday_remaining']), 'heroicon-o-heart', 'orange'],
+            [$summary['available_for_assistance'] >= 0 ? 'Sisa Dana Bantuan' : 'Kekurangan Dana Bantuan', $money(abs($summary['available_for_assistance'])), 'Tersedia untuk pengajuan baru', 'heroicon-o-arrow-down-left', 'blue'],
+            ['Total Pengeluaran', $money($summary['total_expense']), 'Sudah dibayar, termasuk biaya', 'heroicon-o-truck', 'yellow'],
         ];
     @endphp
 
@@ -138,22 +138,27 @@
         .rp-tabs button:hover { background: rgba(245, 226, 107, .35); }
         .rp-tabs button[aria-pressed="true"] { background: #f5e26b; color: #1a1a1a; border-color: #f5e26b; }
         .rp .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-        .rp .us-table { min-width: 690px; }
-        .rp .rp-spend { margin: 14px 0; width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-        .rp .rp-spend :is(th,td) { padding: 12px; text-align: right; white-space: nowrap; }
-        .rp .rp-spend th:first-child { text-align: left; }
-        .rp .rp-spend thead { background: #f7f5ef; font-size: .82rem; }
-        .rp .rp-spend tbody tr { border-bottom: 1px solid #ece9df; }
-        .rp .rp-spend small { display:block; color:#4a524d; font-weight:400; white-space:normal; }
-        .rp .rp-spend tfoot, .rp .rp-spend td:last-child { color:#00668f; font-weight:700; }
-        .rp .rp-spend tfoot { background:#eaf6fb; }
-        @media(max-width:700px) {
-            .rp .rp-spend thead { position:absolute; clip-path:inset(50%); }
-            .rp .rp-spend :is(tbody,tfoot,tr) { display:block; padding:4px 0; }
-            .rp .rp-spend :is(th,td) { display:flex; justify-content:space-between; padding:4px 8px; flex-wrap:wrap; }
-            .rp .rp-spend small { width:100%; text-align:left; }
-            .rp .rp-spend td::before { content:attr(data-label); }
-        }
+        .rp .us-table { min-width: 620px; font-variant-numeric: tabular-nums; }
+        .rp .us-table td { overflow-wrap: anywhere; }
+        .rp .us-table td:first-child { white-space: nowrap; }
+        .rp .us-table td:nth-child(2) { min-width: 200px; }
+        .rp .us-table td:nth-child(3) { max-width: 220px; }
+        .rp .us-table .us-amt { font-size: .92rem; }
+        .rp .us-amt.income { color: #087451; }
+        .rp .us-amt.expense { color: #974411; }
+        .rp summary { cursor: pointer; font-size: .85rem; color: #00668f; font-weight: 700; }
+        .rp .rp-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem 1.25rem; }
+        .rp .rp-line > span { display: inline-flex; gap: .45rem; flex-wrap: wrap; }
+        .rp .rp-cost a { color:#00506f; font-weight:700; text-decoration:underline; }
+        .rp .rp-cost { margin-top:.35rem; font-size:.83rem; }
+        .rp .rp-cost li { border-top:1px solid #e7e3d9; padding:.5rem 0; }
+        .rp .rp-cost li:first-child { margin-top:.5rem; }
+        .rp .rp-form { margin-top:1rem; border-top:1px solid #e7e3d9; padding-top:1rem; }
+        .rp .rp-form summary { font-size:.95rem; }
+        .rp .rp-form[open] summary { margin-bottom:.7rem; }
+        .rp .rp-head { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.65rem; margin-bottom:1rem; }
+        .rp .rp-head .rp-tabs { margin:0; }
+        .rp .rp-totals { font-size:.88rem; margin:.5rem 0 1rem; }
 
         @media (max-width: 1000px) { .rp-charts { grid-template-columns: 1fr; } }
         @media (prefers-reduced-motion: reduce) { .rp-presets button, .rp-tabs button, .dn-card { transition: none; } .dn-card:hover { transform: none; } }
@@ -177,7 +182,22 @@
             </div>
         </section>
 
-        <p class="rp-muted">Periode laporan: <strong>{{ $period }}</strong>. Angka mengikuti rentang tanggal yang dipilih.</p>
+        <p class="rp-muted">Periode laporan <strong>{{ $period }}</strong></p>
+        <p class="rp-muted">
+            @if ($published)
+                Di aplikasi donatur · {{ $published['period']['from'] }} – {{ $published['period']['until'] }} · Masuk {{ $money($published['income']) }} · Pengeluaran {{ $money($published['paid']) }}
+                @if ($published['period']['from'] !== $this->from || $published['period']['until'] !== $this->until
+                    || $published['paid'] != $summary['total_expense'] || $published['income'] != $summary['income']
+                    || $published['available'] != $summary['available_for_assistance'])
+                    <strong>· Berbeda dari laporan ini</strong>
+                @endif
+            @else
+                Belum ada laporan yang dikirim ke aplikasi donatur.
+            @endif
+        </p>
+        @if (str_contains(strtolower((string) config('services.xendit.secret_key')), 'development'))
+            <p class="rp-muted"><strong>Mode uji</strong> · Donasi dapat mencakup pembayaran simulasi.</p>
+        @endif
         {{-- Baris atas: kartu ringkasan --}}
         <div class="dn-cards">
             @foreach ($cards as [$title, $value, $hint, $icon, $tone])
@@ -189,40 +209,9 @@
             @endforeach
         </div>
 
-        <section class="us-sec" aria-labelledby="rp-expenses">
-            <h3 id="rp-expenses">Pengeluaran dan cadangan per jenis bantuan</h3>
-            <div style="overflow-x:auto">
-                <table class="rp-spend" aria-labelledby="rp-expenses">
-                    <thead><tr><th>Jenis</th><th>Sudah dibayar</th><th>Dicadangkan</th><th>Total</th></tr></thead>
-                    <tbody>
-                    @foreach ($summary['expense_breakdown'] as $row)
-                        <tr>
-                            <th scope="row">{{ $row['label'] }}
-                                @if ($row['shipping'] || $row['transfer'])
-                                    <small>{{ $money($row['principal']) }}
-                                        @if ($row['shipping']) + ongkir {{ $money($row['shipping']) }} @endif
-                                        @if ($row['transfer']) + biaya transfer {{ $money($row['transfer']) }} @endif
-                                    </small>
-                                @endif
-                            </th>
-                            <td data-label="Sudah dibayar">{{ $money($row['paid']) }}</td>
-                            <td data-label="Dicadangkan">{{ $money($row['reserved']) }}</td>
-                            <td data-label="Total">{{ $money($row['total']) }}</td>
-                        </tr>
-                    @endforeach
-                    </tbody>
-                    <tfoot><tr><th scope="row">Total</th>
-                        <td data-label="Sudah dibayar">{{ $money($summary['total_expense']) }}</td>
-                        <td data-label="Dicadangkan">{{ $money($summary['staples_reserved']) }}</td>
-                        <td data-label="Total">{{ $money($summary['expense_with_reservations']) }}</td>
-                    </tr></tfoot>
-                </table>
-            </div>
-            @if ($summary['staples_count'])
-                <p class="rp-muted">Cadangan Sembako untuk {{ $number($summary['staples_count']) }} pengajuan yang disetujui dalam periode ini sudah mengurangi sisa dana bantuan. Saat bukti penyaluran disimpan, dana berpindah ke kolom Sudah dibayar tanpa dipotong lagi.</p>
-                <a href="{{ \App\Filament\Pages\ManageDistributions::getUrl(['status' => 'proses']) }}" style="display:inline-block;margin-top:10px;font-weight:700;color:#00668f">Lihat penyaluran dalam proses →</a>
-            @endif
-        </section>
+        @if ($summary['operational_overrun'] > 0)
+            <p class="rp-error">Belanja Jumat Berkah melebihi alokasi sebesar {{ $money($summary['operational_overrun']) }}. Selisihnya diambil dari dana bantuan.</p>
+        @endif
 
         {{-- Baris grafik: status pengajuan (kiri) + dana masuk dan pengeluaran per bulan (kanan) --}}
         <div class="rp-charts">
@@ -266,103 +255,98 @@
                             </div>
                         @endforeach
                     </div></div>
-                    <table class="rp-sr">
-                        <caption>Dana masuk dan pengeluaran per bulan</caption>
-                        <thead><tr><th scope="col">Bulan</th><th scope="col">Donasi terverifikasi</th><th scope="col">Jumat Berkah dan biaya terdahulu</th><th scope="col">Alokasi bantuan 95%</th><th scope="col">Total pengeluaran</th></tr></thead>
-                        <tbody>
+                    <ul class="rp-sr" aria-label="Dana masuk dan pengeluaran per bulan">
                         @foreach ($trend as $month)
-                            <tr><td>{{ $month['label'] }}</td><td>{{ $money($month['income']) }}</td><td>{{ $money($month['operational']) }}</td><td>{{ $money($month['net']) }}</td><td>{{ $money($month['total_expense']) }}</td></tr>
+                            <li>{{ $month['label'] }} · Dana masuk {{ $money($month['income']) }} · Pengeluaran {{ $money($month['total_expense']) }}</li>
                         @endforeach
-                        </tbody>
-                    </table>
+                    </ul>
                 @else
                     <div class="rp-empty"><strong>Belum ada transaksi pada periode ini</strong>Grafik hanya menampilkan donasi terverifikasi dan pengeluaran aktual.</div>
                 @endif
             </section>
         </div>
 
-        <section class="us-sec" aria-label="Rincian penggunaan dana">
-            <h3>Rincian Penggunaan Dana</h3>
-            <p class="rp-muted">Biaya penyaluran dijelaskan tanpa dihitung dua kali. Data lama yang belum memiliki jumlah dan harga satuan ditandai belum dirinci.</p>
-            <p class="rp-muted">Dari setiap donasi terverifikasi, 5% untuk program Jumat Berkah dan 95% untuk bantuan reguler. Belanja Jumat Berkah mengurangi cadangan program. Sisa dana bantuan sudah memperhitungkan cadangan yang belum terpakai.</p>
-            <dl style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;margin:16px 0">
-                <div><dt>Alokasi bantuan 95%</dt><dd><strong>{{ $money($summary['assistance_budget']) }}</strong></dd></div>
-                <div><dt>Belanja Jumat Berkah</dt><dd><strong>{{ $money($summary['friday_spent']) }}</strong></dd></div>
-                @if ($summary['legacy_operational'] > 0)
-                    <div><dt>Operasional terdahulu</dt><dd><strong>{{ $money($summary['legacy_operational']) }}</strong></dd></div>
-                @endif
-                <div><dt>Sisa Jumat Berkah</dt><dd><strong>{{ $money($summary['friday_remaining']) }}</strong></dd></div>
-                <div><dt>Sisa dana setelah pengeluaran aktual</dt><dd><strong>{{ $money($summary['remaining']) }}</strong></dd></div>
-            </dl>
-            @if ($summary['operational_overrun'] > 0)<p class="rp-error">Belanja Jumat Berkah melebihi alokasi 5% sebesar {{ $money($summary['operational_overrun']) }}. Kelebihan ini juga mengurangi dana bantuan.</p>@endif
-            @unless ($costsReady)<p class="rp-error">Jalankan migrasi rincian biaya pada server untuk mengaktifkan pencatatan.</p>@endunless
-            @if ($costsReady)
-                <div style="margin:20px 0" wire:key="report-cost-draft">
-                    <h4 style="font-weight:700;margin-bottom:8px">Isi rincian laporan</h4>
-                    <p class="rp-muted" style="margin-bottom:16px">Aktifkan bagian yang ingin diisi. Isian disimpan saat Kirim ke Donatur. Ekspor Data hanya mengunduh catatan yang sudah tersimpan. Uraian dan nota akan dilihat donatur; tutupi informasi pribadi.</p>
-                    {{ $this->form }}
+        <section class="us-sec" aria-labelledby="report-detail">
+            <div class="rp-head">
+                <h3 id="report-detail">Rincian Transaksi</h3>
+                <div class="rp-tabs" role="group" aria-label="Jenis transaksi">
+                    @foreach (['all' => 'Semua', 'donations' => 'Dana masuk', 'distributions' => 'Pengeluaran'] as $key => $title)
+                        <button type="button" wire:click="selectDetail('{{ $key }}')" aria-pressed="{{ $this->detail === $key ? 'true' : 'false' }}">{{ $title }}</button>
+                    @endforeach
+                </div>
+            </div>
+            @if ($this->detail !== 'donations' && $summary['total_expense'] > 0)
+                <div class="rp-line rp-totals" aria-label="Pengeluaran per kategori untuk seluruh periode">
+                    <strong>Pengeluaran periode ini</strong>
+                    @foreach ($summary['expense_breakdown'] as $row)
+                        @if ($row['paid'] > 0)
+                            <span>{{ $row['label'] }} <b>{{ $money($row['paid']) }}</b></span>
+                        @endif
+                    @endforeach
                 </div>
             @endif
-            <h4 style="font-weight:700;margin:16px 0">Pengeluaran yang sudah tersimpan</h4>
-            <div class="us-table-wrap"><table class="us-table">
-                <thead><tr><th>Tanggal / Referensi</th><th>Kategori / Uraian</th><th>Jumlah</th><th>Harga satuan</th><th>Total</th><th>Bukti</th></tr></thead>
-                <tbody>
-                @forelse ($costItems as $item)
-                    <tr><td>{{ $item['date'] }}<div class="us-sub">{{ $item['reference'] }}</div></td>
-                        <td><strong>{{ $item['category_label'] }}</strong><div>{{ $item['description'] }}</div></td>
-                        <td>{{ $item['itemized'] ? $item['quantity'].' '.$item['unit'] : 'Belum dirinci' }}</td>
-                        <td>{{ $item['itemized'] ? $money($item['unit_price']) : '—' }}</td><td>{{ $money($item['amount']) }}</td>
-                        <td>@if (!empty($item['proof_path']))<a href="{{ route('admin.report-cost-proof', ['item' => $item['id']]) }}" target="_blank" rel="noopener">Lihat nota</a>@else Belum dilampirkan @endif</td>
-                    </tr>
-                @empty <tr><td colspan="6">Belum ada pengeluaran tercatat pada periode ini.</td></tr>
-                @endforelse
-                </tbody>
-                <tfoot><tr><th colspan="4">Total sudah dibayar</th><th>{{ $money($summary['total_expense']) }}</th><th></th></tr></tfoot>
-            </table></div>
-        </section>
-        <section class="us-sec" aria-labelledby="report-detail">
-            <h3 id="report-detail">Rincian Transaksi</h3>
-            <p class="rp-muted">Rincian berikut digunakan untuk mencocokkan angka ringkasan dengan transaksi sumbernya. Nominal donasi ditampilkan utuh; belanja Jumat Berkah dirinci terpisah.</p>
-            <div class="rp-tabs" role="group" aria-label="Jenis rincian">
-                <button type="button" wire:click="selectDetail('donations')" aria-pressed="{{ $this->detail === 'donations' ? 'true' : 'false' }}">Donasi Terverifikasi</button>
-                <button type="button" wire:click="selectDetail('distributions')" aria-pressed="{{ $this->detail === 'distributions' ? 'true' : 'false' }}">Penyaluran Dicairkan</button>
-            </div>
-
             @if ($rows->isEmpty())
-                <div class="rp-empty"><strong>{{ $this->detail === 'donations' ? 'Belum ada donasi terverifikasi' : 'Belum ada penyaluran yang dicairkan' }}</strong>Tidak terdapat transaksi pada periode yang dipilih.</div>
+                <div class="rp-empty">Tidak ada transaksi yang sesuai dengan filter ini.</div>
             @else
                 <div class="us-wrap">
-                    <table class="us-table">
+                    <table class="us-table" aria-labelledby="report-detail">
                         <thead><tr>
-                            <th scope="col">Referensi</th>
                             <th scope="col">Tanggal (WIB)</th>
-                            <th scope="col">{{ $this->detail === 'donations' ? 'Donatur' : 'Penerima' }}</th>
-                            <th scope="col">{{ $this->detail === 'donations' ? 'Saluran' : 'Jenis / status' }}</th>
-                            @if ($this->detail === 'distributions')<th scope="col" class="num">Bantuan</th><th scope="col" class="num">Ongkir + transfer</th>@endif
-                            <th scope="col" class="num">{{ $this->detail === 'donations' ? 'Nominal' : 'Total biaya' }}</th>
+                            <th scope="col">Keterangan</th>
+                            <th scope="col">Donatur / Penerima</th>
+                            <th scope="col" class="num">Nominal</th>
                         </tr></thead>
                         <tbody>
                         @foreach ($rows as $row)
-                            <tr wire:key="report-{{ $this->detail }}-{{ $row->id }}">
-                                <td><div class="us-name">{{ $this->detail === 'donations' ? 'ND-DON-' : 'ND-DEL-' }}{{ $row->id }}</div>@if ($this->detail === 'distributions')<div class="us-sub">ND-REQ-{{ $row->request_id }}</div>@endif</td>
-                                <td>{{ $date($row->event_at) }}<div class="us-sub">{{ $this->detail === 'donations' ? 'Pembayaran / verifikasi' : 'Dicairkan' }}</div></td>
-                                <td>{{ $row->person }}</td>
-                                @if ($this->detail === 'donations')
-                                    <td>{{ $label($row->channel) }}<div class="us-sub">{{ $row->provider_name }}</div></td>
-                                    <td class="num"><span class="us-amt">{{ $money($row->amount) }}</span></td>
-                                @else
-                                    <td>{{ $label($row->assistance_type) }}<div class="us-sub">{{ $statusText($row->status) }}</div></td>
-                                    <td class="num">{{ $money($row->assistance_amount) }}</td>
-                                    <td class="num">{{ $money($row->shipping_fee + $row->transfer_fee) }}</td>
-                                    <td class="num"><span class="us-amt">{{ $money($row->assistance_amount + $row->shipping_fee + $row->transfer_fee) }}</span></td>
-                                @endif
+                            @php
+                                $incoming = $row->kind === 'donation';
+                                $program = $row->kind === 'program';
+                                $ref = ($incoming ? 'ND-DON-' : ($program ? 'ND-OP-' : 'ND-DEL-')).$row->id;
+                                $items = $costsByReference->get($ref);
+                            @endphp
+                            <tr wire:key="report-{{ $ref }}">
+                                <td>{{ $date($row->event_at) }}<div class="us-sub">{{ $ref }}</div></td>
+                                <td>
+                                    @if ($incoming)
+                                        <strong>Donasi</strong>
+                                        <div class="us-sub">{{ $label(\App\Support\ServiceLabel::display($row->category, 'Pembayaran online')) }} @if ($bank = \App\Support\ServiceLabel::display($row->info)) · {{ $bank }} @endif</div>
+                                    @elseif ($program)
+                                        <strong>{{ \App\Support\ReportCosts::LABELS[$row->category] }}</strong>
+                                    @else
+                                        <strong>{{ $label($row->category) }}</strong>
+                                        <div class="us-sub">{{ $statusText($row->info) }} · ND-REQ-{{ $row->request_id }}</div>
+                                    @endif
+                                    @if ($items)
+                                        <details class="rp-cost" wire:key="cost-{{ $ref }}" wire:ignore.self>
+                                            <summary>Rincian biaya</summary>
+                                            <ul>
+                                                @foreach ($items as $item)
+                                                    <li>
+                                                        <div>{{ $item['itemized'] ? $item['description'] : $item['category_label'] }} · <strong>{{ $money($item['amount']) }}</strong></div>
+                                                        @if ($item['itemized'])
+                                                            <div class="us-sub">{{ $item['quantity'] }} {{ $item['unit'] }} × {{ $money($item['unit_price']) }}</div>
+                                                            @if ($item['proof_path'])
+                                                                <a href="{{ route('admin.report-cost-proof', ['item' => $item['id']]) }}" target="_blank" rel="noopener">Lihat nota</a>
+                                                            @else
+                                                                <span class="us-sub">Nota belum dilampirkan</span>
+                                                            @endif
+                                                        @endif
+                                                    </li>
+                                                @endforeach
+                                            </ul>
+                                        </details>
+                                    @endif
+                                </td>
+                                <td>{{ $program ? '—' : $row->person }}</td>
+                                <td class="num">
+                                    <span class="us-amt {{ $incoming ? 'income' : 'expense' }}">{{ $incoming ? '+' : '−' }} {{ $money($row->amount) }}</span>
+                                </td>
                             </tr>
                         @endforeach
                         </tbody>
                     </table>
                 </div>
             @endif
-
             <div class="us-foot">
                 <span>{{ $number($total) }} transaksi · Halaman <strong>{{ $page }}</strong> dari <strong>{{ $last }}</strong></span>
                 <div class="us-pg">
@@ -370,6 +354,15 @@
                     <button type="button" wire:click="goTo({{ $page + 1 }})" {{ $page >= $last ? 'disabled' : '' }}>Berikutnya ›</button>
                 </div>
             </div>
+            @if ($costsReady)
+                <details class="rp-form" wire:key="report-cost-draft" wire:ignore.self @if ($errors->any()) open @endif>
+                    <summary>Isi rincian laporan</summary>
+                    <p class="rp-muted">Rincian disimpan saat memilih Kirim ke Donatur. Uraian dan nota hanya terlihat oleh admin.</p>
+                    {{ $this->form }}
+                </details>
+            @else
+                <p class="rp-error">Jalankan migrasi rincian biaya pada server untuk mengaktifkan pencatatan.</p>
+            @endif
         </section>
     </div>
 </x-filament-panels::page>

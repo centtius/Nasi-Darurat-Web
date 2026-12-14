@@ -108,7 +108,6 @@
         .ndd-leg { background: var(--cream); border-radius: 12px; padding: .9rem; font-size: .95rem; font-weight: 600; min-width: 0; }
         .ndd-leg .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: .45rem; }
         .ndd-leg .pct { font-size: 1.9rem; font-weight: 800; letter-spacing: -.02em; line-height: 1.2; display: block; margin-top: .25rem; }
-        .ndd-leg small { color: var(--muted); font-size: .85rem; font-weight: 400; line-height: 1.45; display: block; margin-top: .2rem; }
 
         /* ---------- Responsif mengikuti lebar area konten ---------- */
         @container (max-width: 1000px) { .ndd-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -241,12 +240,10 @@
                     <div class="ndd-leg">
                         <span><span class="dot" style="background:#00668f"></span>Paket Makanan</span>
                         <span class="pct" style="color:#00668f">{{ $d['paket_pct'] }}%</span>
-                        <small>{{ $n($d['paket_count']) }} Paket · {{ $this->rpShort($d['paket_nominal']) }}</small>
                     </div>
                     <div class="ndd-leg">
                         <span><span class="dot" style="background:#f5e26b"></span>Uang</span>
                         <span class="pct" style="color:#8a7400">{{ $d['uang_pct'] }}%</span>
-                        <small>{{ $n($d['uang_count']) }} Penyaluran · {{ $this->rpShort($d['uang_nominal']) }}</small>
                     </div>
                 </div>
             </div>

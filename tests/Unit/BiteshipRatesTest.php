@@ -37,10 +37,10 @@ class BiteshipRatesTest extends TestCase
     public static function rateErrors(): array
     {
         return [
-            [400, '40001001', 'Kode pos', 'Biteship 40001001'],
-            [400, 40001070, 'Kurir belum aktif', 'Biteship 40001070'],
-            [402, 40200000, 'Saldo', 'Biteship 40200000'],
-            [422, 42200000, 'Kuota', 'Biteship 42200000'],
+            [400, '40001001', 'Kode pos', 'Kode 40001001'],
+            [400, 40001070, 'Kurir belum aktif', 'Kode 40001070'],
+            [402, 40200000, 'Saldo', 'Kode 40200000'],
+            [422, 42200000, 'Kuota', 'Kode 42200000'],
             [403, null, 'Akses', 'HTTP 403'],
             [502, null, 'Tarif', 'HTTP 502'],
         ];
@@ -55,6 +55,7 @@ class BiteshipRatesTest extends TestCase
             $this->fail('Penolakan tarif semestinya menghasilkan pesan pada formulir.');
         } catch (ValidationException $exception) {
             $message = $exception->errors()['shipping'][0];
+            $this->assertStringNotContainsStringIgnoringCase('biteship', $message);
             $this->assertStringContainsString($action, $message);
             $this->assertStringContainsString($reference, $message);
             $this->assertStringNotContainsString('private upstream detail', $message);

@@ -60,6 +60,50 @@ class EmbeddedAssistanceRequestsTest extends TestCase
         $this->assertNull(collect($actions)->first(fn ($a) => $a->getName() === 'requests'));
     }
 
+    public function test_distribution_actions_and_actual_payment_are_scoped_to_the_row(): void
+    {
+        DB::table('assistance_requests')->where('id', 1)->update(['fulfillment_method' => 'external_delivery']);
+        DB::table('distributions')->insert(['id' => 1, 'request_id' => 1, 'status' => 'preparing',
+            'assistance_amount' => 12000, 'shipping_fee' => 2500]);
+        DB::table('deliveries')->insert(['distribution_id' => 1, 'biteship_order_id' => 'order-test']);
+        $url = ManageDistributions::getUrl(['status' => 'proses']);
+        $this->get($url)->assertOk()->assertSee('Aksi lainnya untuk pengajuan 1')
+            ->assertSee('Lacak')->assertSee('Catat Penyaluran')->assertDontSee('Bukti Penerimaan')
+            ->assertDontSee('Unggah Bukti')->assertDontSee('Rencana Rp 12.000');
+        DB::table('distributions')->where('id', 1)->update(['operator_proof_path' => 'internal.jpg',
+            'disbursed_at' => now(), 'completed_at' => now(), 'status' => 'completed']);
+        $this->get(ManageDistributions::getUrl(['status' => 'selesai']))->assertOk()
+            ->assertDontSee('Dibayar Rp 14.500')->assertDontSee('Bukti Penyaluran')->assertSee('Bukti Penerimaan')
+            ->assertDontSee('Lacak')->assertDontSee('internal.jpg');
+        DB::table('assistance_requests')->where('id', 1)->update(['assistance_type' => 'money', 'fulfillment_method' => 'transfer']);
+        DB::table('distributions')->where('id', 1)->update(['shipping_fee' => 0, 'transfer_fee' => 2500]);
+        $this->get(ManageDistributions::getUrl(['status' => 'selesai']))->assertOk()
+            ->assertSee('Dibayar Rp 14.500')->assertSee('Bukti Transfer')
+            ->assertDontSee('Bukti Penerimaan')->assertDontSee('Lacak');
+    }
+
+    public function test_export_matches_filters_and_never_counts_a_plan_as_money_paid(): void
+    {
+        DB::table('distributions')->insert([
+            ['id' => 1, 'request_id' => 1, 'assistance_amount' => 12500, 'shipping_fee' => 1000, 'disbursed_at' => null],
+            ['id' => 2, 'request_id' => 2, 'assistance_amount' => 12000, 'shipping_fee' => 2500, 'disbursed_at' => now()],
+        ]);
+        $page = new ManageDistributions();
+        $page->status = 'proses';
+        ob_start();
+        $page->export()->sendContent();
+        $csv = ob_get_clean();
+        $rows = array_map(fn ($line) => str_getcsv($line, ';', '"', ''), explode("\n", trim($csv)));
+        $this->assertCount(3, $rows);
+        $this->assertSame(['15000', '12500', '', '', '', '', ''], array_slice($rows[2], 5));
+        $this->assertSame(['12000', '2500', '', '14500'], array_slice($rows[1], 8));
+        $this->assertStringNotContainsString('Penerima Khusus', $csv);
+        $page->status = '';
+        ob_start();
+        $page->export()->sendContent();
+        $this->assertCount(27, explode("\n", trim(ob_get_clean())));
+    }
+
     public function test_search_filters_and_pagination_use_the_full_request_list(): void
     {
         $component = Livewire::test(AssistanceRequestsTable::class);

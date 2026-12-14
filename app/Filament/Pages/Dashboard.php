@@ -184,7 +184,7 @@ class Dashboard extends BaseDashboard
             ->whereIn('ar.assistance_type', ['food', 'staples', 'money'])
             ->whereIn('d.status', ['disbursed', 'completed'])
             ->selectRaw("CASE WHEN ar.assistance_type = 'money' THEN 'uang' ELSE 'paket' END as bentuk,
-                         COUNT(*) as jumlah, COALESCE(SUM(d.assistance_amount), 0) as nominal")
+                         COUNT(*) as jumlah")
             ->groupBy('bentuk')
             ->get()->keyBy('bentuk');
 
@@ -198,12 +198,8 @@ class Dashboard extends BaseDashboard
         return [
             'total'         => $total,
             'circ'          => $circ,
-            'paket_count'   => $paket,
-            'uang_count'    => $uang,
             'paket_pct'     => $paketPct,
             'uang_pct'      => $total > 0 ? 100 - $paketPct : 0,
-            'paket_nominal' => (float) ($rows['paket']->nominal ?? 0),
-            'uang_nominal'  => (float) ($rows['uang']->nominal ?? 0),
             'paket_len'     => $total > 0 ? round($circ * $paket / $total, 2) : 0,
             'uang_len'      => $total > 0 ? round($circ * $uang / $total, 2) : 0,
         ];

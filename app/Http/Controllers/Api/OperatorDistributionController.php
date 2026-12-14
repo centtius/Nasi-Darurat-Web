@@ -18,7 +18,7 @@ class OperatorDistributionController extends Controller
 {
     private function guard(Request $request): void
     {
-        abort_unless($request->user()->staff_role === 'operator' && $request->user()->account_status === 'active', 403);
+        abort_unless(in_array($request->user()->staff_role, ['operator', 'super_admin'], true) && $request->user()->account_status === 'active', 403);
     }
 
     private function row(AssistanceRequest $item): array
@@ -28,12 +28,13 @@ class OperatorDistributionController extends Controller
         return ['id' => $item->id, 'recipient_name' => $item->recipient_name, 'owner_id' => $item->user_id,
             'contact_phone' => $item->contact_phone, 'need_description' => $item->need_description,
             'assistance_type' => $item->assistance_type, 'fulfillment_method' => $item->fulfillment_method,
+            'package_amount' => $item->staplesPackageAmount(),
             'delivery_address' => $item->delivery_address, 'requested_amount' => $item->requested_amount,
             'payment_provider' => $item->recipient_payment_provider, 'account_number' => $item->recipient_account_number, 'account_name' => $item->recipient_account_name,
             'status' => $item->status, 'created_at' => $item->created_at?->toIso8601String(),
             'distribution' => $d ? collect($d->getAttributes())->only(['id', 'assistance_amount', 'shipping_fee', 'transfer_fee', 'status', 'disbursed_at', 'completed_at'])->all() : null,
             'delivery' => $delivery ? ['order_id' => $delivery->biteship_order_id, 'status' => $delivery->biteship_status,
-                'waybill' => $delivery->external_reference, 'courier' => $delivery->provider_name] : null];
+                'waybill' => $delivery->external_reference, 'courier' => \App\Support\ServiceLabel::display($delivery->provider_name)] : null];
     }
 
     public function index(Request $request, Biteship $api)
@@ -41,7 +42,7 @@ class OperatorDistributionController extends Controller
         $this->guard($request);
         $request->validate(['page' => 'nullable|integer|min:1', 'q' => 'nullable|string|max:150',
             'status' => 'nullable|in:pending,preparing,disbursed,completed,cancelled,rejected,stopped', 'shipping_only' => 'nullable|boolean']);
-        $query = AssistanceRequest::active();
+        $query = AssistanceRequest::active()->with('currentReview');
         if ($request->boolean('shipping_only')) $query->where('fulfillment_method', 'external_delivery');
         if ($request->filled('q')) {
             $search = '%'.$request->string('q')->toString().'%';
@@ -65,7 +66,10 @@ class OperatorDistributionController extends Controller
     public function create(Request $request, DistributionService $service)
     {
         $this->guard($request);
-        $data = $request->validate(['request_id' => 'required|integer|min:1', 'assistance_amount' => 'required|numeric|gt:0', 'transfer_fee' => 'nullable|numeric|min:0']);
+        $data = $request->validate(['request_id' => 'required|integer|min:1', 'assistance_amount' => 'sometimes|numeric|gt:0', 'transfer_fee' => 'nullable|numeric|min:0']);
+        if (! isset($data['assistance_amount']) && AssistanceRequest::active()->findOrFail($data['request_id'])->assistance_type !== 'staples') {
+            throw \Illuminate\Validation\ValidationException::withMessages(['assistance_amount' => 'Nominal bantuan wajib diisi.']);
+        }
         $d = $service->create($request->user(), $data);
         return response()->json(['data' => $this->row($d->request)], 201);
     }
@@ -116,7 +120,7 @@ class OperatorDistributionController extends Controller
     {
         $this->guard($request);
         $request->validate(['confirmed' => 'required|accepted', 'mode' => 'required|in:test,live', 'nonce' => 'required|string', 'service' => 'required|integer|min:0']);
-        abort_unless($api->mode() !== 'unknown' && $request->input('mode') === $api->mode(), 409, 'Mode Biteship berubah atau belum dikenali. Cek konfigurasi server.');
+        abort_unless($api->mode() !== 'unknown' && $request->input('mode') === $api->mode(), 409, 'Mode pengiriman berubah. Cek ongkir kembali.');
         if (DB::table('deliveries')->where('distribution_id', $distribution->id)->whereNotNull('biteship_order_id')->exists()) {
             return ['data' => $this->row($distribution->request)];
         }

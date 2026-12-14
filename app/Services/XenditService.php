@@ -33,7 +33,7 @@ class XenditService
 
         $invoice = $res->json();
         if (blank($invoice['id'] ?? null) || parse_url($invoice['invoice_url'] ?? '', PHP_URL_SCHEME) !== 'https') {
-            throw new \UnexpectedValueException('Respons invoice Xendit tidak lengkap.');
+            throw new \UnexpectedValueException('Data tagihan belum lengkap.');
         }
         return $invoice;
     }

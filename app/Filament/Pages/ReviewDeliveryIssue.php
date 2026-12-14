@@ -117,7 +117,7 @@ class ReviewDeliveryIssue extends Page
             $events[] = ['at' => $review->reviewed_at, 'title' => 'Pengajuan disetujui', 'text' => 'Oleh ' . $this->personName((int) $review->reviewed_by), 'tone' => 'gray'];
         }
         $events[] = ['at' => $r->distribution_created, 'title' => 'Penyaluran disiapkan', 'text' => 'Operator: ' . $this->personName((int) $r->operator_id), 'tone' => 'gray'];
-        $events[] = ['at' => $r->delivery_created, 'title' => 'Pengiriman dicatat', 'text' => 'Metode: ' . ($r->method === 'ranger' ? 'Ranger' : ($r->provider_name ?: 'Layanan eksternal')), 'tone' => 'gray'];
+        $events[] = ['at' => $r->delivery_created, 'title' => 'Pengiriman dicatat', 'text' => 'Metode: ' . ($r->method === 'ranger' ? 'Ranger' : \App\Support\ServiceLabel::display($r->provider_name, 'Kurir')), 'tone' => 'gray'];
         if ($a) {
             $events[] = ['at' => $a->assigned_at, 'title' => 'Ditugaskan ke Ranger', 'text' => $rangerName . ' · oleh ' . $this->personName((int) $a->assigned_by), 'tone' => 'gray'];
             if ($a->started_at) {
@@ -167,7 +167,7 @@ class ReviewDeliveryIssue extends Page
             'cargo'     => ['type' => OA::typeLabel($r->assistance_type), 'text' => $r->need_description],
             'ranger'    => ['name' => $rangerName, 'phone' => $a->ranger_phone ?? null,
                             'tel' => $a && $a->ranger_phone ? 'tel:' . preg_replace('/[^\d+]/', '', $a->ranger_phone) : null],
-            'method'    => $r->method === 'ranger' ? 'Ranger Nasi Darurat' : ($r->provider_name ?: 'Layanan eksternal'),
+            'method'    => $r->method === 'ranger' ? 'Ranger Nasi Darurat' : \App\Support\ServiceLabel::display($r->provider_name, 'Kurir'),
             'reason'    => $r->reason,
             'phone'     => $r->contact_phone,
             'tel'       => 'tel:' . preg_replace('/[^\d+]/', '', (string) $r->contact_phone),

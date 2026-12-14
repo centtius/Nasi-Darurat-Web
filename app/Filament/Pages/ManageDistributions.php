@@ -131,17 +131,9 @@ class ManageDistributions extends Page
         return [$sql, $b];
     }
 
-    private function listing(): array
+    private function rowsSql(string $where): string
     {
-        [$where, $b] = $this->where();
-
-        $total = (int) DB::selectOne('SELECT COUNT(*) AS c ' . self::FROM . $where, $b)->c;
-        $last = max(1, (int) ceil($total / self::PER_PAGE));
-        $page = min(max(1, $this->pageNo), $last);
-
-        // Permintaan masuk selalu paling atas, sisanya terbaru dulu.
-        $rows = DB::select(
-            'SELECT * FROM (
+        return 'SELECT * FROM (
                 SELECT r.id AS request_id, r.created_at AS requested_at,
                        d.id AS dist_id, d.status AS dist_status, d.assistance_amount, d.shipping_fee, d.transfer_fee,
                        d.operator_proof_path, d.disbursed_at, d.completed_at, d.stopped_at,
@@ -152,8 +144,50 @@ class ManageDistributions extends Page
                        r.requested_amount AS request_amount
                 " . self::FROM . $where . ') t
              ORDER BY (CASE WHEN state = \'masuk\' THEN 0 ELSE 1 END),
-                      COALESCE(stopped_at, completed_at, disbursed_at, requested_at) DESC, request_id DESC
-             LIMIT ? OFFSET ?',
+                      COALESCE(stopped_at, completed_at, disbursed_at, requested_at) DESC, request_id DESC';
+    }
+
+    /** A requested or planned amount is never a payment, even for completed requests. */
+    public static function paidAmount(object $row): ?float
+    {
+        return $row->disbursed_at === null ? null
+            : round((float) $row->assistance_amount + (float) $row->shipping_fee + (float) $row->transfer_fee, 2);
+    }
+
+    public function export()
+    {
+        [$where, $bindings] = $this->where();
+        $sql = $this->rowsSql($where);
+
+        return response()->streamDownload(function () use ($sql, $bindings) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+            $write = fn (array $cells) => fputcsv($out, array_map([\App\Support\ReportData::class, 'csvCell'], $cells), ';', '"', '');
+            $write(['ID Pengajuan', 'Tanggal pengajuan (WIB)', 'Bantuan', 'Metode', 'Status',
+                'Diminta (Rp)', 'Rencana bantuan (Rp)', 'Tanggal bayar (WIB)', 'Bantuan dibayar (Rp)',
+                'Ongkir dibayar (Rp)', 'Biaya transfer dibayar (Rp)', 'Total dibayar (Rp)']);
+            foreach (DB::cursor($sql, $bindings) as $row) {
+                $paid = self::paidAmount($row);
+                $write([$row->request_id, \App\Support\ReportData::date($row->requested_at),
+                    self::typeLabel($row->assistance_type), self::methodLabel($row->fulfillment_method), self::STATES[$row->state][0],
+                    $row->request_amount, $paid === null ? $row->assistance_amount : null,
+                    $paid === null ? null : \App\Support\ReportData::date($row->disbursed_at),
+                    $paid === null ? null : $row->assistance_amount, $paid === null ? null : $row->shipping_fee,
+                    $paid === null ? null : $row->transfer_fee, $paid]);
+            }
+            fclose($out);
+        }, 'penyaluran-'.now()->format('Ymd-His').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    private function listing(): array
+    {
+        [$where, $b] = $this->where();
+
+        $total = (int) DB::selectOne('SELECT COUNT(*) AS c ' . self::FROM . $where, $b)->c;
+        $last = max(1, (int) ceil($total / self::PER_PAGE));
+        $page = min(max(1, $this->pageNo), $last);
+
+        $rows = DB::select($this->rowsSql($where).' LIMIT ? OFFSET ?',
             [...$b, self::PER_PAGE, ($page - 1) * self::PER_PAGE]
         );
 
@@ -231,7 +265,7 @@ class ManageDistributions extends Page
     public static function methodLabel(?string $m): string
     {
         return match ($m) {
-            'external_delivery' => 'Pengiriman Eksternal (Biteship)',
+            'external_delivery' => 'Kirim lewat kurir',
             'ranger' => 'Diantar Ranger',
             'delivery' => 'Antar ke lokasi',
             'pickup' => 'Ambil di posko',

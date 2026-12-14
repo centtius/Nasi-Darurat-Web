@@ -20,13 +20,13 @@ class Biteship
     {
         $key = config('services.biteship.key');
         if (blank($key)) {
-            throw ValidationException::withMessages(['shipping' => 'Kunci Biteship belum diatur di server.']);
+            throw ValidationException::withMessages(['shipping' => 'Pengiriman belum tersedia. Hubungi pengelola.']);
         }
         try {
             $client = Http::baseUrl('https://api.biteship.com/v1')->acceptJson()->withToken($key)->withoutRedirecting()->timeout(12);
             $response = $method === 'GET' ? $client->get($path) : $client->post($path, $payload);
         } catch (ConnectionException) {
-            throw ValidationException::withMessages(['shipping' => 'Biteship belum merespons. Coba lagi menggunakan pengiriman yang sama.']);
+            throw ValidationException::withMessages(['shipping' => 'Layanan pengiriman belum merespons. Coba lagi menggunakan pengiriman yang sama.']);
         }
         $data = $response->json();
         if ($path === 'orders' && ($data['code'] ?? null) == 40002060 &&
@@ -42,24 +42,24 @@ class Biteship
                 $code = filter_var($data['code'] ?? null, FILTER_VALIDATE_INT) ?: null;
                 Log::warning('Biteship menolak cek ongkir.', ['http_status' => $status, 'code' => $code]);
                 $message = match ($code) {
-                    40001001 => 'Kode pos belum dikenali Biteship. Cocokkan kode pos asal dan tujuan dengan kelurahan masing-masing.',
+                    40001001 => 'Kode pos belum dikenali. Cocokkan kode pos asal dan tujuan dengan kelurahan masing-masing.',
                     40001002 => 'Data cek ongkir belum lengkap. Minta pengelola memeriksa data paket dan konfigurasi kurir.',
                     40001007 => 'J&T Cargo memerlukan nilai barang. Periksa nilai paket bantuan.',
                     40001010 => 'Kurir yang dipilih belum melayani rute ini. Periksa rute atau gunakan kurir lain yang aktif.',
-                    40001070 => 'Kurir belum aktif di akun Biteship. Cocokkan daftar kurir server dengan menu Integrasi Kurir di dashboard Biteship.',
-                    42200000 => 'Kuota cek ongkir bulanan habis. Periksa kuota di dashboard Biteship.',
-                    40200000 => 'Saldo Biteship tidak cukup untuk cek ongkir tambahan. Periksa kuota dan saldo akun tim.',
-                    40000001, 40101001, 40101002, 40101003, 40301001, 40301002 => 'Autentikasi Biteship gagal. Minta pengelola memeriksa kunci API di server.',
+                    40001070 => 'Kurir belum aktif. Pilih kurir lain atau hubungi pengelola.',
+                    42200000 => 'Kuota cek ongkir bulanan habis. Hubungi pengelola.',
+                    40200000 => 'Saldo tim tidak cukup untuk cek ongkir tambahan.',
+                    40000001, 40101001, 40101002, 40101003, 40301001, 40301002 => 'Akses pengiriman gagal. Hubungi pengelola.',
                     default => match ($status) {
-                        401, 403 => 'Akses cek ongkir ditolak. Minta pengelola memeriksa kunci dan izin API Biteship.',
+                        401, 403 => 'Akses cek ongkir ditolak. Hubungi pengelola.',
                         429 => 'Terlalu banyak permintaan. Tunggu sebentar sebelum cek ongkir lagi.',
                         default => 'Tarif belum berhasil diperoleh. Sampaikan kode berikut kepada pengelola.',
                     },
                 };
-                $reference = $code === null ? "HTTP $status" : "Biteship $code";
+                $reference = $code === null ? "HTTP $status" : "Kode $code";
                 throw ValidationException::withMessages(['shipping' => "$message ($reference)"]);
             }
-            throw ValidationException::withMessages(['shipping' => 'Biteship belum menyetujui permintaan. Periksa layanan, alamat, saldo, dan akses API pengiriman.']);
+            throw ValidationException::withMessages(['shipping' => 'Pengiriman belum berhasil. Periksa layanan, alamat, dan saldo tim.']);
         }
         return $data;
     }
@@ -85,7 +85,7 @@ class Biteship
         $payload['destination_postal_code'] = (int) $payload['destination_postal_code'];
         $order = $this->call('POST', 'orders', $payload);
         if (blank($order['id'] ?? null)) {
-            throw ValidationException::withMessages(['shipping' => 'Biteship belum memberikan nomor pesanan. Ulangi untuk mencocokkan referensi.']);
+            throw ValidationException::withMessages(['shipping' => 'Nomor pesanan belum tersedia. Periksa status pesanan sebelum mencoba lagi.']);
         }
         return $order;
     }
@@ -104,7 +104,7 @@ class Biteship
         if ((isset($data['id']) && $data['id'] !== $expected)
             || (isset($data['order_id']) && $data['order_id'] !== $delivery->biteship_order_id)
             || blank($data['status'] ?? null)) {
-            throw ValidationException::withMessages(['shipping' => 'Status Biteship belum dapat dicocokkan dengan pesanan.']);
+            throw ValidationException::withMessages(['shipping' => 'Status pengiriman belum dapat dicocokkan dengan pesanan.']);
         }
         $waybill = $data['waybill_id'] ?? $data['courier']['waybill_id'] ?? null;
         $trackingId = $delivery->biteship_tracking_id ?: ($data['courier']['tracking_id'] ?? null);
@@ -127,7 +127,7 @@ class Biteship
         });
         return [
             'status' => $delivery->biteship_status,
-            'courier' => $delivery->provider_name,
+            'courier' => \App\Support\ServiceLabel::display($delivery->provider_name, 'Belum tersedia'),
             'waybill' => $delivery->external_reference,
         ];
     }

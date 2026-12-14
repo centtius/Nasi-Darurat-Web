@@ -13,7 +13,7 @@ class EnsureMobileAccount
         $role = $request->user()?->staff_role;
         $operatorRoute = $request->is('api/operator/*', 'api/support-inbox', 'api/support-inbox/*',
             'api/me', 'api/auth/me', 'api/logout', 'api/auth/logout', 'api/auth/change-password', 'api/firebase/*');
-        abort_unless($role === null || ($role === 'operator' && $operatorRoute), 403, 'Akun ini tidak memiliki akses ke API tersebut.');
+        abort_unless($role === null || (in_array($role, ['operator', 'super_admin'], true) && $operatorRoute), 403, 'Akun ini tidak memiliki akses ke API tersebut.');
 
         return $next($request);
     }

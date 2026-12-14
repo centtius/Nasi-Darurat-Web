@@ -57,7 +57,7 @@ class DistributionResource extends Resource
     public static function methodLabel(?string $method): string
     {
         return match ($method) {
-            'external_delivery' => 'Pengiriman Eksternal (Biteship)', 'ranger' => 'Diantar Ranger',
+            'external_delivery' => 'Kirim lewat kurir', 'ranger' => 'Diantar Ranger',
             'transfer' => 'Transfer', default => 'Belum dipilih',
         };
     }
@@ -105,22 +105,34 @@ class DistributionResource extends Resource
                 ->schema([
                     Forms\Components\Placeholder::make('officer')->label('Petugas penyaluran')
                         ->content(fn (?Distribution $record) => $record ? (User::find($record->operator_id)?->email ?? 'Petugas tercatat') : (auth()->user()?->email ?? 'Akun yang sedang login')),
+                    Forms\Components\Placeholder::make('package_value')->label('Paket Sembako')
+                        ->visible(fn (Forms\Get $get) => $selected($get)?->assistance_type === 'staples')
+                        ->content(fn (Forms\Get $get, ?Distribution $record) => 'Rp'.number_format(
+                            $record?->assistance_amount ?? $selected($get)->staplesPackageAmount(), 0, ',', '.'
+                        )),
+                    Forms\Components\Placeholder::make('courier_fee')->label('Ongkir')
+                        ->visible(fn (Forms\Get $get) => $selected($get)?->fulfillment_method === 'external_delivery')
+                        ->content(fn (?Distribution $record) => $record && \Illuminate\Support\Facades\DB::table('deliveries')
+                            ->where('distribution_id', $record->id)->whereNotNull('biteship_order_id')->exists()
+                            ? 'Rp'.number_format($record->shipping_fee, 0, ',', '.')
+                            : 'Otomatis setelah kurir dipesan.'),
                     Forms\Components\TextInput::make('assistance_amount')->label('Nominal bantuan')->prefix('Rp')
+                        ->visible(fn (Forms\Get $get) => $get('request_id') && $selected($get)?->assistance_type !== 'staples')
                         ->numeric()->minValue(0.01)->required()
                         ->disabled(fn (Forms\Get $get, ?Distribution $record) => $record !== null || $selected($get)?->currentReview !== null)
                         ->dehydrated(fn (Forms\Get $get, ?Distribution $record) => $record === null && $selected($get)?->currentReview === null)
-                        ->helperText(fn (Forms\Get $get) => $selected($get)?->assistance_type === 'staples'
-                            ? 'Sembako maksimal Rp'.number_format(\App\Models\AssistancePolicy::STAPLES_MAX, 0, ',', '.').' per pengajuan, '.\App\Models\AssistancePolicy::STAPLES_LIMIT.' kali per bulan.'
-                            : 'Dana makan dan obat mengikuti batas bersama di Pengaturan. Alokasi yang sudah tercatat tidak dapat ditimpa.'),
+                        ->helperText('Dana makan dan obat mengikuti batas bersama di Pengaturan. Alokasi yang sudah tercatat tidak dapat ditimpa.'),
                     Forms\Components\TextInput::make('shipping_fee')->label('Biaya pengiriman')->prefix('Rp')->numeric()->minValue(0)->default(0)
-                        ->disabled(fn (Forms\Get $get, ?Distribution $record) => $selected($get)?->fulfillment_method !== 'ranger' || ($record && $record->status !== 'preparing'))
-                        ->helperText('Pengiriman eksternal: ongkir diisi otomatis setelah pemesanan Biteship.'),
+                        ->visible(fn (Forms\Get $get) => $selected($get)?->fulfillment_method === 'ranger' && $selected($get)?->assistance_type !== 'staples')
+                        ->disabled(fn (?Distribution $record) => $record && $record->status !== 'preparing'),
                     Forms\Components\TextInput::make('transfer_fee')->label('Biaya transfer')->prefix('Rp')->numeric()->minValue(0)->default(0)
-                        ->disabled(fn (Forms\Get $get, ?Distribution $record) => $selected($get)?->fulfillment_method !== 'transfer' || ($record && $record->status !== 'preparing')),
+                        ->visible(fn (Forms\Get $get) => $selected($get)?->fulfillment_method === 'transfer' && $selected($get)?->assistance_type !== 'staples')
+                        ->disabled(fn (?Distribution $record) => $record && $record->status !== 'preparing'),
                     Forms\Components\Placeholder::make('display_status')->label('Status')->content(fn (?Distribution $record) => match ($record?->status) {
                         'disbursed' => 'Sudah Disalurkan', 'completed' => 'Selesai', 'stopped' => 'Dihentikan', default => 'Disiapkan',
                     }),
                     Forms\Components\Placeholder::make('proof_help')->label('Bukti penyaluran')
+                        ->visible(fn (Forms\Get $get) => $selected($get)?->fulfillment_method === 'transfer')
                         ->content('Setelah penyaluran dibuat, gunakan tombol Salurkan Bantuan untuk mengunggah foto bukti. Foto disimpan privat.'),
                 ]),
         ]);
@@ -172,9 +184,9 @@ class DistributionResource extends Resource
                 //
             ])
             ->actions([
-                Tables\Actions\Action::make('biteship')->label('Pengiriman Biteship')->icon('heroicon-o-truck')
+                Tables\Actions\Action::make('biteship')->label('Pengiriman')->icon('heroicon-o-truck')
                     ->visible(fn (Distribution $record) => $record->request?->fulfillment_method === 'external_delivery')
-                    ->url(fn (Distribution $record) => route('admin.shipping.show', $record)),
+                    ->url(fn (Distribution $record) => \App\Filament\Pages\Shipping::getUrl(['distribution' => $record->id])),
                 Tables\Actions\EditAction::make(),
             ])
             ->bulkActions([
