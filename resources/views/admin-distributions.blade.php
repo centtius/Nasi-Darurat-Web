@@ -186,7 +186,9 @@
                                     </td>
                                     <td class="ds-meth">
                                         <b>{{ $md::methodLabel($r->fulfillment_method) }}</b>
-                                        <span>{{ $amount > 0 ? $md::rp($amount) : ($fee > 0 ? 'Biaya ' . $md::rp($fee) : '—') }}</span>
+                                        @if ($money)
+                                            <span>{{ $amount > 0 ? $md::rp($amount) : ($fee > 0 ? 'Biaya ' . $md::rp($fee) : '—') }}</span>
+                                        @endif
                                     </td>
                                     <td class="c">
                                         <span class="ds-pill ds-pill-{{ $stClass }}">{{ $stLabel }}</span>
