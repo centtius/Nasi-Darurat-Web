@@ -106,11 +106,14 @@ class ViewAssistanceRequest extends ViewRecord
 
             // ---------- Sudah ada penyaluran ----------
 
-            // 1. Lacak Permintaan
+            // 1. Lacak Permintaan (tombol biru)
             Action::make('editDistribution')
                 ->label('Lacak Permintaan')
                 ->icon('heroicon-o-map-pin')
-                ->color('gray')
+                ->color('primary')
+                ->extraAttributes([
+                    'style' => 'background-color:#00668f !important; color:#ffffff !important; border-color:#00668f !important;',
+                ])
                 ->url(fn () => DistributionResource::getUrl('edit', ['record' => $this->distribution()->id]))
                 ->visible(fn (): bool => $this->distribution() !== null),
 
@@ -132,13 +135,6 @@ class ViewAssistanceRequest extends ViewRecord
                 ->url(fn () => route('admin.distribution-proof', $this->distribution()->id))
                 ->openUrlInNewTab()
                 ->visible(fn (): bool => $this->isMoney() && $this->distribution()?->operator_proof_path !== null),
-
-            Action::make('receipt')
-                ->label('Bukti Penerimaan')
-                ->icon('heroicon-o-clipboard-document-check')
-                ->color('gray')
-                ->url(fn () => route('admin.receipts.show', $this->distribution()->id))
-                ->visible(fn (): bool => $this->distribution() !== null && ! $this->isMoney()),
 
             Action::make('kembali')
                 ->label('Kembali')
