@@ -11,6 +11,12 @@
         .shipping-card .shipping-error { color:#a42922;background:#fde9e7;padding:12px 16px;border-radius:12px; }
     </style>
     <section class="shipping-card" aria-label="Pengiriman paket bantuan">
+@if ($destination->assistance_type === 'staples')
+    <p><strong>Paket Sembako · Rp{{ number_format($distribution->assistance_amount, 0, ',', '.') }}</strong></p>
+    @if ($delivery?->biteship_order_id)
+        <p>Ongkir Rp{{ number_format($distribution->shipping_fee, 0, ',', '.') }} · Total Rp{{ number_format($distribution->assistance_amount + $distribution->shipping_fee, 0, ',', '.') }}</p>
+    @endif
+@endif
 <p>{{ $destination->recipient_name }}<br>{{ $destination->delivery_address }}</p>
 @foreach($errors->all() as $error)<p class="shipping-error" role="alert">{{ $error }}</p>@endforeach
 @if($delivery)

@@ -14,6 +14,15 @@ class AssistanceRequest extends Model
 
     protected $hidden = ['deleted_by'];
 
+    public function staplesPackageAmount(): ?float
+    {
+        if ($this->assistance_type !== 'staples') {
+            return null;
+        }
+
+        return (float) ($this->currentReview?->approved_budget ?? AssistancePolicy::STAPLES_MAX);
+    }
+
     protected function casts(): array
     {
         return [

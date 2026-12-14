@@ -68,12 +68,16 @@ class DistributionFormTest extends TestCase
         $this->assertTrue(DistributionResource::eligibleRequests()->whereKey(1)->exists());
         Livewire::test(\App\Livewire\AssistanceRequestsTable::class)
             ->assertCanSeeTableRecords([\App\Models\AssistanceRequest::findOrFail(1)]);
-        Livewire::test(CreateDistribution::class)->fillForm(['request_id' => 1, 'assistance_amount' => 25000])
-            ->call('create')->assertHasNoErrors();
+        Livewire::test(CreateDistribution::class)->fillForm(['request_id' => 1])
+            ->assertSee('Paket Sembako')->assertSee('Rp100.000')
+            ->assertFormFieldIsHidden('assistance_amount')->assertFormFieldIsHidden('shipping_fee')
+            ->assertFormFieldIsHidden('transfer_fee')
+            ->call('create')->assertHasNoErrors()
+            ->assertRedirect(\App\Filament\Pages\Shipping::getUrl(['distribution' => 1]));
         $record = Distribution::sole();
-        $this->assertSame(25000.0, (float) $record->assistance_amount);
+        $this->assertSame(100000.0, (float) $record->assistance_amount);
         $this->assertDatabaseHas('assistance_requests', ['id' => 1, 'status' => 'processing']);
-        $this->assertDatabaseHas('assistance_reviews', ['request_id' => 1, 'reviewed_by' => 2, 'approved_budget' => 25000]);
+        $this->assertDatabaseHas('assistance_reviews', ['request_id' => 1, 'reviewed_by' => 2, 'approved_budget' => 100000]);
     }
 
     public function test_pending_request_over_quota_still_requires_exception_review(): void
@@ -130,7 +134,7 @@ class DistributionFormTest extends TestCase
     public function test_form_uses_approved_request_and_creates_automatic_fields(): void
     {
         Livewire::test(CreateDistribution::class)
-            ->assertSee('Permintaan bantuan')->assertSee('Nominal bantuan')->assertDontSee('Review id')->assertDontSee('Operator id')
+            ->assertSee('Permintaan bantuan')->assertDontSee('Nominal bantuan')->assertDontSee('Review id')->assertDontSee('Operator id')
             ->fillForm(['request_id' => 1])->call('create')->assertHasNoFormErrors();
         $this->assertDatabaseHas('distributions', ['request_id' => 1, 'review_id' => 10, 'operator_id' => 2, 'assistance_amount' => 30000, 'status' => 'preparing']);
         $this->assertDatabaseHas('assistance_requests', ['id' => 1, 'status' => 'processing', 'quota_month' => now('Asia/Jakarta')->startOfMonth()->toDateString()]);
@@ -419,7 +423,8 @@ class DistributionFormTest extends TestCase
         \Illuminate\Support\Facades\Http::preventStrayRequests();
         $this->get(DistributionResource::getUrl('create', ['request_id' => 1]))
             ->assertOk()->assertSee('Penerima dan kontak')->assertSee('Tujuan bantuan')
-            ->assertSee('Metode penyaluran')->assertSee('Rincian penyaluran')->assertSee('Biaya transfer')
+            ->assertSee('Metode penyaluran')->assertSee('Rincian penyaluran')->assertDontSee('Biaya transfer')
+            ->assertDontSee('Nominal bantuan')->assertDontSee('Biaya pengiriman')->assertSee('Rp30.000')
             ->assertSee('Buat Penyaluran')->assertDontSee('Nama pengirim')->assertDontSee('Berat paket (gram)');
         Livewire::test(CreateDistribution::class)->fillForm(['request_id' => 1])->call('create')->assertHasNoFormErrors();
         $this->assertDatabaseHas('distributions', ['request_id' => 1, 'assistance_amount' => 30000, 'status' => 'preparing', 'disbursed_at' => null]);

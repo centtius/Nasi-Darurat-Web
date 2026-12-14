@@ -69,7 +69,10 @@ class CreateDistribution extends CreateRecord
     {
         $request = AssistanceRequest::with('currentReview')->find($data['request_id'] ?? null);
 
-        // Alokasi yang sudah tercatat tetap dipertahankan; alokasi baru mengikuti isian admin.
+        if ($request?->assistance_type === 'staples') {
+            return ['request_id' => $request->id];
+        }
+
         $data['assistance_amount'] = $request?->currentReview?->approved_budget
             ?? ($data['assistance_amount'] ?? $request?->requested_amount);
         $data['shipping_fee'] = $data['shipping_fee'] ?? 0;
@@ -85,6 +88,10 @@ class CreateDistribution extends CreateRecord
 
     protected function getRedirectUrl(): string
     {
+        if ($this->record->request?->assistance_type === 'staples' && $this->record->request->fulfillment_method === 'external_delivery') {
+            return \App\Filament\Pages\Shipping::getUrl(['distribution' => $this->record->id]);
+        }
+
         return DistributionResource::getUrl('edit', ['record' => $this->record]);
     }
 }

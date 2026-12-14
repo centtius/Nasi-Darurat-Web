@@ -28,6 +28,7 @@ class OperatorDistributionController extends Controller
         return ['id' => $item->id, 'recipient_name' => $item->recipient_name, 'owner_id' => $item->user_id,
             'contact_phone' => $item->contact_phone, 'need_description' => $item->need_description,
             'assistance_type' => $item->assistance_type, 'fulfillment_method' => $item->fulfillment_method,
+            'package_amount' => $item->staplesPackageAmount(),
             'delivery_address' => $item->delivery_address, 'requested_amount' => $item->requested_amount,
             'payment_provider' => $item->recipient_payment_provider, 'account_number' => $item->recipient_account_number, 'account_name' => $item->recipient_account_name,
             'status' => $item->status, 'created_at' => $item->created_at?->toIso8601String(),
@@ -41,7 +42,7 @@ class OperatorDistributionController extends Controller
         $this->guard($request);
         $request->validate(['page' => 'nullable|integer|min:1', 'q' => 'nullable|string|max:150',
             'status' => 'nullable|in:pending,preparing,disbursed,completed,cancelled,rejected,stopped', 'shipping_only' => 'nullable|boolean']);
-        $query = AssistanceRequest::active();
+        $query = AssistanceRequest::active()->with('currentReview');
         if ($request->boolean('shipping_only')) $query->where('fulfillment_method', 'external_delivery');
         if ($request->filled('q')) {
             $search = '%'.$request->string('q')->toString().'%';
@@ -65,7 +66,10 @@ class OperatorDistributionController extends Controller
     public function create(Request $request, DistributionService $service)
     {
         $this->guard($request);
-        $data = $request->validate(['request_id' => 'required|integer|min:1', 'assistance_amount' => 'required|numeric|gt:0', 'transfer_fee' => 'nullable|numeric|min:0']);
+        $data = $request->validate(['request_id' => 'required|integer|min:1', 'assistance_amount' => 'sometimes|numeric|gt:0', 'transfer_fee' => 'nullable|numeric|min:0']);
+        if (! isset($data['assistance_amount']) && AssistanceRequest::active()->findOrFail($data['request_id'])->assistance_type !== 'staples') {
+            throw \Illuminate\Validation\ValidationException::withMessages(['assistance_amount' => 'Nominal bantuan wajib diisi.']);
+        }
         $d = $service->create($request->user(), $data);
         return response()->json(['data' => $this->row($d->request)], 201);
     }

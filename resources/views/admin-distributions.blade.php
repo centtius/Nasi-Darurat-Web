@@ -194,6 +194,11 @@
                                         <b>{{ $md::methodLabel($r->fulfillment_method) }}</b>
                                         @if ($money)
                                             <span>{{ $amount !== null ? $stage.' '.$md::rp($amount) : '—' }}</span>
+                                        @elseif ($r->assistance_type === 'staples' && $r->dist_id)
+                                            <span>Paket {{ $md::rp($r->assistance_amount) }}</span>
+                                            @if ($r->courier_booked)
+                                                <span>Ongkir {{ $md::rp($r->shipping_fee) }}</span>
+                                            @endif
                                         @endif
                                     </td>
                                     <td class="c">
