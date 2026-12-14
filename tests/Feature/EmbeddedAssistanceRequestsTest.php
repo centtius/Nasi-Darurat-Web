@@ -23,6 +23,7 @@ class EmbeddedAssistanceRequestsTest extends TestCase
         foreach ([
             'CREATE TABLE users (id INTEGER PRIMARY KEY,email TEXT,password TEXT,staff_role TEXT,app_role TEXT,account_status TEXT,deleted_at TEXT,remember_token TEXT,created_at TEXT,updated_at TEXT)',
             'CREATE TABLE profiles (user_id INTEGER,full_name TEXT)',
+            'CREATE TABLE deliveries (id INTEGER PRIMARY KEY,distribution_id INTEGER,biteship_order_id TEXT)',
             'CREATE TABLE assistance_policy (id INTEGER PRIMARY KEY,monthly_request_limit INTEGER,max_request_cost REAL)',
             'CREATE TABLE assistance_requests (id INTEGER PRIMARY KEY,user_id INTEGER,recipient_name TEXT,contact_phone TEXT,assistance_type TEXT,need_description TEXT,requested_amount REAL,status TEXT,quota_month TEXT,deleted_at TEXT,cancelled_at TEXT,delivery_address TEXT,fulfillment_method TEXT,created_at TEXT,updated_at TEXT)',
             'CREATE TABLE assistance_reviews (id INTEGER PRIMARY KEY,request_id INTEGER,is_current INTEGER,decision TEXT,review_type TEXT,reviewed_at TEXT,exception_month TEXT)',
@@ -46,11 +47,13 @@ class EmbeddedAssistanceRequestsTest extends TestCase
         Filament::setCurrentPanel(Filament::getPanel('admin'));
     }
 
-    public function test_table_is_embedded_on_management_page_without_the_old_button_or_compact_list(): void
+    public function test_management_page_lists_incoming_requests_with_detail_links(): void
     {
         $response = $this->get(ManageDistributions::getUrl())->assertOk()
-            ->assertSeeLivewire(AssistanceRequestsTable::class)->assertDontSee('Permintaan Bantuan Masuk');
-        foreach (['Tanggal', 'Penerima', 'Jenis', 'Kebutuhan', 'Nominal', 'Status', 'Jatah Bulanan', 'Detail'] as $column) {
+            ->assertDontSee('Permintaan Bantuan Masuk')
+            ->assertSee('Penerima 26')->assertSee('Kebutuhan 26')
+            ->assertSee(AssistanceRequestResource::getUrl('view', ['record' => 26]), false);
+        foreach (['Tanggal', 'Penerima', 'Bantuan', 'Metode & Nominal', 'Status', 'Aksi', 'Detail'] as $column) {
             $response->assertSee($column);
         }
         $actions = (new \ReflectionMethod(ManageDistributions::class, 'getHeaderActions'))->invoke(new ManageDistributions);
@@ -60,6 +63,7 @@ class EmbeddedAssistanceRequestsTest extends TestCase
     public function test_search_filters_and_pagination_use_the_full_request_list(): void
     {
         $component = Livewire::test(AssistanceRequestsTable::class);
+        $component->assertSee('Jatah Bulanan');
         $this->assertSame(26, $component->instance()->getFilteredTableQuery()->count());
         $component->searchTable('Penerima Khusus')->assertCanSeeTableRecords([AssistanceRequest::findOrFail(1)])
             ->assertCanNotSeeTableRecords([AssistanceRequest::findOrFail(2)]);

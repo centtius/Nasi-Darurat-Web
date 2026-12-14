@@ -21,6 +21,7 @@ class QuotaReviewAlerts
         $month = OperationalAlerts::now()->startOfMonth()->toDateString();
 
         return DB::table('assistance_requests as ar')->where('ar.user_id', $user)
+            ->where('ar.assistance_type', '<>', 'staples')
             ->whereNull('ar.deleted_at')->whereNull('ar.cancelled_at')->whereNull('ar.quota_month')
             ->whereIn('ar.status', ['pending', 'approved'])
             ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('assistance_reviews as r')

@@ -42,7 +42,15 @@ Route::middleware(['auth:sanctum', 'active', 'mobile.account'])->group(function 
     });
     Route::post('firebase/session', [\App\Http\Controllers\Api\FirebaseController::class, 'session'])->middleware('throttle:30,1');
     Route::post('firebase/device', [\App\Http\Controllers\Api\FirebaseController::class, 'device'])->middleware('throttle:30,1');
-    Route::get('assistance-policy', fn () => ['data' => \App\Models\AssistancePolicy::findOrFail(1)->only(['monthly_request_limit', 'max_request_cost'])]);
+    Route::get('assistance-policy', function () {
+        $policy = \App\Models\AssistancePolicy::find(1);
+        return ['data' => [
+            'monthly_request_limit' => \App\Models\AssistancePolicy::monthlyLimitFor('money', $policy),
+            'max_request_cost' => $policy?->max_request_cost ?? 30000,
+            'staples_monthly_limit' => \App\Models\AssistancePolicy::STAPLES_LIMIT,
+            'staples_max_cost' => \App\Models\AssistancePolicy::STAPLES_MAX,
+        ]];
+    });
     Route::get('notifications', [\App\Http\Controllers\Api\SupportChatController::class, 'notifications']);
     Route::get('support-chat/{channel}', [\App\Http\Controllers\Api\SupportChatController::class, 'index']);
     Route::post('support-chat/{channel}', [\App\Http\Controllers\Api\SupportChatController::class, 'store'])->middleware('throttle:30,1');

@@ -242,7 +242,7 @@ class Dashboard extends BaseDashboard
             $items[] = [
                 'icon' => 'heroicon-o-archive-box', 'title' => 'Distribusi Mendekati Batas Kuota',
                 'tag' => 'Batas Permintaan', 'tone' => 'red',
-                'text' => "{$quota} akun mengajukan bantuan tambahan di atas batas {$limit} permintaan bulan ini.",
+                'text' => "{$quota} akun mengajukan dana makan atau obat di atas batas {$limit} permintaan bulan ini.",
                 'button' => 'Tinjau Kuota', 'url' => $this->pageUrl(ReviewQuotaLimit::class),
             ];
         }

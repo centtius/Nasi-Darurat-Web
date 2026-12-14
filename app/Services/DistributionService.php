@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\AssistancePolicy;
 use App\Models\AssistanceRequest;
 use App\Models\AssistanceReview;
 use App\Models\Distribution;
@@ -37,11 +38,14 @@ class DistributionService
             if (! $review) {
                 $quota = app(AssistanceQuota::class);
                 $policy = DB::table('assistance_policy')->where('id', 1)->first();
-                $limit = (int) ($policy?->monthly_request_limit ?: 3);
-                if ($quota->reserved((int) $request->user_id) >= $limit) {
+                $limit = AssistancePolicy::monthlyLimitFor($request->assistance_type, $policy);
+                if ($quota->reserved((int) $request->user_id, type: $request->assistance_type) >= $limit) {
+                    if ($request->assistance_type === 'staples') {
+                        throw ValidationException::withMessages(['request_id' => 'Kuota Sembako bulan ini sudah penuh.']);
+                    }
                     throw ValidationException::withMessages(['request_id' => 'Kuota bulanan habis. Buka Tinjau Batas Permintaan untuk pengajuan tambahan.']);
                 }
-                $max = (float) ($policy?->max_request_cost ?: 30000);
+                $max = AssistancePolicy::maxCostFor($request->assistance_type, $policy);
                 $values = validator($data, ['assistance_amount' => 'required|numeric|min:0.01|max:'.$max])->validate();
                 if ($request->assistance_type === 'money' && (float) $values['assistance_amount'] > (float) $request->requested_amount) {
                     throw ValidationException::withMessages(['assistance_amount' => 'Nominal penyaluran tidak boleh melebihi nominal yang diminta.']);
@@ -56,6 +60,9 @@ class DistributionService
             }
             if ((float) $review->approved_budget <= 0) {
                 throw ValidationException::withMessages(['assistance_amount' => 'Nominal penyaluran harus lebih dari nol.']);
+            }
+            if ($request->assistance_type === 'staples' && $review->approved_budget > AssistancePolicy::STAPLES_MAX) {
+                throw ValidationException::withMessages(['assistance_amount' => 'Nilai Sembako melampaui batas per pengajuan.']);
             }
             $this->startProcessing($request, $review);
             $fees = $this->fees($request, $data);
@@ -74,13 +81,18 @@ class DistributionService
         $quota = app(AssistanceQuota::class);
         $month = $quota->currentMonth();
         if (! $request->quota_month) {
-            $limit = (int) (DB::table('assistance_policy')->where('id', 1)->value('monthly_request_limit') ?: 3);
-            $ownSlot = $review->review_type === 'normal' && $review->reviewed_at->gte($month) ? 1 : 0;
+            $limit = AssistancePolicy::monthlyLimitFor($request->assistance_type, AssistancePolicy::find(1));
+            $ownSlot = $request->status === 'approved' && $review->review_type === 'normal'
+                && $review->reviewed_at->gte($month) && $review->reviewed_at->lt($month->copy()->addMonth()) ? 1 : 0;
+            $otherSlots = $quota->reserved((int) $request->user_id, $month, $request->assistance_type) - $ownSlot;
+            if ($request->assistance_type === 'staples' && $otherSlots >= $limit) {
+                throw ValidationException::withMessages(['request_id' => 'Kuota Sembako bulan ini sudah penuh.']);
+            }
             if ($review->review_type === 'quota_exception') {
                 if (! $review->exception_month || ! $review->exception_month->isSameMonth($month)) {
                     throw ValidationException::withMessages(['request_id' => 'Pengecualian kuota harus disetujui untuk bulan berjalan.']);
                 }
-            } elseif ($quota->reserved((int) $request->user_id, $month) - $ownSlot >= $limit) {
+            } elseif ($otherSlots >= $limit) {
                 throw ValidationException::withMessages(['request_id' => 'Kuota bulanan habis. Tinjau pengecualian kuota terlebih dahulu.']);
             }
         }

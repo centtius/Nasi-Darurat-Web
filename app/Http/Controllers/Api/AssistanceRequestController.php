@@ -3,12 +3,15 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\AssistancePolicy;
 use App\Models\AssistanceRequest;
+use App\Services\AssistanceQuota;
 use App\Support\QuotaReviewAlerts;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class AssistanceRequestController extends Controller
 {
@@ -35,10 +38,13 @@ class AssistanceRequestController extends Controller
         $this->assertRecipient($request);
 
         $isMoney = $request->input('assistance_type') === 'money';
+        $max = $isMoney ? AssistancePolicy::maxCostFor('money', AssistancePolicy::find(1)) : 0;
 
         $data = $request->validate([
             'assistance_type' => ['required', Rule::in(['money', 'food', 'staples'])],
-            'aid_category' => ['nullable', Rule::in(['food_funds', 'staples', 'medicine'])],
+            'aid_category' => ['nullable', Rule::in(match ($request->input('assistance_type')) {
+                'staples' => ['staples'], 'money' => ['food_funds', 'medicine'], default => ['food_funds'],
+            })],
             'need_description' => ['required', 'string', 'max:2000'],
             'reason' => ['required', 'string', 'max:2000'],
             'recipient_name' => ['required', 'string', 'max:150'],
@@ -47,7 +53,7 @@ class AssistanceRequestController extends Controller
             'requested_provider' => ['nullable', 'string', 'max:100', 'required_if:fulfillment_method,external_delivery'],
 
             // uang
-            'requested_amount' => [Rule::requiredIf($isMoney), 'nullable', 'numeric', 'gt:0', 'max:999999999999.99', 'prohibited_unless:assistance_type,money'],
+            'requested_amount' => [Rule::requiredIf($isMoney), 'nullable', 'numeric', 'gt:0', 'max:'.$max, 'prohibited_unless:assistance_type,money'],
             'recipient_payment_channel' => [Rule::requiredIf($isMoney), 'nullable', Rule::in(['bank_transfer', 'e_wallet'])],
             'recipient_payment_provider' => [Rule::requiredIf($isMoney), 'nullable', 'string', 'max:100'],
             'recipient_account_number' => [Rule::requiredIf($isMoney), 'nullable', 'string', 'max:100'],
@@ -62,11 +68,18 @@ class AssistanceRequestController extends Controller
                 ? 'Bantuan uang hanya dapat dikirim lewat transfer.'
                 : 'Bantuan makanan/sembako hanya dapat lewat ranger atau pengiriman eksternal.',
             'requested_amount.prohibited_unless' => 'Nominal hanya untuk bantuan uang.',
+            'requested_amount.max' => 'Dana makan atau obat maksimal Rp'.number_format($max, 0, ',', '.').' per pengajuan.',
             'requested_provider.required_if' => 'Penyedia pengiriman wajib diisi untuk pengiriman eksternal.',
         ]);
 
         $assistance = DB::transaction(function () use ($request, $data, $isMoney) {
             DB::table('users')->where('id', $request->user()->id)->lockForUpdate()->firstOrFail();
+            if ($data['assistance_type'] === 'staples'
+                && app(AssistanceQuota::class)->staplesInUse((int) $request->user()->id) >= AssistancePolicy::STAPLES_LIMIT) {
+                throw ValidationException::withMessages([
+                    'assistance_type' => 'Kuota Sembako bulan ini sudah penuh (maksimal '.AssistancePolicy::STAPLES_LIMIT.' kali). Cek riwayat pengajuanmu.',
+                ]);
+            }
             $assistance = AssistanceRequest::forceCreate([
                 'user_id' => $request->user()->id,
                 'assistance_type' => $data['assistance_type'],

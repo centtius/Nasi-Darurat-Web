@@ -157,7 +157,7 @@
                     <div class="nds-head">
                         <div class="nds-title">
                             <span class="nds-title-icon yellow"><x-filament::icon icon="heroicon-o-adjustments-horizontal" /></span>
-                            <div><h2 id="assistance-policy-title">Aturan Kuota Bantuan</h2><p class="nds-sub">Permintaan reguler langsung dapat dikelola. Pengajuan di atas kuota memerlukan tinjauan khusus.</p></div>
+                            <div><h2 id="assistance-policy-title">Aturan Kuota Bantuan</h2><p class="nds-sub">Pengaturan ini berlaku untuk kuota bersama dana makan dan obat. Sembako memiliki kuota terpisah, maksimal {{ \App\Models\AssistancePolicy::STAPLES_LIMIT }} kali per bulan dan Rp{{ number_format(\App\Models\AssistancePolicy::STAPLES_MAX, 0, ',', '.') }} per pengajuan.</p></div>
                         </div>
                     </div>
                     <form wire:submit="saveAssistancePolicy">

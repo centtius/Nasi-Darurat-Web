@@ -74,11 +74,11 @@ class OperationalAlerts
                  SELECT user_id, COUNT(*) AS used
                  FROM (
                      SELECT user_id, id FROM assistance_requests
-                     WHERE deleted_at IS NULL AND quota_month = ?
+                     WHERE deleted_at IS NULL AND quota_month = ? AND assistance_type <> 'staples'
                      UNION ALL
                      SELECT ar.user_id, ar.id
                      FROM assistance_requests ar
-                     WHERE ar.deleted_at IS NULL AND ar.quota_month IS NULL AND ar.status = 'approved'
+                     WHERE ar.deleted_at IS NULL AND ar.quota_month IS NULL AND ar.status = 'approved' AND ar.assistance_type <> 'staples'
                        AND EXISTS (
                            SELECT 1 FROM assistance_reviews r
                            WHERE r.request_id = ar.id AND r.is_current
@@ -92,7 +92,7 @@ class OperationalAlerts
              WHERE EXISTS (
                  SELECT 1 FROM assistance_requests w
                  WHERE w.user_id = u.user_id AND w.deleted_at IS NULL AND w.cancelled_at IS NULL
-                   AND w.status IN ('pending', 'approved') AND w.quota_month IS NULL
+                   AND w.status IN ('pending', 'approved') AND w.quota_month IS NULL AND w.assistance_type <> 'staples'
                    AND NOT EXISTS (
                        SELECT 1 FROM assistance_reviews r
                        WHERE r.request_id = w.id AND r.is_current

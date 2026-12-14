@@ -12,12 +12,13 @@ class AssistanceQuota
         return Carbon::now('Asia/Jakarta')->startOfMonth();
     }
 
-    public function used(int $userId, ?Carbon $month = null): int
+    public function used(int $userId, ?Carbon $month = null, string $type = 'money'): int
     {
         $month ??= $this->currentMonth();
 
         return DB::table('assistance_requests')
             ->where('user_id', $userId)
+            ->where('assistance_type', $type === 'staples' ? '=' : '<>', 'staples')
             ->whereNull('deleted_at')
             ->where('quota_month', $month->toDateString())
             ->count();
@@ -27,13 +28,14 @@ class AssistanceQuota
      * Count processed requests plus normal approvals that have reserved a
      * monthly slot but have not started processing yet.
      */
-    public function reserved(int $userId, ?Carbon $month = null): int
+    public function reserved(int $userId, ?Carbon $month = null, string $type = 'money'): int
     {
         $month ??= $this->currentMonth();
         $monthStart = $month->copy()->startOfMonth();
 
         $approved = DB::table('assistance_requests as ar')
             ->where('ar.user_id', $userId)
+            ->where('ar.assistance_type', $type === 'staples' ? '=' : '<>', 'staples')
             ->whereNull('ar.deleted_at')
             ->whereNull('ar.quota_month')
             ->where('ar.status', 'approved')
@@ -49,6 +51,20 @@ class AssistanceQuota
             })
             ->count();
 
-        return $this->used($userId, $month) + $approved;
+        return $this->used($userId, $month, $type) + $approved;
+    }
+
+    // Hold open applications until review. A rejection or cancellation releases the slot.
+    public function staplesInUse(int $userId): int
+    {
+        $month = $this->currentMonth();
+        $pending = DB::table('assistance_requests')
+            ->where('user_id', $userId)->where('assistance_type', 'staples')
+            ->whereNull('deleted_at')->whereNull('cancelled_at')->whereNull('quota_month')
+            ->where('status', 'pending')
+            ->where('created_at', '>=', DB::getDriverName() === 'pgsql'
+                ? $month->toIso8601String() : $month->copy()->utc()->toDateTimeString())
+            ->count();
+        return $pending + $this->reserved($userId, $month, 'staples');
     }
 }

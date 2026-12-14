@@ -16,6 +16,7 @@ class ExampleTest extends TestCase
             ->assertDontSee('Menunggu kiriman?')
             ->assertSee('Tautan unduhan belum tersedia')->assertDontSee('qrcode.min.js')
             ->assertSee('Unduh aplikasi')->assertDontSee('Lihat cara kerja')
+            ->assertSeeInOrder(['Dana makan dan obat', '3 kali', 'Rp30.000', 'Sembako', '2 kali', 'Rp100.000'])
             ->assertSee('disabled', false);
         foreach (['01-welcome', '04-beranda', '05-bantuan', '08-donatur', '13-lacak', '15-donasi'] as $screen) {
             $response->assertSee("images/apk/$screen.png");
@@ -39,6 +40,6 @@ class ExampleTest extends TestCase
             $table->integer('max_request_cost');
         });
         \App\Models\AssistancePolicy::query()->insert(['id' => 1, 'monthly_request_limit' => 4, 'max_request_cost' => 45000]);
-        $this->get('/')->assertOk()->assertSee('4 kali')->assertSee('Rp45.000');
+        $this->get('/')->assertOk()->assertSeeInOrder(['4 kali', 'Rp45.000', 'Sembako', '2 kali', 'Rp100.000']);
     }
 }

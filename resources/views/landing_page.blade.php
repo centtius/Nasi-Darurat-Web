@@ -141,11 +141,18 @@ h1 span{color:var(--b)}
 .section-tag::before{content:"";width:22px;height:4px;background:var(--y);border-radius:2px}
 .quota h2 span{color:var(--b)}
 .quota p{color:var(--t);margin-top:1rem;max-width:42ch}
-.limits{display:flex;gap:clamp(1rem,3vw,3rem);margin:1.6rem 0 1rem}
-.limits div+div{padding-left:clamp(1rem,3vw,3rem);border-left:1px solid #ddd6c3}
-.limits dt{display:flex;align-items:center;gap:.45rem;color:var(--t);font-size:.9rem;font-weight:500}
-.limits .ic{width:19px;height:19px;color:var(--b)}
-.limits dd{font-size:clamp(1.6rem,3vw,2.25rem);font-weight:700;letter-spacing:-.04em;color:var(--b)}
+.quota{min-width:0}
+.quota h2{font-size:clamp(1.7rem,3.2vw,2.25rem)}
+.limits{margin:1rem 0;display:grid;gap:.75rem}
+.limit{background:#e1f6ff;color:#073852;border-radius:20px;padding:1rem 1.25rem}
+.limit:last-child{background:#fff2b7}
+.limit h3{display:flex;align-items:center;gap:.5rem;font-size:1.05rem}
+.limit .ic{width:21px;height:21px;color:var(--b)}
+.limit dl{display:grid;grid-template-columns:1fr 1.3fr;margin-top:.75rem}
+.limit dl div+div{padding-left:1.25rem;border-left:1px solid #07385229}
+.limit dt{color:#405860;font-size:.82rem;font-weight:500}
+.limit dd{font-size:clamp(1.25rem,2.2vw,1.65rem);font-weight:750;letter-spacing:-.04em;line-height:1.35;color:var(--b)}
+.limit p{margin:.4rem 0 0;font-size:.86rem}
 .quota small{display:block;color:var(--t);line-height:1.5}
 .dl{isolation:isolate;overflow:hidden;position:relative;background:radial-gradient(ellipse at 95% 100%,#009ac8,transparent 59%),linear-gradient(120deg,#004565,#0078a4)}
 .dl::before{content:"";position:absolute;inset:0;z-index:-1;background:repeating-radial-gradient(circle at 80% 80%,transparent 0 59px,#ffffff20 60px 61px);mask-image:linear-gradient(90deg,transparent 15%,black)}
@@ -224,7 +231,9 @@ h1 span{color:var(--b)}
   .spark{width:22px;height:22px}
   .dl-art img,.photo img{border-width:4px}
   .dl .section-tag{font-size:.64rem}
-  .limits dt{font-size:.8rem}
+  .limit{padding:1rem}
+  .limit dt{font-size:.75rem}
+  .limit dl div+div{padding-left:.7rem}
   .dl h2{font-size:clamp(1.45rem,6.6vw,2rem)}
   .cards{margin-inline:.75rem}
 }
@@ -363,18 +372,20 @@ h1 span{color:var(--b)}
       <div class="quota">
         <span class="section-tag">Kuota bantuan</span>
         <h2>Kuota yang adil, <br>lebih banyak <span>terbantu.</span></h2>
-        @if ($policy)
-          <p>Setiap penerima punya kuota reguler agar bantuan bisa menjangkau lebih banyak orang.</p>
-          <dl class="limits">
-            <div><dt><svg class="ic" aria-hidden="true"><use href="#calendar"/></svg>Per bulan</dt>
-              <dd>{{ $policy->monthly_request_limit }} kali</dd></div>
-            <div><dt><svg class="ic" aria-hidden="true"><use href="#wallet"/></svg>Per pengajuan</dt>
-              <dd>Rp{{ number_format($policy->max_request_cost, 0, ',', '.') }}</dd></div>
-          </dl>
-          <small>Batas per pengajuan sudah termasuk ongkir atau biaya transfer.</small>
-        @else
-          <p>Buka menu <strong>Ajukan bantuan</strong> untuk melihat batas nominal dan jumlah pengajuan per bulan sebelum mengisi formulir.</p>
-        @endif
+        <div class="limits">
+          @foreach (['money' => 'Dana makan dan obat', 'staples' => 'Sembako'] as $type => $label)
+            <article class="limit">
+              <h3><svg class="ic" aria-hidden="true"><use href="#{{ $type === 'money' ? 'wallet' : 'box' }}"/></svg>{{ $label }}</h3>
+              <dl>
+                <div><dt>Per bulan</dt>
+                  <dd>{{ \App\Models\AssistancePolicy::monthlyLimitFor($type, $policy) }} kali</dd></div>
+                <div><dt>Maks. per pengajuan</dt>
+                  <dd>Rp{{ number_format(\App\Models\AssistancePolicy::maxCostFor($type, $policy), 0, ',', '.') }}</dd></div>
+              </dl>
+            </article>
+          @endforeach
+        </div>
+        <small>Dana makan dan obat berbagi satu kuota per penerima. Pengajuan Sembako memakai kuota terpisah.</small>
       </div>
     </div>
   </section>

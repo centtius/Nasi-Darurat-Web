@@ -76,6 +76,42 @@ class QuotaNotificationTest extends TestCase
         $this->assertDatabaseCount('assistance_reviews', 0);
     }
 
+    public function test_staples_have_two_separate_slots_and_do_not_trigger_cash_exceptions(): void
+    {
+        DB::table('assistance_requests')->where('id', 4)->delete();
+        Sanctum::actingAs(User::findOrFail(1));
+        $this->getJson('/api/assistance-policy')->assertOk()->assertJsonPath('data.staples_monthly_limit', 2)
+            ->assertJsonPath('data.staples_max_cost', 100000)->assertJsonPath('data.monthly_request_limit', 3);
+        $payload = ['assistance_type' => 'staples', 'aid_category' => 'staples', 'need_description' => 'Beras',
+            'reason' => 'Makan', 'recipient_name' => 'Penerima Uji', 'contact_phone' => '0800000000',
+            'fulfillment_method' => 'ranger', 'delivery_address' => 'Alamat uji'];
+        $id = $this->postJson('/api/assistance-requests', $payload)->assertCreated()->json('id');
+        $this->postJson('/api/assistance-requests', $payload)->assertCreated();
+        $this->postJson('/api/assistance-requests', $payload)->assertUnprocessable()->assertJsonValidationErrors('assistance_type');
+        $this->assertDatabaseCount('notifications', 0);
+        $this->assertEmpty(\App\Support\OperationalAlerts::quotaUsers());
+        DB::table('assistance_requests')->where('id', $id)->update(['status' => 'cancelled', 'cancelled_at' => now()]);
+        $this->postJson('/api/assistance-requests', $payload)->assertCreated();
+    }
+
+    public function test_staples_cannot_consume_the_shared_medicine_and_meal_limit(): void
+    {
+        DB::table('assistance_requests')->whereIn('id', [1, 2])->update(['assistance_type' => 'staples']);
+        $this->assertSame(1, app(AssistanceQuota::class)->reserved(1));
+        $this->assertSame(2, app(AssistanceQuota::class)->reserved(1, type: 'staples'));
+        $this->assertEmpty(\App\Support\OperationalAlerts::quotaUsers());
+        Sanctum::actingAs(User::findOrFail(1));
+        $payload = ['assistance_type' => 'money', 'aid_category' => 'medicine', 'need_description' => 'Obat',
+            'reason' => 'Uji batas', 'recipient_name' => 'Penerima Uji', 'contact_phone' => '0800000000',
+            'fulfillment_method' => 'transfer', 'recipient_payment_channel' => 'bank_transfer',
+            'recipient_payment_provider' => 'BNI', 'recipient_account_number' => '1234567890',
+            'recipient_account_name' => 'Penerima Uji'];
+        $this->postJson('/api/assistance-requests', $payload + ['requested_amount' => 30001])
+            ->assertUnprocessable()->assertJsonValidationErrors('requested_amount');
+        $this->postJson('/api/assistance-requests', $payload + ['requested_amount' => 30000])->assertCreated();
+        $this->assertDatabaseCount('notifications', 0);
+    }
+
     public function test_actual_api_submission_after_three_used_slots_creates_admin_alert(): void
     {
         DB::table('assistance_requests')->where('id', 4)->delete();

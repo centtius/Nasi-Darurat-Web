@@ -149,6 +149,7 @@ class AssistanceRequestResource extends Resource
                     ->label('Melebihi batas bulan ini (menunggu admin)')
                     ->query(fn (Builder $q) => $q
                         ->whereIn('user_id', array_map(fn ($r) => (int) $r->user_id, OA::quotaUsers()))
+                        ->where('assistance_type', '<>', 'staples')
                         ->whereIn('status', ['pending', 'approved'])
                         ->whereNull('quota_month')
                         ->whereNull('cancelled_at')

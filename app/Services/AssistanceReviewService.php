@@ -42,14 +42,17 @@ class AssistanceReviewService
 
             $month = $this->quota->currentMonth();
             $policy = AssistancePolicy::query()->whereKey(1)->lockForUpdate()->first();
-            $limit = (int) ($policy?->monthly_request_limit ?: 3);
-            $maxCost = (float) ($policy?->max_request_cost ?: 30000);
-            $reserved = $this->quota->reserved((int) $request->user_id, $month);
+            $type = $request->assistance_type;
+            $limit = AssistancePolicy::monthlyLimitFor($type, $policy);
+            $maxCost = AssistancePolicy::maxCostFor($type, $policy);
+            $reserved = $this->quota->reserved((int) $request->user_id, $month, $type);
+            abort_if($type === 'staples' && ($reviewType === 'quota_exception' ||
+                ($decision === 'approved' && $reserved >= $limit)), 409, 'Sembako maksimal '.$limit.' kali per bulan.');
 
             if ($reviewType === 'normal') {
                 abort_unless($request->status === 'pending', 409, 'Pengajuan sudah diperiksa.');
                 abort_if(
-                    $reserved >= $limit,
+                    $reserved >= $limit && ($type !== 'staples' || $decision === 'approved'),
                     409,
                     'Kuota bulanan sudah habis. Pengajuan tambahan harus ditinjau Super Admin melalui web.'
                 );

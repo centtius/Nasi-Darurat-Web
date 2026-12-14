@@ -109,7 +109,9 @@ class DistributionResource extends Resource
                         ->numeric()->minValue(0.01)->required()
                         ->disabled(fn (Forms\Get $get, ?Distribution $record) => $record !== null || $selected($get)?->currentReview !== null)
                         ->dehydrated(fn (Forms\Get $get, ?Distribution $record) => $record === null && $selected($get)?->currentReview === null)
-                        ->helperText('Isi alokasi bantuan sesuai kebutuhan dan batas biaya pada Pengaturan. Alokasi yang sudah tercatat tidak dapat ditimpa.'),
+                        ->helperText(fn (Forms\Get $get) => $selected($get)?->assistance_type === 'staples'
+                            ? 'Sembako maksimal Rp'.number_format(\App\Models\AssistancePolicy::STAPLES_MAX, 0, ',', '.').' per pengajuan, '.\App\Models\AssistancePolicy::STAPLES_LIMIT.' kali per bulan.'
+                            : 'Dana makan dan obat mengikuti batas bersama di Pengaturan. Alokasi yang sudah tercatat tidak dapat ditimpa.'),
                     Forms\Components\TextInput::make('shipping_fee')->label('Biaya pengiriman')->prefix('Rp')->numeric()->minValue(0)->default(0)
                         ->disabled(fn (Forms\Get $get, ?Distribution $record) => $selected($get)?->fulfillment_method !== 'ranger' || ($record && $record->status !== 'preparing'))
                         ->helperText('Pengiriman eksternal: ongkir diisi otomatis setelah pemesanan Biteship.'),

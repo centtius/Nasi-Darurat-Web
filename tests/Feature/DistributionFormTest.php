@@ -209,13 +209,42 @@ class DistributionFormTest extends TestCase
 
     private function exhaustQuota(): void
     {
+        DB::table('assistance_requests')->where('id', 1)->update(['assistance_type' => 'food']);
         for ($id = 2; $id <= 4; $id++) {
             DB::table('assistance_requests')->insert([
-                'id' => $id, 'user_id' => 1, 'status' => 'completed',
+                'id' => $id, 'user_id' => 1, 'status' => 'completed', 'assistance_type' => 'money',
                 'quota_month' => now('Asia/Jakarta')->startOfMonth()->toDateString(),
                 'processing_started_at' => now(),
             ]);
         }
+    }
+
+    public function test_staples_allow_one_hundred_thousand_despite_full_meal_quota(): void
+    {
+        $this->regularRequest();
+        $this->exhaustQuota();
+        DB::table('assistance_requests')->where('id', 1)->update(['assistance_type' => 'staples']);
+        $this->assertEquals(100000, $this->create(['assistance_amount' => 100000])->assistance_amount);
+        $quota = app(\App\Services\AssistanceQuota::class);
+        $this->assertSame(3, $quota->reserved(1));
+        $this->assertSame(1, $quota->reserved(1, type: 'staples'));
+    }
+
+    public function test_staples_cannot_exceed_one_hundred_thousand(): void
+    {
+        $this->regularRequest();
+        $this->expectException(ValidationException::class);
+        $this->create(['assistance_amount' => 100001]);
+    }
+
+    public function test_staples_cannot_take_a_third_slot_during_distribution(): void
+    {
+        foreach ([2, 3] as $id) {
+            DB::table('assistance_requests')->insert(['id' => $id, 'user_id' => 1, 'assistance_type' => 'staples',
+                'status' => 'completed', 'quota_month' => now('Asia/Jakarta')->startOfMonth()->toDateString()]);
+        }
+        $this->expectException(ValidationException::class);
+        $this->create();
     }
 
     public function test_regular_request_cannot_bypass_monthly_quota(): void
