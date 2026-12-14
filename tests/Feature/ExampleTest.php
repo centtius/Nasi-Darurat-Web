@@ -33,6 +33,9 @@ class ExampleTest extends TestCase
 
     public function test_landing_reads_current_quota_without_showing_account_data(): void
     {
+        config(['database.default' => 'quota_test', 'database.connections.quota_test' => [
+            'driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '',
+        ]]);
         $this->assertSame(':memory:', \Illuminate\Support\Facades\DB::connection()->getDatabaseName());
         \Illuminate\Support\Facades\Schema::create('assistance_policy', function ($table) {
             $table->id();

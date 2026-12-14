@@ -123,14 +123,23 @@ class AccountSecurityTest extends TestCase
         $this->assertSame(0, User::count());
     }
 
-    public function test_existing_google_email_uses_same_account_and_cannot_login_as_staff_or_disabled_user(): void
+    public function test_google_login_preserves_account_and_role_and_rejects_disabled_users(): void
     {
         $user = $this->user();
         $this->mock(GoogleIdentity::class)->shouldReceive('verify')->andReturn(['email' => $user->email, 'name' => 'Uji']);
         $this->postJson('/api/auth/google', ['google_id_token' => 'synthetic', 'app_role' => 'donor'])
             ->assertOk()->assertJsonPath('user.id', $user->id)->assertJsonPath('user.app_role', 'recipient')->assertJsonStructure(['token']);
         $this->assertSame(1, User::count());
-        foreach ([['staff_role' => 'super_admin'], ['staff_role' => null, 'account_status' => 'suspended'],
+        foreach (['operator', 'super_admin'] as $role) {
+            $user->forceFill(['staff_role' => $role])->save();
+            $this->postJson('/api/auth/google', ['google_id_token' => 'synthetic', 'app_role' => 'donor'])
+                ->assertOk()->assertJsonPath('user.id', $user->id)
+                ->assertJsonPath('user.staff_role', $role)->assertJsonPath('user.donor_enabled', false)
+                ->assertJsonStructure(['token']);
+        }
+        foreach ([['staff_role' => 'super_admin', 'account_status' => 'blocked'],
+            ['staff_role' => 'unsupported', 'account_status' => 'active'],
+            ['staff_role' => null, 'account_status' => 'suspended'],
             ['account_status' => 'active', 'deleted_at' => now()]] as $changes) {
             $user->forceFill($changes)->save();
             $this->postJson('/api/auth/google', ['google_id_token' => 'synthetic'])->assertForbidden();
