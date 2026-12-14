@@ -546,8 +546,8 @@ class ReportsTest extends TestCase
         $this->assertSame(590002.0, $s['available_for_assistance']);
         $this->assertSame(51000.0, $s['total_expense']);
         Livewire::test(Reports::class, ['from' => '2026-10-01', 'until' => '2026-10-31'])
-            ->assertSee('Total Pengeluaran')->assertSee('Rp 51.000,00')->assertSee('Rp 23.998,00')
-            ->assertSee('disisihkan untuk 1 pengajuan Sembako')->assertDontSee('Rp 74.998,00')
+            ->assertSee('Total Pengeluaran')->assertSee('Rp 51.000,00')->assertSee('Rp 590.002,00')
+            ->assertDontSee('disisihkan untuk')->assertDontSee('Lihat pengajuan')->assertDontSee('Rp 74.998,00')
             ->call('publishToDonors')->assertHasNoErrors();
         $published = json_decode(DB::table('published_reports')->value('payload'), true);
         $this->assertSame(23998, $published['summary']['staples_reserved']);

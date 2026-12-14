@@ -149,8 +149,7 @@
         .rp summary { cursor: pointer; font-size: .85rem; color: #00668f; font-weight: 700; }
         .rp .rp-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem 1.25rem; }
         .rp .rp-line > span { display: inline-flex; gap: .45rem; flex-wrap: wrap; }
-        .rp .rp-reserve { display:flex; flex-wrap:wrap; align-items:baseline; gap:.5rem 1rem; margin:0 0 1.25rem; padding:.85rem 1rem; background:#fff6d0; border-radius:12px; color:#614700; font-size:.9rem; }
-        .rp .rp-reserve a, .rp .rp-cost a { color:#00506f; font-weight:700; text-decoration:underline; }
+        .rp .rp-cost a { color:#00506f; font-weight:700; text-decoration:underline; }
         .rp .rp-cost { margin-top:.35rem; font-size:.83rem; }
         .rp .rp-cost li { border-top:1px solid #e7e3d9; padding:.5rem 0; }
         .rp .rp-cost li:first-child { margin-top:.5rem; }
@@ -210,12 +209,6 @@
             @endforeach
         </div>
 
-        @if ($summary['staples_count'])
-            <aside class="rp-reserve">
-                <span><strong>{{ $money($summary['staples_reserved']) }}</strong> disisihkan untuk {{ $number($summary['staples_count']) }} pengajuan Sembako yang sudah disetujui dan belum dibayar.</span>
-                <a href="{{ \App\Filament\Pages\ManageDistributions::getUrl(['status' => 'proses']) }}">Lihat pengajuan →</a>
-            </aside>
-        @endif
         @if ($summary['operational_overrun'] > 0)
             <p class="rp-error">Belanja Jumat Berkah melebihi alokasi sebesar {{ $money($summary['operational_overrun']) }}. Selisihnya diambil dari dana bantuan.</p>
         @endif
