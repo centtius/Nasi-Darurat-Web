@@ -11,7 +11,7 @@ class DonorApplicationReviewService
 {
     public function review(DonorApplication $application, User $reviewer, string $decision, ?string $reviewNote): DonorApplication
     {
-        abort_unless($reviewer->staff_role === 'super_admin' && $reviewer->account_status === 'active', 403);
+        abort_unless(in_array($reviewer->staff_role, ['super_admin', 'operator'], true) && $reviewer->account_status === 'active', 403);
         abort_unless(in_array($decision, ['approved', 'rejected'], true), 422, 'Keputusan tidak valid.');
 
         if ($decision === 'rejected' && trim((string) $reviewNote) === '') {

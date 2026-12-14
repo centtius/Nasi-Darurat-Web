@@ -31,6 +31,12 @@ Route::post('webhook/xendit', [XenditWebhookController::class, 'handle']);
 Route::post('webhooks/xendit', [XenditWebhookController::class, 'handle']);
 
 Route::middleware(['auth:sanctum', 'active', 'mobile.account'])->group(function () {
+    Route::prefix('operator/donor-applications')->controller(\App\Http\Controllers\Api\OperatorDonorController::class)->group(function () {
+        Route::get('', 'index');
+        Route::get('{application}', 'show')->whereNumber('application');
+        Route::get('{application}/identity', 'identity')->whereNumber('application')->middleware('throttle:20,1');
+        Route::post('{application}/review', 'review')->whereNumber('application')->middleware('throttle:10,1');
+    });
     Route::prefix('operator')->controller(\App\Http\Controllers\Api\OperatorDistributionController::class)->group(function () {
         Route::get('distributions', 'index');
         Route::post('distributions', 'create')->middleware('throttle:10,1');
