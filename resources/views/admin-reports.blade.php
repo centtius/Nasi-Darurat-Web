@@ -182,22 +182,6 @@
             </div>
         </section>
 
-        <p class="rp-muted">Periode laporan <strong>{{ $period }}</strong></p>
-        <p class="rp-muted">
-            @if ($published)
-                Di aplikasi donatur · {{ $published['period']['from'] }} – {{ $published['period']['until'] }} · Masuk {{ $money($published['income']) }} · Pengeluaran {{ $money($published['paid']) }}
-                @if ($published['period']['from'] !== $this->from || $published['period']['until'] !== $this->until
-                    || $published['paid'] != $summary['total_expense'] || $published['income'] != $summary['income']
-                    || $published['available'] != $summary['available_for_assistance'])
-                    <strong>· Berbeda dari laporan ini</strong>
-                @endif
-            @else
-                Belum ada laporan yang dikirim ke aplikasi donatur.
-            @endif
-        </p>
-        @if (str_contains(strtolower((string) config('services.xendit.secret_key')), 'development'))
-            <p class="rp-muted"><strong>Mode uji</strong> · Donasi dapat mencakup pembayaran simulasi.</p>
-        @endif
         {{-- Baris atas: kartu ringkasan --}}
         <div class="dn-cards">
             @foreach ($cards as [$title, $value, $hint, $icon, $tone])
@@ -361,7 +345,6 @@
                     {{ $this->form }}
                 </details>
             @else
-                <p class="rp-error">Jalankan migrasi rincian biaya pada server untuk mengaktifkan pencatatan.</p>
             @endif
         </section>
     </div>

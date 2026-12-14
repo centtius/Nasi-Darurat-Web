@@ -209,7 +209,7 @@
                 <div class="ndd-avg"><span>{{ $t['avg_label'] }}</span> <strong>{{ $this->rpFull($t['avg']) }}</strong></div>
             </div>
 
-            {{-- Distribusi bentuk bantuan: paket makanan vs uang --}}
+            {{-- Distribusi bentuk bantuan: paket sembako vs uang --}}
             <div class="ndd-panel">
                 <h3>Distribusi Bentuk Donasi</h3>
                 <p class="sub">Proporsi alokasi bantuan darurat</p>

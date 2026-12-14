@@ -48,7 +48,7 @@
 
         .nds-fields { display:grid; gap:16px; }
         .nds-fields.two { grid-template-columns:1fr 1fr; }
-        .nds-field { display:grid; gap:7px; min-width:0; }
+        .nds-field { display:grid; gap:7px; min-width:0; align-content:end; }
         .nds-field.full { grid-column:1 / -1; }
         .nds-field label { font-size:12px; font-weight:700; color:#3f514b; }
         .nds-field input { width:100%; min-height:44px; padding:10px 12px; border:1px solid #d9dfda; border-radius:11px; background:#fdfdf9; color:var(--ink); font-size:13px; }
@@ -83,7 +83,7 @@
     <div class="nds">
         <div class="nds-grid">
 
-            {{-- Kolom kiri: Profil + Notifikasi --}}
+            {{-- Kolom kiri: Profil + Kuota Bantuan --}}
             <div class="nds-col">
                 <section class="nds-card" aria-labelledby="profile-title">
                     <div class="nds-head">
@@ -113,27 +113,42 @@
                     @endif
                 </section>
 
-                <section class="nds-card" aria-labelledby="notification-title">
+                <section class="nds-card" aria-labelledby="assistance-policy-title">
                     <div class="nds-head">
                         <div class="nds-title">
-                            <span class="nds-title-icon yellow"><x-filament::icon icon="heroicon-o-bell" /></span>
-                            <div><h2 id="notification-title">Preferensi Notifikasi</h2><p class="nds-sub">Pilih aktivitas yang perlu mendapat perhatian Anda.</p></div>
+                            <span class="nds-title-icon yellow"><x-filament::icon icon="heroicon-o-adjustments-horizontal" /></span>
+                            <div><h2 id="assistance-policy-title">Aturan Kuota Bantuan</h2></div>
                         </div>
                     </div>
-                    @unless($preferencesReady)<div class="nds-migration">Penyimpanan persisten belum aktif. Jalankan migration yang disertakan setelah meninjau perubahan database.</div>@endunless
-                    <div class="nds-pref-list">
-                        @foreach([
-                            ['assistanceRequest','Tinjauan batas kuota','Notifikasi pengajuan tambahan setelah kuota bulanan habis.'],
-                            ['incomingMessage','Pesan masuk','Pesan baru dari pengguna Nasi Darurat.'],
-                        ] as [$property,$label,$description])
-                            <div class="nds-pref"><div><strong>{{ $label }}</strong><span>{{ $description }}</span></div><button type="button" class="nds-switch" role="switch" aria-label="{{ $label }}" aria-checked="{{ $this->{$property} ? 'true' : 'false' }}" wire:click="$toggle('{{ $property }}')"></button></div>
-                        @endforeach
-                    </div>
-                    <div class="nds-actions"><button type="button" wire:click="savePreferences" class="nds-btn primary" wire:loading.attr="disabled" wire:target="savePreferences"><x-filament::icon icon="heroicon-o-check" /> Simpan Preferensi</button></div>
+                    <form wire:submit="saveAssistancePolicy">
+                        <div class="nds-fields">
+                            <div class="nds-field">
+                                <label for="monthly-request-limit">Permintaan makan &amp; obat per bulan</label>
+                                <input id="monthly-request-limit" type="number" min="1" max="100" step="1" wire:model="monthlyRequestLimit">
+                                @error('monthlyRequestLimit')<span class="nds-error">{{ $message }}</span>@enderror
+                            </div>
+                            <div class="nds-field">
+                                <label for="max-request-cost">Anggaran makan &amp; obat per permintaan (Rp)</label>
+                                <input id="max-request-cost" type="number" min="1" step="0.01" wire:model="maxRequestCost">
+                                @error('maxRequestCost')<span class="nds-error">{{ $message }}</span>@enderror
+                            </div>
+                            <div class="nds-field">
+                                <label for="sembako-monthly-request-limit">Permintaan sembako per bulan</label>
+                                <input id="sembako-monthly-request-limit" type="number" min="1" max="100" step="1" wire:model="sembakoMonthlyRequestLimit">
+                                @error('sembakoMonthlyRequestLimit')<span class="nds-error">{{ $message }}</span>@enderror
+                            </div>
+                            <div class="nds-field">
+                                <label for="sembako-max-request-cost">Anggaran sembako per permintaan (Rp)</label>
+                                <input id="sembako-max-request-cost" type="number" min="1" step="0.01" wire:model="sembakoMaxRequestCost">
+                                @error('sembakoMaxRequestCost')<span class="nds-error">{{ $message }}</span>@enderror
+                            </div>
+                        </div>
+                        <div class="nds-actions"><button type="submit" class="nds-btn primary" wire:loading.attr="disabled" wire:target="saveAssistancePolicy"><x-filament::icon icon="heroicon-o-check" /> Simpan Aturan</button></div>
+                    </form>
                 </section>
             </div>
 
-            {{-- Kolom kanan: Keamanan + Kuota Bantuan --}}
+            {{-- Kolom kanan: Keamanan + Notifikasi --}}
             <div class="nds-col">
                 <section class="nds-card" aria-labelledby="security-title">
                     <div class="nds-head">
@@ -153,28 +168,23 @@
                     </form>
                 </section>
 
-                <section class="nds-card" aria-labelledby="assistance-policy-title">
+                <section class="nds-card" aria-labelledby="notification-title">
                     <div class="nds-head">
                         <div class="nds-title">
-                            <span class="nds-title-icon yellow"><x-filament::icon icon="heroicon-o-adjustments-horizontal" /></span>
-                            <div><h2 id="assistance-policy-title">Aturan Kuota Bantuan</h2><p class="nds-sub">Pengaturan ini berlaku untuk kuota bersama dana makan dan obat. Sembako memiliki kuota terpisah, maksimal {{ \App\Models\AssistancePolicy::STAPLES_LIMIT }} kali per bulan dan Rp{{ number_format(\App\Models\AssistancePolicy::STAPLES_MAX, 0, ',', '.') }} per pengajuan.</p></div>
+                            <span class="nds-title-icon yellow"><x-filament::icon icon="heroicon-o-bell" /></span>
+                            <div><h2 id="notification-title">Preferensi Notifikasi</h2><p class="nds-sub">Pilih aktivitas yang perlu mendapat perhatian Anda.</p></div>
                         </div>
                     </div>
-                    <form wire:submit="saveAssistancePolicy">
-                        <div class="nds-fields">
-                            <div class="nds-field">
-                                <label for="monthly-request-limit">Maksimal permintaan per penerima per bulan</label>
-                                <input id="monthly-request-limit" type="number" min="1" max="100" step="1" wire:model="monthlyRequestLimit">
-                                @error('monthlyRequestLimit')<span class="nds-error">{{ $message }}</span>@enderror
-                            </div>
-                            <div class="nds-field">
-                                <label for="max-request-cost">Maksimal anggaran per permintaan (Rp)</label>
-                                <input id="max-request-cost" type="number" min="1" step="0.01" wire:model="maxRequestCost">
-                                @error('maxRequestCost')<span class="nds-error">{{ $message }}</span>@enderror
-                            </div>
-                        </div>
-                        <div class="nds-actions"><button type="submit" class="nds-btn primary" wire:loading.attr="disabled" wire:target="saveAssistancePolicy"><x-filament::icon icon="heroicon-o-check" /> Simpan Aturan</button></div>
-                    </form>
+                    @unless($preferencesReady)<div class="nds-migration">Penyimpanan persisten belum aktif. Jalankan migration yang disertakan setelah meninjau perubahan database.</div>@endunless
+                    <div class="nds-pref-list">
+                        @foreach([
+                            ['assistanceRequest','Tinjauan batas kuota','Notifikasi pengajuan tambahan setelah kuota bulanan habis.'],
+                            ['incomingMessage','Pesan masuk','Pesan baru dari pengguna Nasi Darurat.'],
+                        ] as [$property,$label,$description])
+                            <div class="nds-pref"><div><strong>{{ $label }}</strong><span>{{ $description }}</span></div><button type="button" class="nds-switch" role="switch" aria-label="{{ $label }}" aria-checked="{{ $this->{$property} ? 'true' : 'false' }}" wire:click="$toggle('{{ $property }}')"></button></div>
+                        @endforeach
+                    </div>
+                    <div class="nds-actions"><button type="button" wire:click="savePreferences" class="nds-btn primary" wire:loading.attr="disabled" wire:target="savePreferences"><x-filament::icon icon="heroicon-o-check" /> Simpan Preferensi</button></div>
                 </section>
             </div>
         </div>
