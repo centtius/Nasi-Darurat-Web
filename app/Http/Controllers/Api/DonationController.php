@@ -53,7 +53,9 @@ class DonationController extends Controller
         $donation->forceFill([
             'gateway_transaction_id' => $inv['id'],
             'invoice_url'            => $inv['invoice_url'],
-            'expires_at'             => $inv['expiry_date'] ?? null,
+            'expires_at'             => !empty($inv['expiry_date'])
+                ? \Illuminate\Support\Carbon::parse($inv['expiry_date'])->setTimezone(config('app.timezone'))
+                : null,
         ])->save();
 
         return response()->json([

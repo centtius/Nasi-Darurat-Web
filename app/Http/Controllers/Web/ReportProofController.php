@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Web;
 
+use App\Support\PublishedReport;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
@@ -11,7 +12,8 @@ class ReportProofController
     {
         $payload = DB::table('published_reports')->where('id', $report)->value('payload');
         abort_unless($payload, 404);
-        $row = (json_decode($payload, true)['cost_items'] ?? [])[$item] ?? [];
+        $row = PublishedReport::decode($payload)['cost_items'][$item] ?? [];
+        abort_unless(is_string($row['proof_path'] ?? null), 404);
 
         return self::file($row['proof_path'] ?? null);
     }

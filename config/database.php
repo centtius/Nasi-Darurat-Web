@@ -96,6 +96,8 @@ return [
             'prefix' => '',
             'prefix_indexes' => true,
             'search_path' => 'public',
+            // Laravel binds date values without an offset. Match the application's WIB clock.
+            'timezone' => 'Asia/Jakarta',
             'sslmode' => env('DB_SSLMODE', 'prefer'),
         ],
 

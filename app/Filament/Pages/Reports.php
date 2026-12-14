@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Support\PublishedReport;
 use App\Support\ReportCosts;
 use App\Support\ReportData;
 use App\Support\ReviewPageHelpers;
@@ -238,7 +239,7 @@ class Reports extends Page
         $rows = $query->forPage($page, 10)->get();
         $published = Schema::hasTable('published_reports')
             ? DB::table('published_reports')->latest('id')->value('payload') : null;
-        $published = $published ? json_decode($published, true) : null;
+        $published = PublishedReport::decode($published);
 
         return [
             'published' => $published ? [

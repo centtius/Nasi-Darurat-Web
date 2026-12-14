@@ -384,6 +384,28 @@ class ReportsTest extends TestCase
         auth()->user()->app_role = 'recipient';
         $this->getJson('/api/published-reports')->assertForbidden();
     }
+    public function test_imported_and_unreadable_report_snapshots_do_not_break_the_page_or_donor_api(): void
+    {
+        $this->fixtures();
+        $this->publicationSchema();
+        $this->actingAs($this->admin());
+        $period = ['from' => '2026-10-01', 'until' => '2026-10-31'];
+        $json = json_encode(['period' => $period, 'summary' => ['income' => 70000, 'expense' => 10000],
+            'cost_items' => [['proof_path' => 'report-proofs/private.pdf']]]);
+        $record = ['period_from' => $period['from'], 'period_until' => $period['until'], 'published_by' => 99];
+        DB::table('published_reports')->insert($record + ['payload' => json_encode($json)]);
+        Livewire::test(Reports::class, $period)->assertSee('Di aplikasi donatur')->assertSee('70.000');
+        DB::table('published_reports')->insert($record + ['payload' => '"invalid"']);
+        Livewire::test(Reports::class, $period)->assertOk()->assertDontSee('Di aplikasi donatur');
+
+        Schema::create('donor_applications', function (Blueprint $t) { $t->id(); $t->integer('user_id'); $t->string('status'); });
+        DB::table('users')->insert(['id' => 3, 'email' => 'reader@example.test', 'app_role' => 'donor', 'account_status' => 'active']);
+        DB::table('donor_applications')->insert(['user_id' => 3, 'status' => 'approved']);
+        \Laravel\Sanctum\Sanctum::actingAs(User::find(3));
+        $this->getJson('/api/published-reports')->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.summary.income', 70000)->assertJsonMissingPath('data.0.cost_items');
+    }
+
     private function publicationSchema(): void
     {
         Schema::create('published_reports', function (Blueprint $t) { $t->id(); $t->date('period_from'); $t->date('period_until'); $t->text('payload'); $t->integer('published_by'); $t->timestamps(); });

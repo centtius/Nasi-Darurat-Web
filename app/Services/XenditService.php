@@ -108,7 +108,9 @@ class XenditService
                 $d->forceFill([
                     'status'         => 'confirmed',
                     'gateway_transaction_id' => $d->gateway_transaction_id ?? ($p['id'] ?? null),
-                    'paid_at'        => $p['paid_at'] ?? now(),
+                    'paid_at'        => !empty($p['paid_at'])
+                        ? \Illuminate\Support\Carbon::parse($p['paid_at'])->setTimezone(config('app.timezone'))
+                        : now(),
                     'payment_method' => $p['payment_channel'] ?? $p['payment_method'] ?? null,
                     'gateway_payload' => $p,
                 ])->save();

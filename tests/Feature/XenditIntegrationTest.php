@@ -43,18 +43,22 @@ class XenditIntegrationTest extends TestCase
     public function test_invoice_callback_and_report_work_together_without_real_payments(): void
     {
         [$donor] = $this->donor();
-        Http::fake(['api.xendit.co/v2/invoices' => Http::response(['id' => 'invoice-test', 'invoice_url' => 'https://example.test/pay', 'expiry_date' => now()->addDay()->toIso8601String()]),
+        $expiry = now()->addDay()->utc()->startOfSecond();
+        Http::fake(['api.xendit.co/v2/invoices' => Http::response(['id' => 'invoice-test', 'invoice_url' => 'https://example.test/pay', 'expiry_date' => $expiry->toIso8601String()]),
             'api.xendit.co/v2/invoices/invoice-test' => Http::response([], 503)]);
         Sanctum::actingAs($donor);
         $id = $this->postJson('/api/donations/money', ['amount' => 30000])->assertCreated()->assertJsonPath('invoice_url', 'https://example.test/pay')->json('donation_id');
         $donation = Donation::findOrFail($id);
+        $this->assertTrue($expiry->equalTo($donation->expires_at));
         $this->getJson('/api/donations/'.$id)->assertOk()->assertJsonPath('status', 'awaiting_payment');
         $before = $this->report()->summary();
-        $payload = ['external_id' => $donation->order_id, 'status' => 'PAID', 'paid_amount' => 30000, 'payment_channel' => 'QRIS', 'paid_at' => now()->toIso8601String()];
+        $paid = now()->utc()->startOfSecond();
+        $payload = ['external_id' => $donation->order_id, 'status' => 'PAID', 'paid_amount' => 30000, 'payment_channel' => 'QRIS', 'paid_at' => $paid->toIso8601String()];
         $this->postJson('/api/webhook/xendit', $payload)->assertUnauthorized();
         $this->withHeader('x-callback-token', 'test-only-callback')->postJson('/api/webhook/xendit', $payload)->assertOk();
         $this->withHeader('x-callback-token', 'test-only-callback')->postJson('/api/webhook/xendit', $payload)->assertOk();
         $this->assertSame('confirmed', $donation->fresh()->status);
+        $this->assertTrue($paid->equalTo($donation->fresh()->paid_at));
         $this->assertNull($donation->fresh()->reviewed_at);
         $after = $this->report()->summary();
         $this->assertSame($before['income'] + 30000, $after['income']);
