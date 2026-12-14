@@ -276,7 +276,6 @@ h1 span{color:var(--b)}
       <div class="tabs" role="tablist" aria-label="Pilih kebutuhan">
         <button type="button" role="tab" aria-selected="true" aria-controls="p1"><svg class="ic"><use href="#file"/></svg>Ajukan Bantuan</button>
         <button type="button" role="tab" aria-selected="false" aria-controls="p2"><svg class="ic"><use href="#hand"/></svg>Berdonasi</button>
-        <button type="button" role="tab" aria-selected="false" aria-controls="p3"><svg class="ic"><use href="#truck"/></svg>Lacak Kiriman</button>
       </div>
       <div class="panel" role="tabpanel" id="p1">
         <div><h3>Sedang butuh bantuan?</h3><p>Daftar sebagai penerima, lakukan verifikasi, lalu ajukan lewat aplikasi.</p></div>
@@ -286,17 +285,12 @@ h1 span{color:var(--b)}
         <div><h3>Ingin ikut membantu?</h3><p>Tentukan nominal donasi dan pilih metode pembayaran di aplikasi.</p></div>
         <a class="btn d" href="#unduh">Mulai donasi</a>
       </div>
-      <div class="panel" role="tabpanel" id="p3" hidden>
-        <div><h3>Menunggu kiriman?</h3><p>Cek status pengajuan dan perkembangan pengiriman Sembako di aplikasi.</p></div>
-        <a class="btn d" href="#unduh">Buka aplikasi</a>
-      </div>
     </div>
     </div>
     <div class="showcase">
       <div class="device">
           <img src="{{ asset('images/apk/04-beranda.png') }}" alt="Beranda Penerima di aplikasi Nasi Darurat" class="active" width="780" height="1688">
           <img src="{{ asset('images/apk/08-donatur.png') }}" alt="Beranda Donatur di aplikasi Nasi Darurat" aria-hidden="true" width="780" height="1688">
-          <img src="{{ asset('images/apk/13-lacak.png') }}" alt="Status bantuan di aplikasi Nasi Darurat" aria-hidden="true" width="780" height="1688">
         </div>
       <div class="pin truck" aria-hidden="true"><span><svg class="ic"><use href="#truck"/></svg></span></div>
       <div class="pin gift" aria-hidden="true"><span><svg class="ic"><use href="#box"/></svg></span></div>

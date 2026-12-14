@@ -12,7 +12,8 @@ class ExampleTest extends TestCase
         $response = $this->get('/');
 
         $response->assertOk()->assertViewIs('landing_page')
-            ->assertSee('Ajukan Bantuan')->assertSee('Berdonasi')->assertSee('Lacak Kiriman')
+            ->assertSee('Ajukan Bantuan')->assertSee('Berdonasi')->assertDontSee('Lacak Kiriman')
+            ->assertDontSee('Menunggu kiriman?')
             ->assertSee('Tautan unduhan belum tersedia')->assertDontSee('qrcode.min.js')
             ->assertSee('Unduh aplikasi')->assertDontSee('Lihat cara kerja')
             ->assertSee('disabled', false);
