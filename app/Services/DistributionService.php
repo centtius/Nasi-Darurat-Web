@@ -41,7 +41,7 @@ class DistributionService
                 $limit = AssistancePolicy::monthlyLimitFor($request->assistance_type, $policy);
                 if ($quota->reserved((int) $request->user_id, type: $request->assistance_type) >= $limit) {
                     if ($request->assistance_type === 'staples') {
-                        throw ValidationException::withMessages(['request_id' => 'Kuota Sembako bulan ini sudah penuh.']);
+                        throw ValidationException::withMessages(['request_id' => 'Kuota reguler Sembako habis. Tinjau pengecualian kuota terlebih dahulu.']);
                     }
                     throw ValidationException::withMessages(['request_id' => 'Kuota bulanan habis. Buka Tinjau Batas Permintaan untuk pengajuan tambahan.']);
                 }
@@ -85,9 +85,6 @@ class DistributionService
             $ownSlot = $request->status === 'approved' && $review->review_type === 'normal'
                 && $review->reviewed_at->gte($month) && $review->reviewed_at->lt($month->copy()->addMonth()) ? 1 : 0;
             $otherSlots = $quota->reserved((int) $request->user_id, $month, $request->assistance_type) - $ownSlot;
-            if ($request->assistance_type === 'staples' && $otherSlots >= $limit) {
-                throw ValidationException::withMessages(['request_id' => 'Kuota Sembako bulan ini sudah penuh.']);
-            }
             if ($review->review_type === 'quota_exception') {
                 if (! $review->exception_month || ! $review->exception_month->isSameMonth($month)) {
                     throw ValidationException::withMessages(['request_id' => 'Pengecualian kuota harus disetujui untuk bulan berjalan.']);

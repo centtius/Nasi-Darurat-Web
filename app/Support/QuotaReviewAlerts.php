@@ -21,7 +21,18 @@ class QuotaReviewAlerts
         $month = OperationalAlerts::now()->startOfMonth()->toDateString();
 
         return DB::table('assistance_requests as ar')->where('ar.user_id', $user)
-            ->where('ar.assistance_type', '<>', 'staples')
+            ->where(function ($query) use ($user) {
+                $quota = app(AssistanceQuota::class);
+                $money = $quota->reserved($user) >= OperationalAlerts::monthlyLimit();
+                $staples = $quota->reserved($user, type: 'staples') >= \App\Models\AssistancePolicy::STAPLES_LIMIT;
+                if (!$money && !$staples) {
+                    $query->whereRaw('1 = 0');
+                } elseif (!$money) {
+                    $query->where('ar.assistance_type', 'staples');
+                } elseif (!$staples) {
+                    $query->where('ar.assistance_type', '<>', 'staples');
+                }
+            })
             ->whereNull('ar.deleted_at')->whereNull('ar.cancelled_at')->whereNull('ar.quota_month')
             ->whereIn('ar.status', ['pending', 'approved'])
             ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('assistance_reviews as r')
@@ -38,13 +49,11 @@ class QuotaReviewAlerts
             if (! User::whereKey($user)->where('account_status', 'active')->lockForUpdate()->first()) {
                 return;
             }
-            $limit = OperationalAlerts::monthlyLimit();
-            if (app(AssistanceQuota::class)->reserved($user) < $limit) {
-                return;
-            }
             $admins = User::where('staff_role', 'super_admin')->where('account_status', 'active')->get();
             $month = OperationalAlerts::now()->startOfMonth()->toDateString();
-            foreach ($this->waiting($user)->orderBy('ar.id')->get(['ar.id']) as $request) {
+            foreach ($this->waiting($user)->orderBy('ar.id')->get(['ar.id', 'ar.assistance_type']) as $request) {
+                $limit = $request->assistance_type === 'staples' ? \App\Models\AssistancePolicy::STAPLES_LIMIT : OperationalAlerts::monthlyLimit();
+                $category = $request->assistance_type === 'staples' ? 'Sembako' : 'dana makan atau obat';
                 foreach ($admins as $admin) {
                     if (! $this->enabled($admin->id)) {
                         continue;
@@ -57,7 +66,7 @@ class QuotaReviewAlerts
                     DB::table('notifications')->insert([
                         'user_id' => $admin->id, 'type' => self::TYPE,
                         'title' => 'Pengajuan melewati batas bulanan',
-                        'body' => 'Pengajuan tambahan setelah batas '.$limit.' bantuan memerlukan tinjauan admin.',
+                        'body' => 'Pengajuan tambahan '.$category.' setelah batas '.$limit.' kali per bulan memerlukan tinjauan admin.',
                         'data' => json_encode(['request_id' => (int) $request->id, 'owner_id' => $user, 'month' => $month], JSON_THROW_ON_ERROR),
                         'created_at' => now(), 'updated_at' => now(),
                     ]);

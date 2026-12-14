@@ -247,6 +247,27 @@ class DistributionFormTest extends TestCase
         $this->create();
     }
 
+    public function test_staples_with_current_admin_exception_can_take_an_extra_slot(): void
+    {
+        foreach ([2, 3] as $id) {
+            DB::table('assistance_requests')->insert(['id' => $id, 'user_id' => 1, 'assistance_type' => 'staples',
+                'status' => 'completed', 'quota_month' => now('Asia/Jakarta')->startOfMonth()->toDateString()]);
+        }
+        DB::table('assistance_reviews')->where('id', 10)->update([
+            'review_type' => 'quota_exception', 'exception_month' => now('Asia/Jakarta')->startOfMonth()->toDateString(),
+        ]);
+        $this->assertSame('preparing', $this->create()->status);
+        $this->assertSame(3, app(\App\Services\AssistanceQuota::class)->used(1, type: 'staples'));
+    }
+
+    public function test_stale_staples_exception_cannot_bypass_this_month_limit(): void
+    {
+        DB::table('assistance_reviews')->where('id', 10)->update([
+            'review_type' => 'quota_exception', 'exception_month' => now('Asia/Jakarta')->startOfMonth()->subMonth()->toDateString(),
+        ]);
+        $this->expectException(ValidationException::class);
+        $this->create();
+    }
     public function test_regular_request_cannot_bypass_monthly_quota(): void
     {
         $this->exhaustQuota();
@@ -300,6 +321,7 @@ class DistributionFormTest extends TestCase
         $record = $this->create();
         $url = \App\Filament\Pages\Shipping::getUrl(['distribution' => $record->id]);
         $this->mock(\App\Services\Biteship::class, function ($mock) {
+            $mock->shouldReceive('mode')->andReturn('test');
             $mock->shouldReceive('rates')->once()->andReturn([
                 ['courier_code' => 'jne', 'courier_service_code' => 'reg', 'price' => 15000],
             ]);

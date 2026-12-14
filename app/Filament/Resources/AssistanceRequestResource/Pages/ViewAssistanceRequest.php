@@ -185,10 +185,8 @@ class ViewAssistanceRequest extends ViewRecord
     private function needsQuotaExceptionReview(): bool
     {
         return auth()->user()?->staff_role === 'super_admin'
-            && $this->getRecord()->assistance_type !== 'staples'
-            && $this->getRecord()->status === 'pending'
-            && app(AssistanceQuota::class)->reserved((int) $this->getRecord()->user_id)
-                >= OperationalAlerts::monthlyLimit();
+            && app(\App\Support\QuotaReviewAlerts::class)->waiting((int) $this->getRecord()->user_id)
+                ->where('ar.id', $this->getRecord()->id)->exists();
     }
 
 }

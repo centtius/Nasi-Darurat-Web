@@ -40,7 +40,7 @@
                     </div>
                     <div class="rv-bar"><span class="blue" style="width:{{ $c['blue'] }}%"></span><span class="red" style="width:{{ $c['red'] }}%"></span></div>
                     <div class="rv-bar-legend">
-                        <span>Batas normal {{ $c['limit'] }}/bulan</span>
+                        <span>{{ $c['quota_type'] }} · Batas reguler {{ $c['limit'] }}/bulan</span>
                         @if ($c['over'] > 0)<span class="red">+{{ $c['over'] }} pengajuan tambahan</span>@endif
                     </div>
                 </div>
