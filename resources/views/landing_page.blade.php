@@ -385,7 +385,6 @@ h1 span{color:var(--b)}
             </article>
           @endforeach
         </div>
-        <small>Dana makan dan obat berbagi satu kuota per penerima. Pengajuan Sembako memakai kuota terpisah.</small>
       </div>
     </div>
   </section>
