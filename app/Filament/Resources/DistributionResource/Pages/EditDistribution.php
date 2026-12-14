@@ -52,10 +52,13 @@ class EditDistribution extends EditRecord
                 ->icon('heroicon-o-paper-airplane')
                 ->visible(fn () => $this->record->status === 'preparing')
                 ->modalHeading('Catat penyaluran bantuan')
-                ->modalDescription('Unggah bukti hanya setelah bantuan benar-benar disalurkan. Untuk pengiriman eksternal, pesan Biteship terlebih dahulu.')
-                ->form([
+                ->requiresConfirmation()
+                ->modalDescription(fn () => $this->record->needsTransferProof()
+                    ? 'Unggah bukti hanya setelah bantuan uang benar-benar ditransfer.'
+                    : 'Konfirmasikan setelah barang benar-benar disalurkan. Untuk pengiriman eksternal, pesan Biteship terlebih dahulu. Foto bukti dari admin tidak diperlukan.')
+                ->form(fn () => $this->record->needsTransferProof() ? [
                     FileUpload::make('proof')
-                        ->label('Foto bukti penyaluran')
+                        ->label('Foto bukti transfer')
                         ->required()
                         ->image()
                         ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])
@@ -63,17 +66,17 @@ class EditDistribution extends EditRecord
                         ->disk('local')
                         ->visibility('private')
                         ->directory(fn () => 'distribution-proofs/' . $this->record->id),
-                ])
+                ] : [])
                 ->action(function (array $data) {
-                    app(DistributionService::class)->disburse($this->record, auth()->user(), $data['proof']);
-                    Notification::make()->title('Penyaluran dan bukti tersimpan')->success()->send();
+                    app(DistributionService::class)->disburse($this->record, auth()->user(), $data['proof'] ?? null);
+                    Notification::make()->title('Penyaluran berhasil dicatat')->success()->send();
                     $this->redirect(static::getUrl(['record' => $this->record]));
                 }),
 
             Action::make('proof')
-                ->label('Lihat Bukti Penyaluran')
+                ->label('Lihat Bukti Transfer')
                 ->icon('heroicon-o-photo')
-                ->visible(fn () => (bool) $this->record->operator_proof_path)
+                ->visible(fn () => $this->record->needsTransferProof() && (bool) $this->record->operator_proof_path)
                 ->url(fn () => route('admin.distribution-proof', $this->record))
                 ->openUrlInNewTab(),
 

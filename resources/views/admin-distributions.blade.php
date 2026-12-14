@@ -168,7 +168,7 @@
                                     $fee = (float) $r->shipping_fee + (float) $r->transfer_fee;
                                     $amount = (float) ($r->assistance_amount ?: $r->request_amount);
                                     $detail = \App\Filament\Resources\AssistanceRequestResource::getUrl('view', ['record' => $r->request_id]);
-                                    $proof = $r->operator_proof_path && $r->dist_id ? route('admin.distribution-proof', $r->dist_id) : null;
+                                    $proof = $money && $r->operator_proof_path && $r->dist_id ? route('admin.distribution-proof', $r->dist_id) : null;
                                     $requested = \Illuminate\Support\Carbon::parse($r->requested_at)->locale('id');
                                 @endphp
                                 <tr wire:key="req-{{ $r->request_id }}" @class(['is-new' => $r->state === 'masuk'])>
@@ -199,9 +199,9 @@
                                             <a class="ds-act" href="{{ $detail }}">Detail</a>
 
                                             @if ($proof)
-                                                <a class="ds-act" href="{{ $proof }}" target="_blank" rel="noopener">{{ $money ? 'Bukti Transfer' : 'Bukti Penyaluran' }}</a>
+                                                <a class="ds-act" href="{{ $proof }}" target="_blank" rel="noopener">Bukti Transfer</a>
                                             @elseif ($r->dist_status === 'preparing' && ($money || $r->fulfillment_method !== 'external_delivery' || $r->courier_booked))
-                                                <a class="ds-act" href="{{ \App\Filament\Resources\DistributionResource::getUrl('edit', ['record' => $r->dist_id, 'action' => 'disburse']) }}">Unggah Bukti</a>
+                                                <a class="ds-act" href="{{ \App\Filament\Resources\DistributionResource::getUrl('edit', ['record' => $r->dist_id, 'action' => 'disburse']) }}">{{ $money ? 'Unggah Bukti Transfer' : 'Catat Penyaluran' }}</a>
                                             @endif
 
                                             @if (! $money && $r->state === 'selesai')

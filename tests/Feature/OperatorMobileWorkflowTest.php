@@ -54,6 +54,7 @@ class OperatorMobileWorkflowTest extends TestCase
     }
     public function test_real_quote_and_booking_flow_is_mocked_and_idempotent(): void
     {
+        Storage::fake('local');
         Http::preventStrayRequests();
         config(['services.biteship.key' => 'biteship_test.fixture']);
         Http::fake(['*/trackings/tracking-test' => Http::response(['success' => true, 'id' => 'tracking-test',
@@ -89,6 +90,23 @@ class OperatorMobileWorkflowTest extends TestCase
             'external_reference' => 'resi-test']);
         $this->assertSame(7000, (int) $d->fresh()->shipping_fee);
         $this->assertSame(1, \DB::table('deliveries')->where('distribution_id', $d->id)->count());
+        $this->postJson('/api/operator/distributions/'.$d->id.'/disburse')->assertOk()
+            ->assertJsonPath('data.distribution.status', 'disbursed');
+        $this->assertNull($d->fresh()->operator_proof_path);
+        Sanctum::actingAs(User::findOrFail($item->user_id));
+        $this->postJson('/api/assistance-requests/'.$item->id.'/receipt', [
+            'photo' => UploadedFile::fake()->createWithContent('receipt.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jXioAAAAASUVORK5CYII=')),
+        ])->assertCreated();
+    }
+    public function test_goods_cannot_be_disbursed_without_a_booked_courier(): void
+    {
+        Sanctum::actingAs($this->operator());
+        $item = $this->requestFixture();
+        $this->postJson('/api/operator/distributions', ['request_id' => $item->id, 'assistance_amount' => 10000])->assertCreated();
+        $d = Distribution::where('request_id', $item->id)->sole();
+        $this->postJson('/api/operator/distributions/'.$d->id.'/disburse')->assertUnprocessable();
+        $this->assertSame('preparing', $d->fresh()->status);
+        $this->assertNull($d->fresh()->disbursed_at);
     }
     public function test_money_proof_and_completion_use_existing_distribution_rules(): void
     {
@@ -99,6 +117,7 @@ class OperatorMobileWorkflowTest extends TestCase
         $d = Distribution::where('request_id', $item->id)->sole();
         $path = '/api/operator/distributions/'.$d->id;
         $this->postJson($path.'/complete')->assertConflict();
+        $this->postJson($path.'/disburse')->assertUnprocessable()->assertJsonValidationErrors('proof');
         $this->postJson($path.'/disburse', ['proof' => UploadedFile::fake()->createWithContent('proof.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jXioAAAAASUVORK5CYII='))])->assertOk();
         $this->postJson($path.'/complete')->assertOk()->assertJsonPath('data.status', 'completed');
         $this->getJson('/api/operator/distributions?status=completed')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('summary.completed', 1);
