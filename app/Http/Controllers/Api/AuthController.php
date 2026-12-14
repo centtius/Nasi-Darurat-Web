@@ -70,7 +70,7 @@ class AuthController extends Controller
             throw ValidationException::withMessages(['email'=>'Email atau password salah.']);
         }
         abort_unless($user->account_status === 'active', 403, 'Akun sedang dinonaktifkan.');
-        abort_unless(in_array($user->staff_role, [null, 'operator'], true), 403, 'Akun admin menggunakan login web.');
+        abort_unless(in_array($user->staff_role, [null, 'operator', 'super_admin'], true), 403, 'Peran akun tidak didukung aplikasi.');
         return response()->json(['user'=>$this->userData($user), 'token'=>$user->createToken($data['device_name'] ?? 'mobile', ['mobile'], now()->addDays(30))->plainTextToken]);
     }
     public function google(Request $request): JsonResponse
@@ -83,7 +83,7 @@ class AuthController extends Controller
                 'message' => 'Lengkapi pendaftaran dengan NIK dan foto KTP terlebih dahulu.'], 404);
         }
         abort_unless(! $user->trashed() && $user->account_status === 'active', 403, 'Akun sedang dinonaktifkan.');
-        abort_unless(in_array($user->staff_role, [null, 'operator'], true), 403, 'Akun admin menggunakan login web.');
+        abort_unless(in_array($user->staff_role, [null, 'operator', 'super_admin'], true), 403, 'Peran akun tidak didukung aplikasi.');
         return response()->json(['user' => $this->userData($user), 'token' => $user->createToken($data['device_name'] ?? 'mobile', ['mobile'], now()->addDays(30))->plainTextToken]);
     }
 

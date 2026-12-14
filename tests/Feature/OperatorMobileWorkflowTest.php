@@ -32,14 +32,43 @@ class OperatorMobileWorkflowTest extends TestCase
             'recipient_name' => 'Penerima Uji', 'contact_phone' => '081234567890', 'fulfillment_method' => $method,
             'requested_amount' => $method === 'transfer' ? 10000 : null, 'delivery_address' => 'Alamat tujuan pengujian', 'requested_provider' => 'Biteship']);
     }
-    public function test_operator_login_works_but_super_admin_and_inactive_accounts_are_denied(): void
+    public function test_web_admin_and_operator_can_log_in_but_inactive_accounts_are_denied(): void
     {
         $operator = $this->operator();
         $this->postJson('/api/login', ['email' => $operator->email, 'password' => 'Operator!12345'])->assertOk()->assertJsonPath('user.staff_role', 'operator');
         $operator->forceFill(['account_status' => 'inactive'])->save();
         $this->postJson('/api/login', ['email' => $operator->email, 'password' => 'Operator!12345'])->assertForbidden();
         $admin = User::factory()->create(['staff_role' => 'super_admin', 'password' => 'Operator!12345']);
-        $this->postJson('/api/login', ['email' => $admin->email, 'password' => 'Operator!12345'])->assertForbidden();
+        $this->postJson('/api/login', ['email' => $admin->email, 'password' => 'Operator!12345'])->assertOk()->assertJsonPath('user.staff_role', 'super_admin');
+    }
+    public function test_web_admin_credentials_open_only_operator_features_in_the_mobile_api(): void
+    {
+        $admin = User::factory()->create(['staff_role' => 'super_admin', 'password' => 'Admin!SamePassword123']);
+        $originalHash = $admin->password;
+        $item = $this->requestFixture('transfer');
+        \App\Models\SupportMessage::create(['user_id' => $item->user_id, 'sender_id' => $item->user_id,
+            'channel' => 'recipient', 'body' => 'Pesan uji dari penerima']);
+        $this->post(route('admin.login.submit'), ['email' => $admin->email, 'password' => 'Admin!SamePassword123'])->assertRedirect();
+        $this->assertAuthenticatedAs($admin, 'web');
+        $this->post(route('web-admin.logout'))->assertRedirect();
+        $this->assertGuest('web');
+        $this->app['auth']->forgetGuards();
+        $login = $this->postJson('/api/login', ['email' => $admin->email, 'password' => 'Admin!SamePassword123'])
+            ->assertOk()->assertJsonPath('user.id', $admin->id)->assertJsonPath('user.staff_role', 'super_admin');
+        $token = $login->json('token');
+        $this->withToken($token)->getJson('/api/me')->assertOk()->assertJsonPath('id', $admin->id);
+        $this->getJson('/api/operator/distributions')->assertOk()->assertJsonCount(1, 'data');
+        $this->postJson('/api/operator/distributions', ['request_id' => $item->id, 'assistance_amount' => 10000])->assertCreated();
+        $this->getJson('/api/support-inbox')->assertOk()->assertJsonCount(1, 'data');
+        $this->postJson('/api/support-inbox/'.$item->user_id.'/recipient', ['body' => 'Balasan admin uji'])->assertCreated();
+        foreach (['/api/donations', '/api/profile', '/api/published-reports', '/api/donor-applications', '/api/identity-document', '/api/assistance-requests'] as $path) {
+            $this->getJson($path)->assertForbidden();
+        }
+        $this->postJson('/api/role', ['role' => 'recipient'])->assertForbidden();
+        $this->assertSame('super_admin', $admin->fresh()->staff_role);
+        $this->assertSame($originalHash, $admin->fresh()->password);
+        $this->assertTrue($admin->fresh()->canAccessPanel(\Filament\Facades\Filament::getPanel('admin')));
+
     }
     public function test_operator_access_is_restricted_and_recipient_cannot_access_management(): void
     {

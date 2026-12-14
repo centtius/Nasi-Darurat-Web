@@ -18,7 +18,7 @@ class OperatorDistributionController extends Controller
 {
     private function guard(Request $request): void
     {
-        abort_unless($request->user()->staff_role === 'operator' && $request->user()->account_status === 'active', 403);
+        abort_unless(in_array($request->user()->staff_role, ['operator', 'super_admin'], true) && $request->user()->account_status === 'active', 403);
     }
 
     private function row(AssistanceRequest $item): array
