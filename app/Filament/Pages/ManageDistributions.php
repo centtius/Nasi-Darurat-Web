@@ -145,6 +145,7 @@ class ManageDistributions extends Page
                 SELECT r.id AS request_id, r.created_at AS requested_at,
                        d.id AS dist_id, d.status AS dist_status, d.assistance_amount, d.shipping_fee, d.transfer_fee,
                        d.operator_proof_path, d.disbursed_at, d.completed_at, d.stopped_at,
+                       EXISTS (SELECT 1 FROM deliveries l WHERE l.distribution_id = d.id AND l.biteship_order_id IS NOT NULL) AS courier_booked,
                        ' . self::STATE . " AS state,
                        COALESCE(NULLIF(r.recipient_name, ''), p.full_name, 'Tanpa nama') AS name,
                        r.delivery_address, r.assistance_type, r.need_description, r.fulfillment_method,

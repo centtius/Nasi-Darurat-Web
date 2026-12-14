@@ -11,9 +11,9 @@ Perubahan web yang belum diterbitkan tidak mengubah laporan lama di aplikasi.
    Masukkan kategori bantuan/kurir/transfer, uraian, jumlah, satuan, dan harga satuan.
    Jumlah setiap kategori wajib sama dengan biaya pada penyaluran tersebut; rincian
    menjelaskan biaya yang sudah tercatat, bukan menambah pengeluaran kedua kali.
-3. Aktifkan **Isi biaya operasional baru** untuk belanja yang benar-benar dibayar.
+3. Aktifkan **Catat belanja Jumat Berkah** untuk belanja yang benar-benar dibayar.
    Isi tanggal WIB, rincian, dan nota jika ada. Catatan yang keliru dapat dibatalkan
-   dengan memilih **Catatan operasional yang perlu dibatalkan**, lalu isi penggantinya.
+   dengan memilih **Batalkan catatan belanja yang keliru (opsional)**, lalu isi penggantinya.
    Pembatalan tetap diaudit.
 4. Tekan **Kirim ke Donatur** untuk memvalidasi, menyimpan seluruh isian, dan
    menerbitkan laporan dalam satu transaksi. Jika gagal, biaya tidak tersimpan sebagian.
@@ -30,10 +30,12 @@ tersimpan saat rincian penyaluran diganti atau catatan operasional dibatalkan.
 
 - Dana masuk: donasi uang terverifikasi pada periode terpilih.
 - Dana tersalurkan: bantuan + kurir + biaya transfer yang sudah dicairkan.
-- Operasional aktual: catatan belanja operasional pada periode, kecuali yang dibatalkan.
-- Total pengeluaran: dana tersalurkan + operasional aktual.
-- Sisa/kekurangan dana periode: dana masuk dikurangi total pengeluaran.
-- Cadangan 5% tetap informasi cadangan, bukan belanja otomatis dan tidak dikurangkan lagi.
+- Sebanyak 5% donasi terverifikasi dicadangkan untuk Jumat Berkah. Hanya belanja yang sudah dibayar dihitung sebagai pengeluaran. Biaya operasional lama tetap dicatat terpisah.
+- Total Pengeluaran pada kartu ringkasan mencakup dana yang sudah dibayar dan cadangan Sembako. Tabel memisahkan keduanya untuk setiap jenis bantuan.
+- Total sudah dibayar mencakup dana tersalurkan, belanja Jumat Berkah dan biaya operasional lama. Grafik bulanan mengikuti tanggal pembayaran.
+- Sisa dana periode dihitung dari dana masuk dikurangi total yang sudah dibayar.
+- Sisa dana bantuan mengurangi sisa dana periode dengan sisa alokasi Jumat Berkah dan cadangan Sembako.
+- Cadangan Sembako mengikuti persetujuan dalam periode yang masih aktif dan belum cair, termasuk ongkir tercatat. Pembatalan melepaskan cadangan. Setelah bukti penyaluran dicatat, pengeluaran mengikuti tanggal pencairan.
 
 Sisa dana periode bukan saldo rekening; saldo awal, refund, dan transaksi yang belum
 dicatat tidak termasuk. Jumlah porsi/harga satuan data lama tidak diisi otomatis.

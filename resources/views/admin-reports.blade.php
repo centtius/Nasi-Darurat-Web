@@ -16,13 +16,13 @@
         // Status pengajuan sesuai UserSeeder: completed, dispatched, processing, pending, rejected, cancelled
         $statusLabels = [
             'completed' => 'Selesai', 'dispatched' => 'Dikirim', 'processing' => 'Diproses',
-            'pending' => 'Menunggu', 'rejected' => 'Ditolak', 'cancelled' => 'Dibatalkan',
+            'approved' => 'Disetujui', 'pending' => 'Menunggu', 'rejected' => 'Ditolak', 'cancelled' => 'Dibatalkan',
         ];
         $statusText = fn ($v) => $statusLabels[$v] ?? $label($v);
 
         // Warna diagram lingkaran (mengikuti palet tema)
         $statusColors = [
-            'pending' => '#e8932a', 'processing' => '#f5e26b', 'dispatched' => '#77bce5',
+            'approved' => '#339885', 'pending' => '#e8932a', 'processing' => '#f5e26b', 'dispatched' => '#77bce5',
             'completed' => '#00668f', 'cancelled' => '#9aa09b',
         ];
         $statusOrder = array_keys($statusColors);
@@ -48,9 +48,9 @@
         // [judul, nilai, keterangan, ikon, warna]
         $cards = [
             ['Donasi Terverifikasi', $money($summary['income']), $number($summary['donations']).' donasi dari '.$number($summary['donors']).' donatur', 'heroicon-o-banknotes', 'green'],
-            ['Alokasi Operasional 5%', $money($summary['operational_reserve']), 'Disisihkan otomatis dari donasi terverifikasi', 'heroicon-o-cog-6-tooth', 'orange'],
-            [$summary['available_for_assistance'] >= 0 ? 'Sisa Dana Bantuan' : 'Kekurangan Dana Bantuan', $money(abs($summary['available_for_assistance'])), 'Setelah alokasi 5% dan biaya penyaluran', 'heroicon-o-arrow-down-left', 'blue'],
-            ['Total Pengeluaran', $money($summary['total_expense']), $number($summary['distributions']).' pencairan kepada '.$number($summary['recipients']).' penerima', 'heroicon-o-truck', 'yellow'],
+            ['Alokasi Jumat Berkah 5%', $money($summary['friday_reserve']), 'Terpakai '.$money($summary['friday_spent']), 'heroicon-o-heart', 'orange'],
+            [$summary['available_for_assistance'] >= 0 ? 'Sisa Dana Bantuan' : 'Kekurangan Dana Bantuan', $money(abs($summary['available_for_assistance'])), 'Setelah belanja dan cadangan', 'heroicon-o-arrow-down-left', 'blue'],
+            ['Total Pengeluaran', $money($summary['expense_with_reservations']), 'Termasuk cadangan Sembako '.$money($summary['staples_reserved']), 'heroicon-o-truck', 'yellow'],
         ];
     @endphp
 
@@ -139,6 +139,21 @@
         .rp-tabs button[aria-pressed="true"] { background: #f5e26b; color: #1a1a1a; border-color: #f5e26b; }
         .rp .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
         .rp .us-table { min-width: 690px; }
+        .rp .rp-spend { margin: 14px 0; width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+        .rp .rp-spend :is(th,td) { padding: 12px; text-align: right; white-space: nowrap; }
+        .rp .rp-spend th:first-child { text-align: left; }
+        .rp .rp-spend thead { background: #f7f5ef; font-size: .82rem; }
+        .rp .rp-spend tbody tr { border-bottom: 1px solid #ece9df; }
+        .rp .rp-spend small { display:block; color:#4a524d; font-weight:400; white-space:normal; }
+        .rp .rp-spend tfoot, .rp .rp-spend td:last-child { color:#00668f; font-weight:700; }
+        .rp .rp-spend tfoot { background:#eaf6fb; }
+        @media(max-width:700px) {
+            .rp .rp-spend thead { position:absolute; clip-path:inset(50%); }
+            .rp .rp-spend :is(tbody,tfoot,tr) { display:block; padding:4px 0; }
+            .rp .rp-spend :is(th,td) { display:flex; justify-content:space-between; padding:4px 8px; flex-wrap:wrap; }
+            .rp .rp-spend small { width:100%; text-align:left; }
+            .rp .rp-spend td::before { content:attr(data-label); }
+        }
 
         @media (max-width: 1000px) { .rp-charts { grid-template-columns: 1fr; } }
         @media (prefers-reduced-motion: reduce) { .rp-presets button, .rp-tabs button, .dn-card { transition: none; } .dn-card:hover { transform: none; } }
@@ -174,6 +189,41 @@
             @endforeach
         </div>
 
+        <section class="us-sec" aria-labelledby="rp-expenses">
+            <h3 id="rp-expenses">Pengeluaran dan cadangan per jenis bantuan</h3>
+            <div style="overflow-x:auto">
+                <table class="rp-spend" aria-labelledby="rp-expenses">
+                    <thead><tr><th>Jenis</th><th>Sudah dibayar</th><th>Dicadangkan</th><th>Total</th></tr></thead>
+                    <tbody>
+                    @foreach ($summary['expense_breakdown'] as $row)
+                        <tr>
+                            <th scope="row">{{ $row['label'] }}
+                                @if ($row['shipping'] || $row['transfer'])
+                                    <small>{{ $money($row['principal']) }}
+                                        @if ($row['shipping']) + ongkir {{ $money($row['shipping']) }} @endif
+                                        @if ($row['transfer']) + biaya transfer {{ $money($row['transfer']) }} @endif
+                                    </small>
+                                @endif
+                            </th>
+                            <td data-label="Sudah dibayar">{{ $money($row['paid']) }}</td>
+                            <td data-label="Dicadangkan">{{ $money($row['reserved']) }}</td>
+                            <td data-label="Total">{{ $money($row['total']) }}</td>
+                        </tr>
+                    @endforeach
+                    </tbody>
+                    <tfoot><tr><th scope="row">Total</th>
+                        <td data-label="Sudah dibayar">{{ $money($summary['total_expense']) }}</td>
+                        <td data-label="Dicadangkan">{{ $money($summary['staples_reserved']) }}</td>
+                        <td data-label="Total">{{ $money($summary['expense_with_reservations']) }}</td>
+                    </tr></tfoot>
+                </table>
+            </div>
+            @if ($summary['staples_count'])
+                <p class="rp-muted">Cadangan Sembako untuk {{ $number($summary['staples_count']) }} pengajuan yang disetujui dalam periode ini sudah mengurangi sisa dana bantuan. Saat bukti penyaluran disimpan, dana berpindah ke kolom Sudah dibayar tanpa dipotong lagi.</p>
+                <a href="{{ \App\Filament\Pages\ManageDistributions::getUrl(['status' => 'proses']) }}" style="display:inline-block;margin-top:10px;font-weight:700;color:#00668f">Lihat penyaluran dalam proses →</a>
+            @endif
+        </section>
+
         {{-- Baris grafik: status pengajuan (kiri) + dana masuk dan pengeluaran per bulan (kanan) --}}
         <div class="rp-charts">
             <section class="us-sec" aria-labelledby="report-statuses">
@@ -202,7 +252,7 @@
                 <div class="rp-chart-head">
                     <div>
                         <h3 id="report-trend">Dana Masuk dan Pengeluaran per Bulan</h3>
-                        <p class="rp-muted">Pengeluaran meliputi bantuan yang dicairkan, kurir, transfer, dan operasional aktual. Cadangan 5% tidak dianggap sebagai belanja.</p>
+                        <p class="rp-muted">Pengeluaran mencakup bantuan yang sudah cair, ongkir, biaya transfer, belanja Jumat Berkah dan biaya terdahulu.</p>
                     </div>
                     <div class="rp-legend"><span><i class="rp-dot"></i>Dana masuk</span><span><i class="rp-dot expense"></i>Pengeluaran</span></div>
                 </div>
@@ -218,7 +268,7 @@
                     </div></div>
                     <table class="rp-sr">
                         <caption>Dana masuk dan pengeluaran per bulan</caption>
-                        <thead><tr><th scope="col">Bulan</th><th scope="col">Donasi terverifikasi</th><th scope="col">Biaya operasional</th><th scope="col">Alokasi bantuan 95%</th><th scope="col">Total pengeluaran</th></tr></thead>
+                        <thead><tr><th scope="col">Bulan</th><th scope="col">Donasi terverifikasi</th><th scope="col">Jumat Berkah dan biaya terdahulu</th><th scope="col">Alokasi bantuan 95%</th><th scope="col">Total pengeluaran</th></tr></thead>
                         <tbody>
                         @foreach ($trend as $month)
                             <tr><td>{{ $month['label'] }}</td><td>{{ $money($month['income']) }}</td><td>{{ $money($month['operational']) }}</td><td>{{ $money($month['net']) }}</td><td>{{ $money($month['total_expense']) }}</td></tr>
@@ -226,7 +276,7 @@
                         </tbody>
                     </table>
                 @else
-                    <div class="rp-empty"><strong>Belum ada transaksi pada periode ini</strong>Donasi yang belum terverifikasi dan penyaluran yang belum dicairkan tidak termasuk dalam perhitungan.</div>
+                    <div class="rp-empty"><strong>Belum ada transaksi pada periode ini</strong>Grafik hanya menampilkan donasi terverifikasi dan pengeluaran aktual.</div>
                 @endif
             </section>
         </div>
@@ -234,14 +284,17 @@
         <section class="us-sec" aria-label="Rincian penggunaan dana">
             <h3>Rincian Penggunaan Dana</h3>
             <p class="rp-muted">Biaya penyaluran dijelaskan tanpa dihitung dua kali. Data lama yang belum memiliki jumlah dan harga satuan ditandai belum dirinci.</p>
-            <p class="rp-muted">Sebanyak 5% donasi terverifikasi dialokasikan untuk operasional dan 95% untuk bantuan. Pengeluaran operasional memakai alokasi ini, sehingga tidak dipotong dua kali. Angka mengikuti periode laporan, bukan saldo rekening.</p>
+            <p class="rp-muted">Dari setiap donasi terverifikasi, 5% untuk program Jumat Berkah dan 95% untuk bantuan reguler. Belanja Jumat Berkah mengurangi cadangan program. Sisa dana bantuan sudah memperhitungkan cadangan yang belum terpakai.</p>
             <dl style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;margin:16px 0">
                 <div><dt>Alokasi bantuan 95%</dt><dd><strong>{{ $money($summary['assistance_budget']) }}</strong></dd></div>
-                <div><dt>Operasional terpakai</dt><dd><strong>{{ $money($summary['operational']) }}</strong></dd></div>
-                <div><dt>Sisa alokasi operasional</dt><dd><strong>{{ $money($summary['operational_remaining']) }}</strong></dd></div>
+                <div><dt>Belanja Jumat Berkah</dt><dd><strong>{{ $money($summary['friday_spent']) }}</strong></dd></div>
+                @if ($summary['legacy_operational'] > 0)
+                    <div><dt>Operasional terdahulu</dt><dd><strong>{{ $money($summary['legacy_operational']) }}</strong></dd></div>
+                @endif
+                <div><dt>Sisa Jumat Berkah</dt><dd><strong>{{ $money($summary['friday_remaining']) }}</strong></dd></div>
                 <div><dt>Sisa dana setelah pengeluaran aktual</dt><dd><strong>{{ $money($summary['remaining']) }}</strong></dd></div>
             </dl>
-            @if ($summary['operational_overrun'] > 0)<p class="rp-error">Operasional melebihi alokasi 5% sebesar {{ $money($summary['operational_overrun']) }}. Kelebihan ini juga mengurangi dana bantuan.</p>@endif
+            @if ($summary['operational_overrun'] > 0)<p class="rp-error">Belanja Jumat Berkah melebihi alokasi 5% sebesar {{ $money($summary['operational_overrun']) }}. Kelebihan ini juga mengurangi dana bantuan.</p>@endif
             @unless ($costsReady)<p class="rp-error">Jalankan migrasi rincian biaya pada server untuk mengaktifkan pencatatan.</p>@endunless
             @if ($costsReady)
                 <div style="margin:20px 0" wire:key="report-cost-draft">
@@ -264,12 +317,12 @@
                 @empty <tr><td colspan="6">Belum ada pengeluaran tercatat pada periode ini.</td></tr>
                 @endforelse
                 </tbody>
-                <tfoot><tr><th colspan="4">Total pengeluaran</th><th>{{ $money($summary['total_expense']) }}</th><th></th></tr></tfoot>
+                <tfoot><tr><th colspan="4">Total sudah dibayar</th><th>{{ $money($summary['total_expense']) }}</th><th></th></tr></tfoot>
             </table></div>
         </section>
         <section class="us-sec" aria-labelledby="report-detail">
             <h3 id="report-detail">Rincian Transaksi</h3>
-            <p class="rp-muted">Rincian berikut digunakan untuk mencocokkan angka ringkasan dengan transaksi sumbernya. Nominal donasi ditampilkan utuh; operasional aktual dirinci sebagai pengeluaran tersendiri.</p>
+            <p class="rp-muted">Rincian berikut digunakan untuk mencocokkan angka ringkasan dengan transaksi sumbernya. Nominal donasi ditampilkan utuh; belanja Jumat Berkah dirinci terpisah.</p>
             <div class="rp-tabs" role="group" aria-label="Jenis rincian">
                 <button type="button" wire:click="selectDetail('donations')" aria-pressed="{{ $this->detail === 'donations' ? 'true' : 'false' }}">Donasi Terverifikasi</button>
                 <button type="button" wire:click="selectDetail('distributions')" aria-pressed="{{ $this->detail === 'distributions' ? 'true' : 'false' }}">Penyaluran Dicairkan</button>

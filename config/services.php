@@ -2,6 +2,8 @@
 
 return [
 
+    'apk' => ['download_url' => env('APK_DOWNLOAD_URL')],
+
     'postmark' => [
         'key' => env('POSTMARK_API_KEY'),
     ],

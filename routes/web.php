@@ -17,7 +17,17 @@ Route::get('chat-lampiran/{message}', \App\Http\Controllers\Web\ChatAttachmentCo
 
 Route::get('laporan-bukti/{report}/{item}', \App\Http\Controllers\Web\ReportProofController::class)->middleware(['signed', 'throttle:60,1'])->whereNumber('report')->whereNumber('item')->name('report.proof');
 
-Route::view('/', 'landing_page')->name('landing');
+Route::get('/', function () {
+    $policy = null;
+    try {
+        if (\Illuminate\Support\Facades\Schema::hasTable('assistance_policy')) {
+            $policy = \App\Models\AssistancePolicy::query()->find(1, ['monthly_request_limit', 'max_request_cost']);
+        }
+    } catch (\Illuminate\Database\QueryException $exception) {
+        report($exception);
+    }
+    return view('landing_page', compact('policy'));
+})->name('landing');
 Route::view('donasi/selesai', 'payment-return');
 Route::view('donasi/gagal', 'payment-return');
 Route::view('akun/pulihkan', 'mobile-password')->middleware('cache.headers:no_store');

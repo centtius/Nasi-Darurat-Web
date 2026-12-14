@@ -28,9 +28,6 @@ class Reports extends Page
 {
     use ReviewPageHelpers;
 
-    /** Cadangan operasional 5%; tidak otomatis dibukukan sebagai pengeluaran. */
-    public const OPERATIONAL_RATE = 0.05;
-
     protected static ?string $slug = 'laporan';
 
     protected static string $view = 'admin-reports';
@@ -109,11 +106,11 @@ class Reports extends Page
             Section::make('Rincian penyaluran')->statePath('distribution')
                 ->description('Total rincian harus sama dengan bantuan, kurir, dan transfer yang sudah dicairkan.')
                 ->schema(fn () => $this->costForm(false))->visible(fn (Get $get) => (bool) $get('add_distribution')),
-            Toggle::make('add_operational')->label('Isi biaya operasional baru')->live()->default(false),
-            Section::make('Biaya operasional aktual')->statePath('operational')
-                ->description('Isi belanja yang benar-benar dibayar pada periode laporan. Bukan cadangan 5%.')
+            Toggle::make('add_operational')->label('Catat belanja Jumat Berkah')->live()->default(false),
+            Section::make('Pengeluaran Jumat Berkah')->statePath('operational')
+                ->description('Isi hanya belanja program Jumat Berkah yang sudah dibayar. Jangan masukkan ulang bantuan yang dicatat lewat Penyaluran.')
                 ->schema(fn () => $this->costForm(true))->visible(fn (Get $get) => (bool) $get('add_operational')),
-            Select::make('void_ids')->label('Catatan operasional yang perlu dibatalkan (opsional)')->multiple()->searchable()
+            Select::make('void_ids')->label('Batalkan catatan belanja yang keliru (opsional)')->multiple()->searchable()
                 ->helperText('Pilih hanya catatan yang keliru. Pembatalan diproses saat Kirim ke Donatur; jejak audit dan laporan terdahulu tetap tersimpan.')
                 ->options(fn () => Schema::hasTable('report_cost_items') ? $this->report()->operationalRows()->latest('id')->get()
                     ->mapWithKeys(fn ($i) => [$i->id => 'ND-OP-'.$i->id.' | '.$i->description.' | '.ReportData::rp($i->amount)])->all() : []),
@@ -131,7 +128,7 @@ class Reports extends Page
                 ->getSearchResultsUsing(fn (string $search) => DB::table('distributions')->whereNotNull('disbursed_at')->where('id', (int) preg_replace('/\D/', '', $search))->get()
                     ->mapWithKeys(fn ($d) => [$d->id => 'ND-DEL-'.$d->id.' | Bantuan '.ReportData::rp($d->assistance_amount).' | Kurir '.ReportData::rp($d->shipping_fee).' | Transfer '.ReportData::rp($d->transfer_fee)])->all())];
         $fields[] = Repeater::make('items')->label('Rincian penggunaan dana')->minItems(1)->maxItems(50)->defaultItems(1)->schema([
-            Select::make('category')->label('Kategori')->options($operational ? ['operational' => 'Operasional'] : array_diff_key(ReportCosts::LABELS, ['operational' => true]))->default($operational ? 'operational' : 'assistance')->required(),
+            Select::make('category')->label('Kategori')->options($operational ? ['jumat_berkah' => 'Jumat Berkah'] : array_diff_key(ReportCosts::LABELS, ['operational' => true, 'jumat_berkah' => true]))->default($operational ? 'jumat_berkah' : 'assistance')->required(),
             TextInput::make('description')->label('Uraian publik (contoh: paket makanan / kemasan)')->maxLength(200)->required(),
             TextInput::make('quantity')->label('Jumlah')->integer()->minValue(1)->maxValue(100000)->default(1)->required(),
             TextInput::make('unit')->label('Satuan (porsi, buah, perjalanan)')->maxLength(30)->required(),
@@ -212,7 +209,7 @@ class Reports extends Page
     }
 
     /**
-     * Biaya operasional berasal dari pengeluaran aktual yang dicatat admin.
+     * Belanja Jumat Berkah dicatat saat dibayar.
      * Cadangan 5% bukan pengeluaran dan tidak dikurangkan lagi.
      *
      * @return array{0: array, 1: array}
@@ -222,7 +219,7 @@ class Reports extends Page
         $summary = $report->summary();
         $summary['net'] = round($summary['assistance_budget'], 2);
         $trend = array_map(function ($month) {
-            $month['net'] = round($month['income'] - round($month['income'] * self::OPERATIONAL_RATE, 2), 2);
+            $month['net'] = round($month['income'] - round($month['income'] * ReportData::FRIDAY_RATE, 2), 2);
 
             return $month;
         }, $report->trend());
@@ -243,7 +240,7 @@ class Reports extends Page
             'summary' => $summary, 'trend' => $trend, 'costItems' => $report->costItems(), 'costsReady' => Schema::hasTable('report_cost_items'),
             'statuses' => $report->requestStatuses(), 'rows' => $query->forPage($page, 10)->get(),
             'total' => $total, 'page' => $page, 'last' => $last,
-            'rate' => (int) round(self::OPERATIONAL_RATE * 100),
+            'rate' => (int) round(ReportData::FRIDAY_RATE * 100),
             'period' => $report->start->locale('id')->translatedFormat('d M Y').' – '.$report->end->locale('id')->translatedFormat('d M Y'),
         ];
     }
@@ -308,8 +305,8 @@ class Reports extends Page
                 }
                 [$summary, $trend] = $this->withOperational($report);
                 $payload = [
-                    'period' => ['from' => $this->from, 'until' => $this->until], 'schema_version' => 3,
-                    'operational_rate' => self::OPERATIONAL_RATE, 'cost_items' => $report->costItems(),
+                    'period' => ['from' => $this->from, 'until' => $this->until], 'schema_version' => 4,
+                    'friday_rate' => ReportData::FRIDAY_RATE, 'cost_items' => $report->costItems(),
                     'summary' => $summary, 'needs' => $report->needs(), 'statuses' => $report->requestStatuses(), 'trend' => $trend,
                 ];
                 DB::table('published_reports')->insert([

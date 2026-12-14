@@ -11,14 +11,14 @@ use Illuminate\Validation\ValidationException;
 /** Details explain existing disbursements; only standalone operational entries add expenses. */
 class ReportCosts
 {
-    public const LABELS = ['assistance' => 'Bantuan', 'shipping' => 'Kurir / pengiriman', 'transfer' => 'Biaya transfer', 'operational' => 'Operasional'];
+    public const LABELS = ['assistance' => 'Bantuan', 'shipping' => 'Kurir / pengiriman', 'transfer' => 'Biaya transfer', 'operational' => 'Operasional terdahulu', 'jumat_berkah' => 'Jumat Berkah'];
 
     public function voidOperational(int $id): void
     {
         $user = auth()->user();
         abort_unless($user && $user->staff_role === 'super_admin' && $user->account_status === 'active' && ! $user->trashed(), 403);
         DB::transaction(function () use ($id, $user) {
-            $item = DB::table('report_cost_items')->where('id', $id)->whereNull('distribution_id')->where('category', 'operational')->whereNull('voided_at')->lockForUpdate()->first();
+            $item = DB::table('report_cost_items')->where('id', $id)->whereNull('distribution_id')->whereIn('category', ['operational', 'jumat_berkah'])->whereNull('voided_at')->lockForUpdate()->first();
             abort_unless($item, 404);
             DB::table('report_cost_items')->where('id', $id)->update(['voided_at' => now(), 'voided_by' => $user->id, 'updated_at' => now()]);
         });
@@ -32,7 +32,7 @@ class ReportCosts
             'distribution_id' => [$operational ? 'nullable' : 'required', 'integer'],
             'spent_date' => [$operational ? 'required' : 'nullable', 'date_format:Y-m-d', 'after_or_equal:2000-01-01', 'before_or_equal:'.CarbonImmutable::now(ReportData::TZ)->toDateString()],
             'items' => ['required', 'array', 'min:1', 'max:50'],
-            'items.*.category' => ['required', 'in:'.($operational ? 'operational' : 'assistance,shipping,transfer')],
+            'items.*.category' => ['required', 'in:'.($operational ? 'jumat_berkah' : 'assistance,shipping,transfer')],
             'items.*.description' => ['required', 'string', 'max:200'],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:100000'],
             'items.*.unit' => ['required', 'string', 'max:30'],

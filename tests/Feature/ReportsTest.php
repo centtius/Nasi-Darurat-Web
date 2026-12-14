@@ -67,6 +67,13 @@ class ReportsTest extends TestCase
             $t->timestamp('deleted_at')->nullable();
             $t->timestamp('created_at');
         });
+        Schema::create('assistance_reviews', function (Blueprint $t) {
+            $t->integer('request_id');
+            $t->boolean('is_current');
+            $t->string('decision');
+            $t->decimal('approved_budget', 14, 2);
+            $t->timestamp('reviewed_at');
+        });
         Schema::create('distributions', function (Blueprint $t) {
             $t->id();
             $t->integer('request_id');
@@ -288,7 +295,7 @@ class ReportsTest extends TestCase
         $service = app(\App\Support\ReportCosts::class);
         $service->record($this->distributionDetail(), false);
         $service->record(['spent_date' => '2026-10-15', 'items' => [
-            ['category' => 'operational', 'description' => 'Kemasan', 'quantity' => 70, 'unit' => 'buah', 'unit_price' => 1000],
+            ['category' => 'jumat_berkah', 'description' => 'Kemasan', 'quantity' => 70, 'unit' => 'buah', 'unit_price' => 1000],
         ]], true);
         $report = $this->report();
         $s = $report->summary();
@@ -323,7 +330,7 @@ class ReportsTest extends TestCase
         $this->assertNull($this->report()->costItems()[0]['quantity']);
         $this->assertFalse($this->report()->costItems()[0]['itemized']);
         foreach (['2026-10-01', '2026-11-01'] as $date) app(\App\Support\ReportCosts::class)->record([
-            'spent_date' => $date, 'items' => [['category' => 'operational', 'description' => 'Operasional', 'quantity' => 1, 'unit' => 'paket', 'unit_price' => '100.25']]], true);
+            'spent_date' => $date, 'items' => [['category' => 'jumat_berkah', 'description' => 'Operasional', 'quantity' => 1, 'unit' => 'paket', 'unit_price' => '100.25']]], true);
         $this->assertSame(100.25, $this->report()->summary()['operational']);
         $this->assertSame('2026-09-30 17:00:00', DB::table('report_cost_items')->orderBy('id')->value('spent_at'));
     }
@@ -333,7 +340,7 @@ class ReportsTest extends TestCase
         $this->fixtures(); $this->costSchema();
         foreach ([0, -1, 1.5] as $quantity) {
             try { app(\App\Support\ReportCosts::class)->record(['spent_date' => '2026-10-01', 'items' => [
-                ['category' => 'operational', 'description' => 'Belanja', 'quantity' => $quantity, 'unit' => 'buah', 'unit_price' => 1000]]], true);
+                ['category' => 'jumat_berkah', 'description' => 'Belanja', 'quantity' => $quantity, 'unit' => 'buah', 'unit_price' => 1000]]], true);
                 $this->fail('Invalid quantity accepted'); }
             catch (\Illuminate\Validation\ValidationException $e) { $this->assertNotEmpty($e->errors()); }
         }
@@ -352,7 +359,7 @@ class ReportsTest extends TestCase
         app(\App\Support\ReportCosts::class)->record($this->distributionDetail() + ['proof' => \Illuminate\Http\UploadedFile::fake()->createWithContent('nota.pdf', '%PDF-1.4 receipt')], false);
         $page = new Reports(); $page->from = '2026-10-01'; $page->until = '2026-10-31'; $page->publishToDonors();
         $snapshot = json_decode(DB::table('published_reports')->value('payload'), true);
-        $this->assertSame(3, $snapshot['schema_version']);
+        $this->assertSame(4, $snapshot['schema_version']);
         $this->assertStringNotContainsString('Penerima contoh', json_encode($snapshot));
         // Later edits leave the report and its receipt immutable.
         app(\App\Support\ReportCosts::class)->record($this->distributionDetail(), false);
@@ -378,7 +385,7 @@ class ReportsTest extends TestCase
     {
         return ['add_distribution' => true, 'distribution' => $this->distributionDetail(),
             'add_operational' => true, 'operational' => ['spent_date' => '2026-10-15', 'items' => [
-                ['category' => 'operational', 'description' => 'Kemasan', 'quantity' => 80, 'unit' => 'buah', 'unit_price' => 500],
+                ['category' => 'jumat_berkah', 'description' => 'Kemasan', 'quantity' => 80, 'unit' => 'buah', 'unit_price' => 500],
             ]], 'void_ids' => []];
     }
 
@@ -488,6 +495,82 @@ class ReportsTest extends TestCase
             ->set('costDraft.add_distribution', false)->set('costDraft.add_operational', false)
             ->assertSee('wire:poll.5s.visible="refreshReport"', false);
     }
+    public function test_medicine_transfers_are_distinct_from_meal_funds(): void
+    {
+        $this->fixtures();
+        Schema::table('assistance_requests', fn (Blueprint $t) => $t->string('aid_category')->nullable());
+        DB::table('assistance_requests')->where('id', 1)->update(['aid_category' => 'medicine']);
+        $s = $this->report()->summary();
+        $rows = array_column($s['expense_breakdown'], null, 'label');
+        $this->assertSame(26000.0, $rows['Obat']['paid']);
+        $this->assertSame(1000.0, $rows['Obat']['transfer']);
+        $this->assertSame(0.0, $rows['Dana makan']['paid']);
+        $this->assertSame(25000.0, $rows['Makanan']['paid']);
+        $this->assertSame($s['total_expense'], array_sum(array_column($rows, 'paid')));
+    }
+
+    public function test_staples_reduce_available_funds_once_from_approval_to_disbursement(): void
+    {
+        $this->fixtures(); $this->costSchema(); $this->publicationSchema();
+        DB::table('donations')->where('status', 'confirmed')->update(['amount' => 350000]);
+        DB::table('distributions')->where('request_id', 3)->delete();
+        $request = DB::table('assistance_requests')->where('id', 3);
+        $review = ['request_id' => 3, 'is_current' => true, 'decision' => 'approved',
+            'approved_budget' => 14998, 'reviewed_at' => '2026-09-30 17:00:00'];
+        DB::table('assistance_reviews')->insert([$review, ['is_current' => false] + $review]);
+        $this->assertSame(0.0, $this->report()->summary()['staples_reserved']);
+        $request->update(['status' => 'approved']);
+        $this->assertSame(14998.0, $this->report()->summary()['staples_reserved']);
+        $request->update(['status' => 'cancelled']);
+        $this->assertSame(0.0, $this->report()->summary()['staples_reserved']);
+        $request->update(['status' => 'processing']);
+        DB::table('assistance_reviews')->update(['reviewed_at' => '2026-09-30 16:59:59']);
+        $this->assertSame(0.0, $this->report()->summary()['staples_reserved']);
+        DB::table('assistance_reviews')->update(['reviewed_at' => $review['reviewed_at']]);
+        DB::table('distributions')->insert(['request_id' => 3, 'assistance_amount' => 14998, 'shipping_fee' => 9000,
+            'transfer_fee' => 0, 'status' => 'preparing']);
+        $s = $this->report()->summary();
+        $this->assertSame(23998.0, $s['staples_reserved']);
+        $this->assertSame(74998.0, $s['expense_with_reservations']);
+        $this->assertSame(0.0, $s['expense_breakdown'][0]['paid']);
+        $this->assertSame(9000.0, $s['expense_breakdown'][0]['shipping']);
+        $this->assertSame(74998.0, array_sum(array_column($s['expense_breakdown'], 'total')));
+        $this->assertSame(590002.0, $s['available_for_assistance']);
+        $this->assertSame(51000.0, $s['total_expense']);
+        Livewire::test(Reports::class, ['from' => '2026-10-01', 'until' => '2026-10-31'])
+            ->assertSee('Total Pengeluaran')->assertSee('Rp 23.998,00')->assertSee('Rp 74.998,00')->assertSee('Dicadangkan')
+            ->call('publishToDonors')->assertHasNoErrors();
+        $published = json_decode(DB::table('published_reports')->value('payload'), true);
+        $this->assertSame(23998, $published['summary']['staples_reserved']);
+        $this->assertSame(23998, $published['summary']['expense_breakdown'][0]['total']);
+        $this->assertSame(35000, $published['summary']['friday_reserve']);
+        $dist = DB::table('distributions')->where('request_id', 3);
+        $dist->update(['status' => 'stopped']);
+        $this->assertSame(0.0, $this->report()->summary()['staples_reserved']);
+        $dist->update(['status' => 'disbursed', 'disbursed_at' => '2026-10-15 00:00:00']);
+        $s = $this->report()->summary();
+        $this->assertSame(0.0, $s['staples_reserved']);
+        $this->assertSame(590002.0, $s['available_for_assistance']);
+        $this->assertSame(74998.0, $s['total_expense']);
+        $this->assertSame(74998.0, $s['expense_with_reservations']);
+        $this->assertSame(23998.0, $s['expense_breakdown'][0]['paid']);
+        $this->assertSame(23998.0, $this->report()->needs()[1]['amount']);
+        $this->assertSame(74998.0, $this->report()->trend()[0]['total_expense']);
+    }
+
+    public function test_historical_costs_are_not_relabelled_as_friday_spending(): void
+    {
+        $this->fixtures(); $this->costSchema();
+        DB::table('report_cost_items')->insert(['category' => 'operational', 'description' => 'Kemasan lama',
+            'quantity' => 1, 'unit' => 'paket', 'unit_price' => 1000, 'amount' => 1000,
+            'spent_at' => '2026-10-15 12:00:00', 'recorded_by' => 99]);
+        $summary = $this->report()->summary();
+        $this->assertSame(1000.0, $summary['legacy_operational']);
+        $this->assertSame(0.0, $summary['friday_spent']);
+        $this->assertSame($summary['friday_reserve'], $summary['friday_remaining']);
+        $this->assertSame(52000.0, $summary['total_expense']);
+    }
+
     public function test_five_percent_is_reserved_and_actual_spending_is_not_deducted_twice(): void
     {
         $this->fixtures(); $this->costSchema(); $this->publicationSchema();
@@ -501,29 +584,30 @@ class ReportsTest extends TestCase
         $this->assertSame(649000.0, $summary['remaining']);
         $service = app(\App\Support\ReportCosts::class);
         $service->record(['spent_date' => '2026-10-15', 'items' => [
-            ['category' => 'operational', 'description' => 'Kemasan', 'quantity' => 10, 'unit' => 'buah', 'unit_price' => 1000],
+            ['category' => 'jumat_berkah', 'description' => 'Kemasan', 'quantity' => 10, 'unit' => 'buah', 'unit_price' => 1000],
         ]], true);
         $summary = $this->report()->summary();
         $this->assertSame(25000.0, $summary['operational_remaining']);
+        $this->assertSame(10000.0, $summary['friday_spent']);
         $this->assertSame(614000.0, $summary['available_for_assistance']);
         $this->assertSame(61000.0, $summary['total_expense']);
         $this->assertSame(639000.0, $summary['remaining']);
         $service->record(['spent_date' => '2026-10-15', 'items' => [
-            ['category' => 'operational', 'description' => 'Operasional tambahan', 'quantity' => 1, 'unit' => 'transaksi', 'unit_price' => 30000],
+            ['category' => 'jumat_berkah', 'description' => 'Operasional tambahan', 'quantity' => 1, 'unit' => 'transaksi', 'unit_price' => 30000],
         ]], true);
         $summary = $this->report()->summary();
         $this->assertSame(0.0, $summary['operational_remaining']);
         $this->assertSame(5000.0, $summary['operational_overrun']);
         $this->assertSame(609000.0, $summary['available_for_assistance']);
         Livewire::test(Reports::class, ['from' => '2026-10-01', 'until' => '2026-10-31'])
-            ->assertSee('Alokasi Operasional 5%')->assertSee('Sisa Dana Bantuan')
+            ->assertSee('Alokasi Jumat Berkah 5%')->assertSee('Sisa Dana Bantuan')
             ->callAction('export')->assertHasNoErrors();
         $payload = json_decode(DB::table('published_reports')->value('payload'), true);
-        $this->assertSame(3, $payload['schema_version']);
+        $this->assertSame(4, $payload['schema_version']);
         $this->assertSame(35000, $payload['summary']['operational_reserve']);
         $this->assertSame(609000, $payload['summary']['available_for_assistance']);
         $stream = fopen('php://temp', 'w+'); $this->report()->writeCsv($stream); rewind($stream);
         $csv = stream_get_contents($stream); fclose($stream);
-        $this->assertStringContainsString('Alokasi operasional 5% (Rp)', $csv);
+        $this->assertStringContainsString('Alokasi Jumat Berkah 5% (Rp)', $csv);
     }
 }

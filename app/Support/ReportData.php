@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Schema;
 class ReportData
 {
     public const TZ = 'Asia/Jakarta';
+    public const FRIDAY_RATE = 0.05;
 
     private ?bool $gatewayColumns = null;
 
@@ -80,7 +81,37 @@ class ReportData
 
     public function operationalRows(): Builder
     {
-        return $this->between(DB::table('report_cost_items')->whereNull('distribution_id')->where('category', 'operational')->whereNull('voided_at'), 'spent_at');
+        return $this->between(DB::table('report_cost_items')->whereNull('distribution_id')->whereIn('category', ['operational', 'jumat_berkah'])->whereNull('voided_at'), 'spent_at');
+    }
+
+    /** Current open commitments, grouped by approval date. Never book a pending request as cash paid. */
+    private function staplesCommitments(): array
+    {
+        $query = DB::table('assistance_requests as r')
+            ->join('assistance_reviews as a', 'a.request_id', '=', 'r.id')
+            ->leftJoin('distributions as d', 'd.request_id', '=', 'r.id')
+            ->where('r.assistance_type', 'staples')->whereNull('r.deleted_at')
+            ->whereIn('r.status', ['approved', 'processing', 'dispatched'])
+            ->where('a.is_current', true)->where('a.decision', 'approved')->where('a.approved_budget', '>', 0)
+            ->whereNull('d.disbursed_at')
+            ->where(fn ($q) => $q->whereNull('d.id')->orWhere('d.status', 'preparing'));
+        $row = $this->between($query, 'a.reviewed_at')
+            ->selectRaw('COUNT(*) AS total, SUM(COALESCE(d.assistance_amount, a.approved_budget)) AS goods, SUM(d.shipping_fee) AS shipping')->first();
+
+        return [
+            'staples_count' => (int) $row->total,
+            'staples_goods' => (float) $row->goods,
+            'staples_shipping' => (float) $row->shipping,
+            'staples_reserved' => round((float) $row->goods + (float) $row->shipping, 2),
+        ];
+    }
+
+    private function aidType(): string
+    {
+        // The APK also uses money transfers to buy medicine.
+        return Schema::hasColumn('assistance_requests', 'aid_category')
+            ? "CASE WHEN r.aid_category = 'medicine' THEN 'medicine' ELSE r.assistance_type END"
+            : 'r.assistance_type';
     }
 
     /** Legacy distributions remain explicit lump sums until an admin records their quantities. */
@@ -124,21 +155,31 @@ class ReportData
         $out = $this->distributions()->join('assistance_requests as r', 'r.id', '=', 'd.request_id')
             ->selectRaw('COUNT(*) AS total, COUNT(DISTINCT r.user_id) AS people, COALESCE(SUM(d.assistance_amount), 0) AS assistance, COALESCE(SUM(d.shipping_fee), 0) AS shipping, COALESCE(SUM(d.transfer_fee), 0) AS transfer')->first();
 
-        $operational = Schema::hasTable('report_cost_items') ? (float) $this->operationalRows()->sum('amount') : 0.0;
-        $reserve = round((float) $income->amount * 0.05, 2);
+        $commitments = $this->staplesCommitments();
+        $spending = Schema::hasTable('report_cost_items') ? $this->operationalRows()
+            ->selectRaw('category, SUM(amount) AS amount')->groupBy('category')->pluck('amount', 'category') : [];
+        $friday = (float) ($spending['jumat_berkah'] ?? 0);
+        $legacy = (float) ($spending['operational'] ?? 0);
+        $reserve = round((float) $income->amount * self::FRIDAY_RATE, 2);
         $expense = (float) $out->assistance + (float) $out->shipping + (float) $out->transfer;
+        $remaining = round((float) $income->amount - $expense - $friday - $legacy, 2);
+        $unused = round(max(0, $reserve - $friday), 2);
         return [
+            ...$commitments,
             'assistance_budget' => round((float) $income->amount - $reserve, 2),
-            'operational_remaining' => round(max(0, $reserve - $operational), 2),
-            'operational_overrun' => round(max(0, $operational - $reserve), 2),
-            'available_for_assistance' => round((float) $income->amount - $expense - max($reserve, $operational), 2),
-            'operational' => $operational,
-            'operational_reserve' => round((float) $income->amount * 0.05, 2),
-            'total_expense' => round((float) $out->assistance + (float) $out->shipping + (float) $out->transfer + $operational, 2),
-            'remaining' => round((float) $income->amount - (float) $out->assistance - (float) $out->shipping - (float) $out->transfer - $operational, 2),
+            'friday_reserve' => $reserve, 'friday_spent' => $friday, 'friday_remaining' => $unused,
+            'legacy_operational' => $legacy,
+            'available_for_assistance' => round($remaining - $unused - $commitments['staples_reserved'], 2),
+            // Keep prior clients' aggregate fields while separating historical costs from Jumat Berkah.
+            'operational' => round($legacy + $friday, 2), 'operational_reserve' => $reserve,
+            'operational_remaining' => $unused, 'operational_overrun' => round(max(0, $friday - $reserve), 2),
+            'total_expense' => round($expense + $legacy + $friday, 2),
+            'expense_with_reservations' => round($expense + $legacy + $friday + $commitments['staples_reserved'], 2),
+            'expense_breakdown' => $this->expenseBreakdown($commitments, $friday, $legacy),
+            'remaining' => $remaining,
             'income' => (float) $income->amount, 'donations' => (int) $income->total, 'donors' => (int) $income->people,
             'assistance' => (float) $out->assistance, 'shipping' => (float) $out->shipping, 'transfer' => (float) $out->transfer,
-            'expense' => (float) $out->assistance + (float) $out->shipping + (float) $out->transfer,
+            'expense' => $expense,
             'distributions' => (int) $out->total, 'recipients' => (int) $out->people,
         ];
     }
@@ -146,8 +187,38 @@ class ReportData
     public function types(): array
     {
         return $this->distributions()->join('assistance_requests as r', 'r.id', '=', 'd.request_id')
-            ->selectRaw('r.assistance_type AS type, COUNT(*) AS total, COALESCE(SUM(d.assistance_amount + d.shipping_fee + d.transfer_fee), 0) AS amount')
-            ->groupBy('r.assistance_type')->orderBy('r.assistance_type')->get()->all();
+            ->selectRaw($this->aidType().' AS type, COUNT(*) AS total,
+                SUM(d.assistance_amount) AS principal, SUM(d.shipping_fee) AS shipping, SUM(d.transfer_fee) AS transfer,
+                SUM(COALESCE(d.assistance_amount, 0) + COALESCE(d.shipping_fee, 0) + COALESCE(d.transfer_fee, 0)) AS amount')
+            ->groupBy('type')->orderBy('type')->get()->all();
+    }
+
+    private function expenseBreakdown(array $commitments, float $friday, float $legacy): array
+    {
+        $types = collect($this->types())->keyBy('type');
+        $labels = ['staples' => 'Sembako', 'money' => 'Dana makan', 'medicine' => 'Obat'];
+        foreach ($types as $type => $record) {
+            $labels[$type] ??= self::label($type);
+        }
+        $rows = [];
+        foreach ($labels as $type => $label) {
+            $record = $types->get($type);
+            $paid = (float) ($record->amount ?? 0);
+            $reserved = $type === 'staples' ? $commitments['staples_reserved'] : 0.0;
+            $rows[] = [
+                'label' => $label, 'paid' => $paid, 'reserved' => $reserved, 'total' => round($paid + $reserved, 2),
+                'principal' => (float) ($record->principal ?? 0) + ($type === 'staples' ? $commitments['staples_goods'] : 0),
+                'shipping' => (float) ($record->shipping ?? 0) + ($type === 'staples' ? $commitments['staples_shipping'] : 0),
+                'transfer' => (float) ($record->transfer ?? 0),
+            ];
+        }
+        foreach (['Jumat Berkah' => $friday, 'Operasional terdahulu' => $legacy] as $label => $paid) {
+            if ($paid > 0) {
+                $rows[] = ['label' => $label, 'paid' => $paid, 'reserved' => 0.0, 'total' => $paid,
+                    'principal' => $paid, 'shipping' => 0.0, 'transfer' => 0.0];
+            }
+        }
+        return $rows;
     }
 
     public function needs(): array
@@ -216,7 +287,8 @@ class ReportData
     public function distributionRows(): Builder
     {
         return $this->distributions()->join('assistance_requests as r', 'r.id', '=', 'd.request_id')
-            ->select('d.id', 'd.request_id', 'd.disbursed_at as event_at', 'r.recipient_name as person', 'r.assistance_type', 'd.status', 'd.assistance_amount', 'd.shipping_fee', 'd.transfer_fee')
+            ->select('d.id', 'd.request_id', 'd.disbursed_at as event_at', 'r.recipient_name as person', 'd.status', 'd.assistance_amount', 'd.shipping_fee', 'd.transfer_fee')
+            ->selectRaw($this->aidType().' AS assistance_type')
             ->orderByDesc('d.disbursed_at')->orderByDesc('d.id');
     }
 
@@ -267,15 +339,27 @@ class ReportData
         $write(['RINCIAN PENGGUNAAN DANA']);
         $write(['Tanggal (WIB)', 'Referensi', 'Kategori', 'Uraian', 'Jumlah', 'Satuan', 'Harga satuan (Rp)', 'Total (Rp)', 'Kelengkapan']);
         foreach ($this->costItems() as $row) $write([$row['date'], $row['reference'], $row['category_label'], $row['description'], $row['quantity'], $row['unit'], $row['unit_price'], $row['amount'], $row['itemized'] ? 'Dirinci' : 'Belum dirinci']);
-        $write(['Alokasi operasional 5% (Rp)', $s['operational_reserve']]);
+        $write(['Alokasi Jumat Berkah 5% (Rp)', $s['friday_reserve']]);
         $write(['Alokasi bantuan 95% (Rp)', $s['assistance_budget']]);
-        $write(['Sisa alokasi operasional (Rp)', $s['operational_remaining']]);
-        $write(['Operasional melebihi alokasi (Rp)', $s['operational_overrun']]);
+        $write(['Sisa alokasi Jumat Berkah (Rp)', $s['friday_remaining']]);
+        $write(['Jumat Berkah melebihi alokasi (Rp)', $s['operational_overrun']]);
+        $write(['Sembako disetujui dalam periode dan belum dicairkan', $s['staples_count']]);
+        $write(['Nilai Sembako dicadangkan (Rp)', $s['staples_goods']]);
+        $write(['Ongkir Sembako dicadangkan (Rp)', $s['staples_shipping']]);
+        $write(['Total cadangan Sembako (Rp)', $s['staples_reserved']]);
         $write(['Sisa dana bantuan (Rp)', $s['available_for_assistance']]);
-        $write(['Operasional aktual (Rp)', $s['operational']]);
-        $write(['Total pengeluaran (Rp)', $s['total_expense']]);
+        $write(['Belanja Jumat Berkah (Rp)', $s['friday_spent']]);
+        $write(['Operasional terdahulu (Rp)', $s['legacy_operational']]);
+        $write(['Total sudah dibayar (Rp)', $s['total_expense']]);
+        $write(['Total Pengeluaran (termasuk cadangan Sembako) (Rp)', $s['expense_with_reservations']]);
         $write([$s['remaining'] >= 0 ? 'Sisa dana periode (Rp)' : 'Kekurangan dana periode (Rp)', abs($s['remaining'])]);
-        $write(['TREN BULANAN', 'Donasi terverifikasi (Rp)', 'Biaya penyaluran (Rp)', 'Operasional aktual (Rp)', 'Total pengeluaran (Rp)']);
+        $write([]);
+        $write(['Jenis pengeluaran', 'Sudah dibayar (Rp)', 'Dicadangkan (Rp)', 'Total (Rp)', 'Nilai bantuan atau belanja (Rp)', 'Ongkir (Rp)', 'Biaya transfer (Rp)']);
+        foreach ($s['expense_breakdown'] as $row) {
+            $write(array_values($row));
+        }
+        $write([]);
+        $write(['TREN BULANAN', 'Donasi terverifikasi (Rp)', 'Biaya penyaluran (Rp)', 'Jumat Berkah dan operasional terdahulu (Rp)', 'Total pengeluaran (Rp)']);
         foreach ($this->trend() as $row) {
             $write(array_values($row));
         }

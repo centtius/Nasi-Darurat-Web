@@ -198,7 +198,7 @@
 
                                             @if ($proof)
                                                 <a class="ds-act" href="{{ $proof }}" target="_blank" rel="noopener">{{ $money ? 'Bukti Transfer' : 'Bukti Penyaluran' }}</a>
-                                            @elseif ($money && $r->dist_status === 'preparing')
+                                            @elseif ($r->dist_status === 'preparing' && ($money || $r->fulfillment_method !== 'external_delivery' || $r->courier_booked))
                                                 <a class="ds-act" href="{{ \App\Filament\Resources\DistributionResource::getUrl('edit', ['record' => $r->dist_id, 'action' => 'disburse']) }}">Unggah Bukti</a>
                                             @endif
 
@@ -208,7 +208,7 @@
 
                                             {{-- Biteship hanya untuk barang, bukan uang --}}
                                             @if (! $money && $r->dist_id && $r->fulfillment_method === 'external_delivery' && $r->state === 'proses')
-                                                <a class="ds-act sec" href="{{ route('admin.shipping.show', $r->dist_id) }}">Lacak Biteship</a>
+                                                <a class="ds-act sec" href="{{ route('admin.shipping.show', $r->dist_id) }}">{{ $r->courier_booked ? 'Lacak Biteship' : 'Pesan kurir Biteship' }}</a>
                                             @endif
                                         </div>
                                     </td>
