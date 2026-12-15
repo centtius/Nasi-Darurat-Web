@@ -269,6 +269,13 @@
                     @endforeach
                 </div>
             @endif
+            @if ($this->detail !== 'donations' && $summary['staples_reserved'] > 0)
+                <div class="rp-line rp-totals">
+                    <strong>Bantuan dalam Proses</strong>
+                    <span>Sembako <b>{{ $money($summary['staples_reserved']) }}</b></span>
+                    <span>{{ $number($summary['staples_count']) }} pengajuan menunggu penyaluran</span>
+                </div>
+            @endif
             @if ($rows->isEmpty())
                 <div class="rp-empty">Tidak ada transaksi yang sesuai dengan filter ini.</div>
             @else

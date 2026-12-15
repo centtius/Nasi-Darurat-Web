@@ -571,8 +571,18 @@ class ReportsTest extends TestCase
         $this->assertSame(51000.0, $s['total_expense']);
         Livewire::test(Reports::class, ['from' => '2026-10-01', 'until' => '2026-10-31'])
             ->assertSee('Total Pengeluaran')->assertSee('Rp 51.000,00')->assertSee('Rp 590.002,00')
+            ->assertSee('Bantuan dalam Proses')->assertSee('Rp 23.998,00')->assertSee('1 pengajuan menunggu penyaluran')
+            ->call('selectDetail', 'donations')->assertDontSee('Bantuan dalam Proses')
+            ->call('selectDetail', 'distributions')->assertSee('Bantuan dalam Proses')
             ->assertDontSee('disisihkan untuk')->assertDontSee('Lihat pengajuan')->assertDontSee('Rp 74.998,00')
             ->call('publishToDonors')->assertHasNoErrors();
+        $stream = fopen('php://temp', 'w+');
+        $this->report()->writeCsv($stream);
+        rewind($stream);
+        $csv = stream_get_contents($stream);
+        fclose($stream);
+        $this->assertStringContainsString('"Total Sembako dalam proses (Rp)";23998', $csv);
+        $this->assertStringNotContainsString('cadang', strtolower($csv));
         $published = json_decode(DB::table('published_reports')->value('payload'), true);
         $this->assertSame(23998, $published['summary']['staples_reserved']);
         $this->assertSame(23998, $published['summary']['expense_breakdown'][0]['total']);
@@ -587,6 +597,8 @@ class ReportsTest extends TestCase
         $this->assertSame(74998.0, $s['total_expense']);
         $this->assertSame(74998.0, $s['expense_with_reservations']);
         $this->assertSame(23998.0, $s['expense_breakdown'][0]['paid']);
+        Livewire::test(Reports::class, ['from' => '2026-10-01', 'until' => '2026-10-31'])
+            ->assertDontSee('Bantuan dalam Proses')->assertSee('Rp 74.998,00')->assertSee('Rp 590.002,00');
         $this->assertSame(23998.0, $this->report()->needs()[1]['amount']);
         $this->assertSame(74998.0, $this->report()->trend()[0]['total_expense']);
     }

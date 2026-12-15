@@ -31,11 +31,10 @@ tersimpan saat rincian penyaluran diganti atau catatan operasional dibatalkan.
 - Dana masuk: donasi uang terverifikasi pada periode terpilih.
 - Dana tersalurkan: bantuan + kurir + biaya transfer yang sudah dicairkan.
 - Sebanyak 5% donasi terverifikasi dicadangkan untuk Jumat Berkah. Hanya belanja yang sudah dibayar dihitung sebagai pengeluaran. Biaya operasional lama tetap dicatat terpisah.
-- Total Pengeluaran pada kartu ringkasan mencakup dana yang sudah dibayar dan cadangan Sembako. Tabel memisahkan keduanya untuk setiap jenis bantuan.
-- Total sudah dibayar mencakup dana tersalurkan, belanja Jumat Berkah dan biaya operasional lama. Grafik bulanan mengikuti tanggal pembayaran.
+- Total Pengeluaran mencakup dana tersalurkan, belanja Jumat Berkah dan biaya operasional lama. Grafik bulanan mengikuti tanggal pembayaran.
 - Sisa dana periode dihitung dari dana masuk dikurangi total yang sudah dibayar.
-- Sisa dana bantuan mengurangi sisa dana periode dengan sisa alokasi Jumat Berkah dan cadangan Sembako.
-- Cadangan Sembako mengikuti persetujuan dalam periode yang masih aktif dan belum cair, termasuk ongkir tercatat. Pembatalan melepaskan cadangan. Setelah bukti penyaluran dicatat, pengeluaran mengikuti tanggal pencairan.
+- Sisa dana bantuan dihitung dari sisa dana periode dikurangi sisa alokasi Jumat Berkah dan nilai Sembako dalam proses.
+- Bantuan dalam Proses mencakup pengajuan Sembako yang disetujui dalam periode tersebut dan masih menunggu penyaluran, termasuk ongkir tercatat. Pembatalan membuat dana tersedia kembali. Saat penyaluran dicatat, nilainya berpindah ke pengeluaran sesuai tanggal pencairan.
 
 Sisa dana periode bukan saldo rekening; saldo awal, refund, dan transaksi yang belum
 dicatat tidak termasuk. Jumlah porsi/harga satuan data lama tidak diisi otomatis.

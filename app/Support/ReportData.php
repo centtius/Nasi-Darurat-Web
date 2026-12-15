@@ -378,17 +378,17 @@ class ReportData
         $write(['Sisa alokasi Jumat Berkah (Rp)', $s['friday_remaining']]);
         $write(['Jumat Berkah melebihi alokasi (Rp)', $s['operational_overrun']]);
         $write(['Sembako disetujui dalam periode dan belum dicairkan', $s['staples_count']]);
-        $write(['Nilai Sembako dicadangkan (Rp)', $s['staples_goods']]);
-        $write(['Ongkir Sembako dicadangkan (Rp)', $s['staples_shipping']]);
-        $write(['Total cadangan Sembako (Rp)', $s['staples_reserved']]);
+        $write(['Nilai Sembako dalam proses (Rp)', $s['staples_goods']]);
+        $write(['Ongkir Sembako dalam proses (Rp)', $s['staples_shipping']]);
+        $write(['Total Sembako dalam proses (Rp)', $s['staples_reserved']]);
         $write(['Sisa dana bantuan (Rp)', $s['available_for_assistance']]);
         $write(['Belanja Jumat Berkah (Rp)', $s['friday_spent']]);
         $write(['Operasional terdahulu (Rp)', $s['legacy_operational']]);
         $write(['Total Pengeluaran (Rp)', $s['total_expense']]);
-        $write(['Pengeluaran dan cadangan Sembako (Rp)', $s['expense_with_reservations']]);
+        $write(['Pengeluaran dan Sembako dalam proses (Rp)', $s['expense_with_reservations']]);
         $write([$s['remaining'] >= 0 ? 'Sisa dana periode (Rp)' : 'Kekurangan dana periode (Rp)', abs($s['remaining'])]);
         $write([]);
-        $write(['Jenis pengeluaran', 'Sudah dibayar (Rp)', 'Dicadangkan (Rp)', 'Total (Rp)', 'Nilai bantuan atau belanja (Rp)', 'Ongkir (Rp)', 'Biaya transfer (Rp)']);
+        $write(['Kategori', 'Sudah dibayar (Rp)', 'Bantuan dalam proses (Rp)', 'Total (Rp)', 'Nilai bantuan atau belanja (Rp)', 'Ongkir (Rp)', 'Biaya transfer (Rp)']);
         foreach ($s['expense_breakdown'] as $row) {
             $write(array_values($row));
         }
