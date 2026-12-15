@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Donation;
 use App\Models\User;
+use App\Support\DonationInvoice;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -32,7 +33,7 @@ class XenditService
             ->throw();
 
         $invoice = $res->json();
-        if (blank($invoice['id'] ?? null) || parse_url($invoice['invoice_url'] ?? '', PHP_URL_SCHEME) !== 'https') {
+        if (blank($invoice['id'] ?? null) || !DonationInvoice::trustedUrl($invoice['invoice_url'] ?? null)) {
             throw new \UnexpectedValueException('Data tagihan belum lengkap.');
         }
         return $invoice;

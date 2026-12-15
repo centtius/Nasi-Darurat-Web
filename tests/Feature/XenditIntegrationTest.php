@@ -44,10 +44,11 @@ class XenditIntegrationTest extends TestCase
     {
         [$donor] = $this->donor();
         $expiry = now()->addDay()->utc()->startOfSecond();
-        Http::fake(['api.xendit.co/v2/invoices' => Http::response(['id' => 'invoice-test', 'invoice_url' => 'https://example.test/pay', 'expiry_date' => $expiry->toIso8601String()]),
+        Http::fake(['api.xendit.co/v2/invoices' => Http::response(['id' => 'invoice-test', 'invoice_url' => 'https://checkout-staging.xendit.co/web/test', 'expiry_date' => $expiry->toIso8601String()]),
             'api.xendit.co/v2/invoices/invoice-test' => Http::response([], 503)]);
         Sanctum::actingAs($donor);
-        $id = $this->postJson('/api/donations/money', ['amount' => 30000])->assertCreated()->assertJsonPath('invoice_url', 'https://example.test/pay')->json('donation_id');
+        $id = $this->postJson('/api/donations/money', ['amount' => 30000])->assertCreated()->assertJsonPath('invoice_url', 'https://checkout-staging.xendit.co/web/test')->json('donation_id');
+        $this->getJson('/api/donations/summary')->assertOk()->assertJsonPath('pending_count', 1)->assertJsonPath('pending_total', 30000);
         $donation = Donation::findOrFail($id);
         $this->assertTrue($expiry->equalTo($donation->expires_at));
         $this->getJson('/api/donations/'.$id)->assertOk()->assertJsonPath('status', 'awaiting_payment');
@@ -134,7 +135,22 @@ class XenditIntegrationTest extends TestCase
         $this->getJson('/api/donations/'.$id)->assertOk()->assertJsonPath('status', 'awaiting_payment')
             ->assertJsonPath('display_status', 'payment_window_closed')->assertJsonPath('invoice_url', null);
         $this->getJson('/api/donations')->assertOk()->assertJsonPath('data.0.display_status', 'payment_window_closed');
+        $this->getJson('/api/donations/summary')->assertOk()->assertJsonPath('pending_count', 0)->assertJsonPath('pending_total', 0);
         $this->assertDatabaseHas('donations', ['id' => $id, 'status' => 'awaiting_payment']);
+    }
+
+    public function test_only_recognized_invoice_links_reach_the_app(): void
+    {
+        [$donor] = $this->donor();
+        Sanctum::actingAs($donor);
+        Http::fake(['api.xendit.co/v2/invoices' => Http::response([
+            'id' => 'wrong-link', 'invoice_url' => 'https://example.test/pay',
+        ])]);
+        $this->postJson('/api/donations/money', ['amount' => 30000])->assertStatus(502)->assertJsonMissingPath('invoice_url');
+        $donation = Donation::where('donor_id', $donor->id)->sole();
+        $this->assertNull($donation->invoice_url);
+        $donation->update(['invoice_url' => 'https://example.test/pay']);
+        $this->getJson('/api/donations/'.$donation->id)->assertOk()->assertJsonPath('invoice_url', null);
     }
 
     public function test_manual_confirmed_history_and_goods_remain_valid(): void

@@ -436,7 +436,7 @@ SQL;
                         'method'   => \App\Support\ServiceLabel::display($q->payment_method),
                         'paid_at'  => $q->paid_at ? OA::fmt($q->paid_at, 'd M Y, H:i') . ' WIB' : null,
                         'amount'   => $this->rp($q->amount),
-                        'url'      => $q->invoice_url,
+                        'url'      => \App\Support\DonationInvoice::trustedUrl($q->invoice_url),
                     ] : null,
                 ];
             }, $rows),

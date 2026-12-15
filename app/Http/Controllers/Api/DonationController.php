@@ -117,7 +117,7 @@ class DonationController extends Controller
             'status'      => $donation->status,
             'display_status' => $displayStatus,
             'amount'      => (float) $donation->amount,
-            'invoice_url' => $displayStatus === 'awaiting_payment' ? $donation->invoice_url : null,
+            'invoice_url' => $displayStatus === 'awaiting_payment' ? DonationInvoice::trustedUrl($donation->invoice_url) : null,
         ]);
     }
 
@@ -135,7 +135,7 @@ class DonationController extends Controller
 
         $rows = $this->mine($request)
             ->latest('created_at')
-            ->limit(min($request->integer('limit', 50), 100))
+            ->limit(max(1, min($request->integer('limit', 50), 100)))
             ->get(['id', 'type', 'order_id', 'amount', 'status', 'gateway', 'expires_at', 'payment_method', 'paid_at', 'created_at']);
 
         $items = DB::table('donation_items')
@@ -167,7 +167,10 @@ class DonationController extends Controller
         $uid = $request->user()->id;
 
         $confirmed = fn () => $this->mine($request)->where('status', 'confirmed');
-        $open = fn () => $this->mine($request)->where('type', 'money')->where('status', 'awaiting_payment');
+        $now = now();
+        $open = fn () => $this->mine($request)->where('type', 'money')->where('status', 'awaiting_payment')
+            ->where(fn ($q) => $q->whereNull('gateway')->orWhere('gateway', '!=', 'xendit')
+                ->orWhereNull('expires_at')->orWhere('expires_at', '>', $now));
 
         $goods = DB::table('donation_items as di')
             ->join('donations as dn', 'dn.id', '=', 'di.donation_id')
