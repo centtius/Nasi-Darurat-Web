@@ -53,8 +53,8 @@ Route::middleware(['auth:sanctum', 'active', 'mobile.account'])->group(function 
         return ['data' => [
             'monthly_request_limit' => \App\Models\AssistancePolicy::monthlyLimitFor('money', $policy),
             'max_request_cost' => $policy?->max_request_cost ?? 30000,
-            'staples_monthly_limit' => \App\Models\AssistancePolicy::STAPLES_LIMIT,
-            'staples_max_cost' => \App\Models\AssistancePolicy::STAPLES_MAX,
+            'staples_monthly_limit' => \App\Models\AssistancePolicy::monthlyLimitFor('staples', $policy),
+            'staples_max_cost' => \App\Models\AssistancePolicy::maxCostFor('staples', $policy),
         ]];
     });
     Route::get('notifications', [\App\Http\Controllers\Api\SupportChatController::class, 'notifications']);

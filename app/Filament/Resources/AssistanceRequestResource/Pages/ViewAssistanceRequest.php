@@ -178,8 +178,7 @@ class ViewAssistanceRequest extends ViewRecord
     private function canReviewNormally(): bool
     {
         $request = $this->getRecord();
-        $limit = $request->assistance_type === 'staples'
-            ? \App\Models\AssistancePolicy::STAPLES_LIMIT : OperationalAlerts::monthlyLimit();
+        $limit = OperationalAlerts::monthlyLimit($request->assistance_type);
         return auth()->user()?->staff_role === 'super_admin'
             && DistributionResource::eligibleRequests()->whereKey($this->getRecord()->id)->exists()
             && ($request->status === 'approved' || app(AssistanceQuota::class)->reserved((int) $request->user_id, type: $request->assistance_type) < $limit);

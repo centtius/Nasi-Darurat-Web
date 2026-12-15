@@ -76,6 +76,23 @@ class QuotaNotificationTest extends TestCase
         $this->assertDatabaseCount('assistance_reviews', 0);
     }
 
+    public function test_saved_staples_limits_apply_to_mobile_landing_and_review(): void
+    {
+        (require database_path('migrations/2026_12_15_000001_add_sembako_limits_to_assistance_policy.php'))->up();
+        DB::table('assistance_policy')->update(['sembako_monthly_request_limit' => 1, 'sembako_max_request_cost' => 80000]);
+        DB::table('assistance_requests')->whereIn('id', [1, 4])->update(['assistance_type' => 'staples']);
+
+        $this->get('/')->assertOk()->assertSeeInOrder(['3 kali', 'Rp30.000', 'Sembako', '1 kali', 'Rp80.000']);
+        Sanctum::actingAs(User::findOrFail(1));
+        $this->getJson('/api/assistance-policy')->assertOk()->assertJsonPath('data.staples_monthly_limit', 1)
+            ->assertJsonPath('data.staples_max_cost', 80000)->assertJsonPath('data.monthly_request_limit', 3);
+        $this->assertCount(1, OperationalAlerts::quotaUsers());
+        $this->assertTrue(app(QuotaReviewAlerts::class)->waiting(1)->where('ar.id', 4)->exists());
+        $review = app(AssistanceReviewService::class)->review(AssistanceRequest::findOrFail(4), User::findOrFail(2),
+            'quota_exception', 'approved', null, 'Kebutuhan tambahan telah diverifikasi.');
+        $this->assertSame('80000.00', $review->approved_budget);
+    }
+
     public function test_staples_have_two_separate_slots_and_do_not_trigger_cash_exceptions(): void
     {
         DB::table('assistance_requests')->where('id', 4)->delete();

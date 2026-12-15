@@ -230,11 +230,10 @@ class Dashboard extends BaseDashboard
 
         $quota = count(OperationalAlerts::quotaUsers());
         if ($quota > 0) {
-            $limit = OperationalAlerts::monthlyLimit();
             $items[] = [
                 'icon' => 'heroicon-o-archive-box', 'title' => 'Distribusi Mendekati Batas Kuota',
                 'tag' => 'Batas Permintaan', 'tone' => 'red',
-                'text' => "{$quota} akun mengajukan dana makan atau obat di atas batas {$limit} permintaan bulan ini.",
+                'text' => "{$quota} akun mengajukan bantuan tambahan setelah kuota bulanan habis.",
                 'button' => 'Tinjau Kuota', 'url' => $this->pageUrl(ReviewQuotaLimit::class),
             ];
         }

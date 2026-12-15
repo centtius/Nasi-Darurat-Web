@@ -50,13 +50,7 @@ class SettingsTest extends TestCase
             $table->boolean('incoming_message')->default(true);
             $table->timestamps();
         });
-        Schema::create('assistance_policy', function (Blueprint $table): void {
-            $table->smallInteger('id')->primary()->default(1);
-            $table->integer('monthly_request_limit')->default(3);
-            $table->decimal('max_request_cost', 14, 2)->default(30000);
-            $table->unsignedBigInteger('updated_by')->nullable();
-            $table->timestamps();
-        });
+        (require database_path('migrations/2026_10_11_000006_create_assistance_policy_table.php'))->up();
         DB::table('assistance_policy')->insert([
             'id' => 1,
             'monthly_request_limit' => 3,
@@ -65,6 +59,7 @@ class SettingsTest extends TestCase
             'updated_at' => now(),
         ]);
 
+        (require database_path('migrations/2026_12_15_000001_add_sembako_limits_to_assistance_policy.php'))->up();
         Filament::setCurrentPanel(Filament::getPanel('admin'));
     }
 
@@ -157,6 +152,10 @@ class SettingsTest extends TestCase
 
         Livewire::test(Settings::class)
             ->assertSet('monthlyRequestLimit', 3)
+            ->assertSet('sembakoMonthlyRequestLimit', 2)
+            ->assertSet('sembakoMaxRequestCost', '100000.00')
+            ->set('sembakoMonthlyRequestLimit', 1)
+            ->set('sembakoMaxRequestCost', '80000.00')
             ->set('monthlyRequestLimit', 4)
             ->set('maxRequestCost', '45000.00')
             ->call('saveAssistancePolicy')
@@ -166,6 +165,8 @@ class SettingsTest extends TestCase
             'id' => 1,
             'monthly_request_limit' => 4,
             'max_request_cost' => '45000.00',
+            'sembako_monthly_request_limit' => 1,
+            'sembako_max_request_cost' => '80000.00',
             'updated_by' => $admin->id,
         ]);
     }
@@ -177,7 +178,8 @@ class SettingsTest extends TestCase
         Livewire::test(Settings::class)->call('startProfileEdit')->set('name', 'Tidak disimpan')
             ->call('cancelProfileEdit')->assertSet('editingProfile', false)->assertSet('name', 'Admin Darurat');
         Livewire::test(Settings::class)->set('monthlyRequestLimit', 0)->set('maxRequestCost', '-1')
-            ->call('saveAssistancePolicy')->assertHasErrors(['monthlyRequestLimit', 'maxRequestCost']);
+            ->set('sembakoMonthlyRequestLimit', 0)->set('sembakoMaxRequestCost', '-1')
+            ->call('saveAssistancePolicy')->assertHasErrors(['monthlyRequestLimit', 'maxRequestCost', 'sembakoMonthlyRequestLimit', 'sembakoMaxRequestCost']);
         $this->assertDatabaseHas('assistance_policy', ['id' => 1, 'monthly_request_limit' => 3, 'max_request_cost' => 30000]);
     }
     public function test_non_super_admin_cannot_access_settings(): void

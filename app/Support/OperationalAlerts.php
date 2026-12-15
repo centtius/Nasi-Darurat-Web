@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\AssistancePolicy;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -23,11 +24,9 @@ class OperationalAlerts
         return Carbon::now(self::TZ);
     }
 
-    public static function monthlyLimit(): int
+    public static function monthlyLimit(string $type = 'money'): int
     {
-        $row = DB::selectOne('SELECT monthly_request_limit FROM assistance_policy WHERE id = 1');
-
-        return (int) ($row->monthly_request_limit ?? 3) ?: 3;
+        return AssistancePolicy::monthlyLimitFor($type, AssistancePolicy::find(1));
     }
 
     public static function hasActionsTable(): bool
@@ -74,7 +73,7 @@ class OperationalAlerts
     private static function quotaUsersFor(string $type): array
     {
         $comparison = $type === 'staples' ? '=' : '<>';
-        $limit = $type === 'staples' ? \App\Models\AssistancePolicy::STAPLES_LIMIT : self::monthlyLimit();
+        $limit = self::monthlyLimit($type);
         $month = self::now()->startOfMonth()->toDateString();
         $monthStart = self::now()->startOfMonth();
         $nextMonth = $monthStart->copy()->addMonth();

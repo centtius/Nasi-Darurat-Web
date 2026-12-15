@@ -3,6 +3,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Web\ShippingController;
+use App\Models\AssistancePolicy;
 use App\Models\AssistanceRequest;
 use App\Models\Distribution;
 use App\Services\Biteship;
@@ -21,14 +22,14 @@ class OperatorDistributionController extends Controller
         abort_unless(in_array($request->user()->staff_role, ['operator', 'super_admin'], true) && $request->user()->account_status === 'active', 403);
     }
 
-    private function row(AssistanceRequest $item): array
+    private function row(AssistanceRequest $item, ?float $packageCost = null): array
     {
         $d = Distribution::where('request_id', $item->id)->first();
         $delivery = $d ? DB::table('deliveries')->where('distribution_id', $d->id)->first() : null;
         return ['id' => $item->id, 'recipient_name' => $item->recipient_name, 'owner_id' => $item->user_id,
             'contact_phone' => $item->contact_phone, 'need_description' => $item->need_description,
             'assistance_type' => $item->assistance_type, 'fulfillment_method' => $item->fulfillment_method,
-            'package_amount' => $item->staplesPackageAmount(),
+            'package_amount' => $item->staplesPackageAmount($packageCost),
             'delivery_address' => $item->delivery_address, 'requested_amount' => $item->requested_amount,
             'payment_provider' => $item->recipient_payment_provider, 'account_number' => $item->recipient_account_number, 'account_name' => $item->recipient_account_name,
             'status' => $item->status, 'created_at' => $item->created_at?->toIso8601String(),
@@ -55,7 +56,8 @@ class OperatorDistributionController extends Controller
         }
         $items = $query->latest('id')->paginate(20);
         $base = Distribution::whereHas('request', fn ($q) => $q->active());
-        return ['data' => $items->getCollection()->map(fn ($r) => $this->row($r)),
+        $packageCost = AssistancePolicy::maxCostFor('staples', AssistancePolicy::find(1));
+        return ['data' => $items->getCollection()->map(fn ($r) => $this->row($r, $packageCost)),
             'current_page' => $items->currentPage(), 'last_page' => $items->lastPage(),
             'summary' => ['total' => (clone $base)->count(), 'preparing' => (clone $base)->where('status', 'preparing')->count(),
                 'in_transit' => (clone $base)->where('status', 'disbursed')->count(),

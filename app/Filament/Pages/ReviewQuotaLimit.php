@@ -96,7 +96,7 @@ class ReviewQuotaLimit extends Page
         $target = $waiting[0] ?? null;
         $type = $target?->assistance_type ?? 'money';
         $staples = $type === 'staples';
-        $limit = $staples ? \App\Models\AssistancePolicy::STAPLES_LIMIT : OA::monthlyLimit();
+        $limit = OA::monthlyLimit($type);
         $used = app(AssistanceQuota::class)->reserved($id, $month, $type);
         $waiting = array_values(array_filter($waiting, fn ($row) => ($row->assistance_type === 'staples') === $staples));
         $total = $used + count($waiting);

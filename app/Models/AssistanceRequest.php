@@ -14,13 +14,14 @@ class AssistanceRequest extends Model
 
     protected $hidden = ['deleted_by'];
 
-    public function staplesPackageAmount(): ?float
+    public function staplesPackageAmount(?float $packageCost = null): ?float
     {
         if ($this->assistance_type !== 'staples') {
             return null;
         }
 
-        return (float) ($this->currentReview?->approved_budget ?? AssistancePolicy::STAPLES_MAX);
+        return (float) ($this->currentReview?->approved_budget ?? $packageCost
+            ?? AssistancePolicy::maxCostFor('staples', AssistancePolicy::find(1)));
     }
 
     protected function casts(): array

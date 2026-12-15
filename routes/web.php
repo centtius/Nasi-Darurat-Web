@@ -32,7 +32,7 @@ Route::get('/', function () {
     $policy = null;
     try {
         if (\Illuminate\Support\Facades\Schema::hasTable('assistance_policy')) {
-            $policy = \App\Models\AssistancePolicy::query()->find(1, ['monthly_request_limit', 'max_request_cost']);
+            $policy = \App\Models\AssistancePolicy::find(1);
         }
     } catch (\Illuminate\Database\QueryException $exception) {
         report($exception);

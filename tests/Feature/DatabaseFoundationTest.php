@@ -46,6 +46,8 @@ class DatabaseFoundationTest extends TestCase
         $policy = DB::table('assistance_policy')->sole();
         $this->assertSame(3, $policy->monthly_request_limit);
         $this->assertSame('30000.00', $policy->max_request_cost);
+        $this->assertSame(2, $policy->sembako_monthly_request_limit);
+        $this->assertSame('100000.00', $policy->sembako_max_request_cost);
         $this->rejects(fn () => DB::table('assistance_policy')->insert(['id'=>2, 'created_at'=>now(), 'updated_at'=>now()]));
     }
 

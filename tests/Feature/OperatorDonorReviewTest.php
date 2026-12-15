@@ -79,6 +79,13 @@ class OperatorDonorReviewTest extends TestCase
         $this->assertStringNotContainsString('1234567890123456', $response->getContent());
         $this->assertStringNotContainsString($path, $response->getContent());
         $this->get($url.'/identity')->assertOk()->assertHeader('Content-Type', 'image/png');
+        Sanctum::actingAs(User::factory()->create(['staff_role' => 'super_admin']));
+        $this->getJson($url)->assertOk()->assertJsonPath('data.has_identity', true);
+        $image = $this->get($url.'/identity', ['Accept' => 'image/*'])->assertOk()->assertHeader('Content-Type', 'image/png');
+        $this->assertSame(Storage::disk('local')->get($path), $image->streamedContent());
+        $this->assertTrue($image->headers->hasCacheControlDirective('no-store'));
+        Sanctum::actingAs(User::findOrFail($item->user_id));
+        $this->getJson($url.'/identity')->assertForbidden();
         $operator->forceFill(['account_status' => 'inactive'])->save();
         Sanctum::actingAs($operator);
         $this->getJson($url)->assertForbidden();

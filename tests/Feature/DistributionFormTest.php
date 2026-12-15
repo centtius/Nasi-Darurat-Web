@@ -234,6 +234,15 @@ class DistributionFormTest extends TestCase
         $this->assertSame(1, $quota->reserved(1, type: 'staples'));
     }
 
+    public function test_package_uses_the_saved_staples_cost_instead_of_the_default(): void
+    {
+        $this->regularRequest();
+        (require database_path('migrations/2026_12_15_000001_add_sembako_limits_to_assistance_policy.php'))->up();
+        DB::table('assistance_policy')->update(['sembako_max_request_cost' => 85000]);
+        $this->assertSame(85000.0, \App\Models\AssistanceRequest::findOrFail(1)->staplesPackageAmount());
+        $this->assertSame('85000.00', $this->create()->assistance_amount);
+    }
+
     public function test_staples_cannot_exceed_one_hundred_thousand(): void
     {
         $this->regularRequest();

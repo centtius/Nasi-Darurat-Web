@@ -394,9 +394,11 @@ class ReportsTest extends TestCase
             'cost_items' => [['proof_path' => 'report-proofs/private.pdf']]]);
         $record = ['period_from' => $period['from'], 'period_until' => $period['until'], 'published_by' => 99];
         DB::table('published_reports')->insert($record + ['payload' => json_encode($json)]);
-        Livewire::test(Reports::class, $period)->assertSee('Di aplikasi donatur')->assertSee('70.000');
+        Livewire::test(Reports::class, $period)->assertOk()
+            ->assertViewHas('published', fn ($published) => $published['period'] === $period
+                && (int) $published['income'] === 70000 && (int) $published['paid'] === 10000);
         DB::table('published_reports')->insert($record + ['payload' => '"invalid"']);
-        Livewire::test(Reports::class, $period)->assertOk()->assertDontSee('Di aplikasi donatur');
+        Livewire::test(Reports::class, $period)->assertOk()->assertViewHas('published', fn ($published) => $published === null);
 
         Schema::create('donor_applications', function (Blueprint $t) { $t->id(); $t->integer('user_id'); $t->string('status'); });
         DB::table('users')->insert(['id' => 3, 'email' => 'reader@example.test', 'app_role' => 'donor', 'account_status' => 'active']);

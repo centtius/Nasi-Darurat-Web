@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Filament\Pages\ReviewQuotaLimit;
+use App\Models\AssistancePolicy;
 use App\Models\User;
 use App\Services\AssistanceQuota;
 use Illuminate\Support\Facades\DB;
@@ -23,8 +24,9 @@ class QuotaReviewAlerts
         return DB::table('assistance_requests as ar')->where('ar.user_id', $user)
             ->where(function ($query) use ($user) {
                 $quota = app(AssistanceQuota::class);
-                $money = $quota->reserved($user) >= OperationalAlerts::monthlyLimit();
-                $staples = $quota->reserved($user, type: 'staples') >= \App\Models\AssistancePolicy::STAPLES_LIMIT;
+                $policy = AssistancePolicy::find(1);
+                $money = $quota->reserved($user) >= AssistancePolicy::monthlyLimitFor('money', $policy);
+                $staples = $quota->reserved($user, type: 'staples') >= AssistancePolicy::monthlyLimitFor('staples', $policy);
                 if (!$money && !$staples) {
                     $query->whereRaw('1 = 0');
                 } elseif (!$money) {
@@ -52,7 +54,7 @@ class QuotaReviewAlerts
             $admins = User::where('staff_role', 'super_admin')->where('account_status', 'active')->get();
             $month = OperationalAlerts::now()->startOfMonth()->toDateString();
             foreach ($this->waiting($user)->orderBy('ar.id')->get(['ar.id', 'ar.assistance_type']) as $request) {
-                $limit = $request->assistance_type === 'staples' ? \App\Models\AssistancePolicy::STAPLES_LIMIT : OperationalAlerts::monthlyLimit();
+                $limit = OperationalAlerts::monthlyLimit($request->assistance_type);
                 $category = $request->assistance_type === 'staples' ? 'Sembako' : 'dana makan atau obat';
                 foreach ($admins as $admin) {
                     if (! $this->enabled($admin->id)) {
