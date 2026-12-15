@@ -62,12 +62,6 @@ class ManageDistributions extends Page
     protected function getHeaderActions(): array
     {
         return [
-            Action::make('create')
-                ->label('Buat Pengiriman Baru')
-                ->icon('heroicon-o-plus-circle')
-                ->color('primary')
-                ->extraAttributes(['style' => 'background:#00668f;color:#fff;'])
-                ->url(fn () => DistributionResource::getUrl('create')),
             Action::make('export')
                 ->label('Ekspor Data Penyaluran')
                 ->icon('heroicon-o-arrow-down-tray')
